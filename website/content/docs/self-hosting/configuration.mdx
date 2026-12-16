@@ -1,10 +1,10 @@
 ---
 title: Configuration
-description: Every environment variable, what runs next to Workspace (Postgres required; S3, SMTP, LiveKit, push optional) and what you lose without each.
+description: Every environment variable, what runs next to Workaio (Postgres required; S3, SMTP, LiveKit, push optional) and what you lose without each.
 ---
 
 All settings are environment variables in `infra/production/.env`;
-[`.env.example`](https://github.com/hungga1711/workspace/blob/main/infra/production/.env.example) documents each one.
+[`.env.example`](https://github.com/hungga1711/workaio/blob/main/infra/production/.env.example) documents each one.
 Apply a change with `docker compose up -d`.
 
 ## Core
@@ -14,7 +14,7 @@ Apply a change with `docker compose up -d`.
 | `APP_URL`, `APP_DOMAIN` | Public address, used in e-mails, links and cookies |
 | `LETSENCRYPT_EMAIL` | Certificate expiry notices |
 | `COMPOSE_PROFILES` | Optional parts started by default: `s3`, `meet`, `pgbouncer` |
-| `WORKSPACE_IMAGE` | Image to run, e.g. `ghcr.io/hungga1711/workspace:1.0.0` |
+| `WORKSPACE_IMAGE` | Image to run, e.g. `ghcr.io/hungga1711/workaio:1.0.0` |
 | `SETUP_TOKEN` | One-time token for `/setup`; generated when empty |
 | `TRUSTED_PROXY_HOPS` | Proxies in front of the app, for per-IP limits |
 | `DISABLED_FEATURES` | Parts to leave out, comma-separated: `docs`, `whiteboards`, `calendar`, `time`, `ai`. Chat and tasks are always on |
@@ -22,7 +22,7 @@ Apply a change with `docker compose up -d`.
 Secrets (`INTERNAL_TOKEN_SECRET`, `SESSION_SECRET`, `AUTH_SECRET`, the Postgres passwords, `AI_SECRETS_KEY`) left
 empty are generated once. Set `AI_SECRETS_KEY` explicitly so saved AI keys survive a rotation of
 `INTERNAL_TOKEN_SECRET`. What changing each secret breaks:
-[operations runbook §5](https://github.com/hungga1711/workspace/blob/main/docs/runbooks/operations.md#5-rotating-secrets).
+[operations runbook §5](https://github.com/hungga1711/workaio/blob/main/docs/runbooks/operations.md#5-rotating-secrets).
 
 ## Optional features
 
@@ -40,4 +40,4 @@ empty are generated once. Set `AI_SECRETS_KEY` explicitly so saved AI keys survi
 </Callout>
 
 Full reference, in the repository:
-[infra/production/README.md §2 and §6](https://github.com/hungga1711/workspace/blob/main/infra/production/README.md#6-optional-features).
+[infra/production/README.md §2 and §6](https://github.com/hungga1711/workaio/blob/main/infra/production/README.md#6-optional-features).

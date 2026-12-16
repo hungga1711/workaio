@@ -226,7 +226,7 @@ const CORE_HABITS = {
   trinh: { tools: ["claude", "chatgpt", "company"], perWeek: 6, yes: 0.82 },
   phong: { tools: ["gemini", "chatgpt", "company"], perWeek: 4, yes: 0.7 },
 };
-/** Everyone else, by department (unused for the six-person Workspace seed; kept for a larger company later). */
+/** Everyone else, by department (unused for the six-person Workaio seed; kept for a larger company later). */
 const DEPT_HABITS = {
   eng: { share: 0.9, perWeek: [3, 8], tools: ["chatgpt", "copilot", "claude", "gemini"] },
   growth: { share: 0.9, perWeek: [3, 7], tools: ["claude", "chatgpt", "company", "gemini"] },

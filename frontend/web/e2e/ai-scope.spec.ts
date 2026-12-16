@@ -83,5 +83,5 @@ test("a manager sees only their own team's AI use", async ({ browser }) => {
   const minhPage = await login(browser, `minh-${run}@example.com`);
   await expect
     .poll(async () => JSON.stringify(await (await api(minhPage, "home/notifications")).json()), { timeout: 60_000 })
-    .toContain("Công ty đề nghị bạn cài tiện ích workspace AI");
+    .toContain("Công ty đề nghị bạn cài tiện ích Workaio AI");
 });

@@ -1,12 +1,12 @@
-<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workspace logo"></p>
+<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workaio logo"></p>
 
-<h1 align="center">Workspace</h1>
+<h1 align="center">Workaio</h1>
 
 <p align="center"><strong>任务、频道和公司自己的 AI，集中在一个自托管应用里。看清谁在做什么，以及 AI 是否有帮助。</strong></p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.es.md">Español</a></p>
 
-![Workspace：任务、聊天和文档，一次自托管安装。项目看板、一个任务以及在其上运行的 AI 工作流](docs/assets/hero.png)
+![Workaio：任务、聊天和文档，一次自托管安装。项目看板、一个任务以及在其上运行的 AI 工作流](docs/assets/hero.png)
 
 本译文概括 [README.md](README.md)；两者不一致时，以英文版为准。
 
@@ -27,7 +27,7 @@
 对负责人：**首页** 显示谁卡住了及原因、等你决定的事项和本周的 AI 使用情况。**进度** 显示每个人和每个部门。
 不会向我们或任何第三方发送任何数据；没有 AI 时所有功能照常可用。界面支持英语、越南语、中文和西班牙语。
 
-**在线演示：[workspace.hungga1711.dev/live-demo](https://workspace.hungga1711.dev/live-demo)**，在浏览器里浏览整个应用，无需注册。界面是真实的，数据来自一家虚构公司；背后没有服务器，
+**在线演示：[workaio.hungga1711.dev/live-demo](https://workaio.hungga1711.dev/live-demo)**，在浏览器里浏览整个应用，无需注册。界面是真实的，数据来自一家虚构公司；背后没有服务器，
 所做的操作不会保存（英文）。
 
 https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
@@ -43,12 +43,12 @@ https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
 2. **运行安装程序：**
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
    ```
 
    它会问四件事：域名（`work.yourcompany.com`，试用填 `localhost`）、文件域名（留空：文件保存在服务器磁盘上）、
    用于 HTTPS 证书通知的邮箱（`localhost` 时留空）和 SMTP 邮件服务器（可跳过，之后在 管理 › 设置与功能 中添加）。
-   它把所有密码和密钥生成到 `workspace/.env`，启动应用，并打印 `/setup` 地址和一个令牌。
+   它把所有密码和密钥生成到 `workaio/.env`，启动应用，并打印 `/setup` 地址和一个令牌。
 3. **创建公司。** 打开该地址，输入令牌，填写公司名称，选择国家（节假日、年假、币种和工作周随之设置），创建
    负责人账号。然后在 **管理 › 成员** 邀请同事。
 4. **接入 AI（可选）。** 不接 AI 一切照常可用。要使用 AI 功能（问答、工作流、聊天和任务里的 AI），先在
@@ -67,10 +67,10 @@ https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
 ## 正式使用前
 
 - **先配好 DNS。** 安装前让域名指向服务器并开放 80 和 443 端口；HTTPS 证书自动申请，两者都满足前会失败。
-- **妥善保管 `workspace/.env`。** 其中有数据库密码和加密已保存密钥的密钥。丢失它就无法访问数据。
-- **备份。** `workspace/backup.sh` 备份数据库、文件和 `.env`；每天运行一次（例如用 cron），并把结果复制到服务器
+- **妥善保管 `workaio/.env`。** 其中有数据库密码和加密已保存密钥的密钥。丢失它就无法访问数据。
+- **备份。** `workaio/backup.sh` 备份数据库、文件和 `.env`；每天运行一次（例如用 cron），并把结果复制到服务器
   以外。用 `restore.sh` 恢复。见 [备份](docs/runbooks/backup-restore.md)。
-- **升级** 用 `workspace/upgrade.sh <版本>`：它先备份，拉取新版本，迁移数据库；新版本无法启动时自动回滚。
+- **升级** 用 `workaio/upgrade.sh <版本>`：它先备份，拉取新版本，迁移数据库；新版本无法启动时自动回滚。
 - **没有 SMTP** 就没人收到邮件：在 管理 › 成员 中复制每个邀请链接并自行发送。
 - **AI 是可选的。** 没有接入 AI 时，AI 页面会隐藏，其余功能照常使用。AI 密钥加密保存在你的服务器上。
 - **AI Insights 会记录员工的提示词**，前提是公司开启且每个人安装了扩展；请先告知员工。它发送的内容：

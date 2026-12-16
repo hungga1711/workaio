@@ -3,7 +3,7 @@ title: REST API
 description: The public HTTP API for tasks, projects, documents, chat and people, described by OpenAPI 3.1, with API keys, webhooks and rate limits.
 ---
 
-[`docs/api/openapi.json`](https://github.com/hungga1711/workspace/blob/main/docs/api/openapi.json) describes the
+[`docs/api/openapi.json`](https://github.com/hungga1711/workaio/blob/main/docs/api/openapi.json) describes the
 routes an integration may call: tasks, projects, documents, search, workload and outcomes, and AI Insights
 aggregates. It is generated from the same schemas the server validates with, and CI fails if it is stale.
 
@@ -31,5 +31,5 @@ Set `API_DOCS=1` and open `/api/docs` (or `/api/docs/openapi.json`). Off by defa
 - **Webhooks** (Admin › Security & integrations › Integrations & API): HTTPS only, HMAC-signed with `X-workspace-Signature`.
 
 Full reference, in the repository:
-[docs/api/README.md](https://github.com/hungga1711/workspace/blob/main/docs/api/README.md): reading by code, how the
+[docs/api/README.md](https://github.com/hungga1711/workaio/blob/main/docs/api/README.md): reading by code, how the
 document is generated and checked, adding a route.

@@ -5,7 +5,7 @@ then the `AGENTS.md` of the area you are changing. Humans: [README.md](README.md
 
 ## What this is
 
-workspace is a **self-hosted, single-workspace** work-management app: one installation = one company,
+Workaio (called workspace until 1.1.0; packages, schemas and env vars keep that name) is a **self-hosted, single-workspace** work-management app: one installation = one company,
 created at `/setup`. A business owner sees who does what, progress per person and department, and what
 staff do with AI: the company's own AI (connected in Admin › AI connections) and ChatGPT/Claude/Gemini/Copilot
 (through the browser extension), and whether AI use goes with getting work done.

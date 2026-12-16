@@ -90,7 +90,7 @@ function TaskCard() {
     <div className="flex size-full flex-col overflow-hidden rounded-xl bg-panel text-left shadow-[0_0_0_1px_var(--color-hair-strong),0_0_80px_-16px_rgba(91,91,246,0.55)]">
       <div className="flex items-center justify-between border-b border-hair px-3 py-2">
         <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink">
-          <Mark className="size-4" /> Workspace
+          <Mark className="size-4" /> Workaio
         </span>
         <span className="font-mono text-[10px] text-ink-4">T-214</span>
       </div>

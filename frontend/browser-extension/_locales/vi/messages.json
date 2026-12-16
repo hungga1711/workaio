@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "workspace AI Insights"
+    "message": "Workaio AI Insights"
   },
   "extDescription": {
     "message": "AI Insights cho công ty của bạn: ghi nhận việc dùng ChatGPT, Claude, Gemini, Copilot và các trang AI phổ biến khác theo chính sách công ty, có thông báo trên từng trang và bộ lọc dữ liệu nhạy cảm."
@@ -12,7 +12,7 @@
     "message": "Mã kết nối"
   },
   "optCodePlaceholder": {
-    "message": "Dán mã từ workspace › AI › Kết nối (/app/ai/connect)"
+    "message": "Dán mã từ Workaio › AI › Kết nối (/app/ai/connect)"
   },
   "optConnect": {
     "message": "Kết nối"
@@ -32,13 +32,13 @@
     "message": "Mỗi trang AI hiện một thông báo nhỏ ở góc phải."
   },
   "optNote3": {
-    "message": "Bạn xem lại được những gì đã ghi nhận ở workspace › Của tôi › AI."
+    "message": "Bạn xem lại được những gì đã ghi nhận ở Workaio › Của tôi › AI."
   },
   "optWhatSent": {
     "message": "Chi tiết từng thông tin tiện ích gửi đi"
   },
   "statusExpired": {
-    "message": "Mã không còn hiệu lực. Tạo mã mới trong workspace."
+    "message": "Mã không còn hiệu lực. Tạo mã mới trong Workaio."
   },
   "statusConnected": {
     "message": "Đã kết nối với $host$",
@@ -60,25 +60,25 @@
     "message": "Chưa kết nối."
   },
   "statusBadCode": {
-    "message": "Mã không đúng. Hãy sao chép lại toàn bộ mã trong workspace."
+    "message": "Mã không đúng. Hãy sao chép lại toàn bộ mã trong Workaio."
   },
   "noticeOn": {
     "message": "AI Insights: công ty ghi nhận việc dùng AI ở trang này"
   },
   "noticeOff": {
-    "message": "workspace AI Insights chưa kết nối"
+    "message": "Workaio AI Insights chưa kết nối"
   },
   "noticeWhatPrompts": {
-    "message": "Nội dung bạn gửi được lưu vào workspace để công ty biết AI giúp được những việc gì. Chưa bấm gửi thì không có gì được ghi lại."
+    "message": "Nội dung bạn gửi được lưu vào Workaio để công ty biết AI giúp được những việc gì. Chưa bấm gửi thì không có gì được ghi lại."
   },
   "noticeWhatBoth": {
-    "message": "Nội dung bạn gửi và câu trả lời của AI được lưu vào workspace để công ty biết AI giúp được những việc gì. Chưa bấm gửi thì không có gì được ghi lại."
+    "message": "Nội dung bạn gửi và câu trả lời của AI được lưu vào Workaio để công ty biết AI giúp được những việc gì. Chưa bấm gửi thì không có gì được ghi lại."
   },
   "noticePolicy": {
     "message": "Xem chính sách và những gì đã ghi"
   },
   "noticeConnect": {
-    "message": "Mở tiện ích để dán mã kết nối từ workspace › AI › Kết nối (/app/ai/connect)."
+    "message": "Mở tiện ích để dán mã kết nối từ Workaio › AI › Kết nối (/app/ai/connect)."
   },
   "confirmSensitive": {
     "message": "Tin nhắn này có vẻ chứa $kinds$.\n\nGửi dữ liệu này cho AI bên ngoài có thể vi phạm quy định của công ty. Bạn vẫn muốn gửi?",
@@ -104,13 +104,13 @@
     "message": "số tài khoản"
   },
   "optHint": {
-    "message": "Gợi ý gắn với việc đang mở trong workspace"
+    "message": "Gợi ý gắn với việc đang mở trong Workaio"
   },
   "optHintNote": {
-    "message": "Câu hỏi gửi cho AI trong vòng 2 giờ sau khi bạn mở một việc trong workspace sẽ được gợi ý gắn với việc đó; bạn xác nhận ở Của tôi › AI. Tiện ích chỉ đọc mã việc, không đọc gì khác."
+    "message": "Câu hỏi gửi cho AI trong vòng 2 giờ sau khi bạn mở một việc trong Workaio sẽ được gợi ý gắn với việc đó; bạn xác nhận ở Của tôi › AI. Tiện ích chỉ đọc mã việc, không đọc gì khác."
   },
   "optHintDenied": {
-    "message": "Trình duyệt chưa cho phép tiện ích đọc trang workspace, nên chưa bật được gợi ý."
+    "message": "Trình duyệt chưa cho phép tiện ích đọc trang Workaio, nên chưa bật được gợi ý."
   },
   "noticeRedact": {
     "message": "Dữ liệu nhạy cảm được che trước khi gửi."
@@ -168,7 +168,7 @@
     "message": "Đóng"
   },
   "linkAsk": {
-    "message": "Gắn cuộc trò chuyện này với $code$ trong workspace?",
+    "message": "Gắn cuộc trò chuyện này với $code$ trong Workaio?",
     "placeholders": {
       "code": {
         "content": "$1"

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>workspace</title>
+<title>Workaio</title>
 <style>
   /* Same look as the web app's offline page (frontend/web/public/offline.html): the only screen the desktop app draws
      itself, shown until a server address is saved. Everything after it is the web app. */
@@ -54,17 +54,17 @@
 <script>
   // Few enough words to keep here; the rest of the app's text lives in frontend/web/src/lib/i18n/messages.
   var T = {
-    en: { opening: "Opening workspace…", retry: "Try again", noNet: "No internet connection. Check your computer's network.", noServer: "Cannot reach your company's workspace. Retrying…",
-          title: "Connect to workspace", body: "Enter your company's workspace address.", connect: "Connect", checking: "Connecting…",
+    en: { opening: "Opening Workaio…", retry: "Try again", noNet: "No internet connection. Check your computer's network.", noServer: "Cannot reach your company's workspace. Retrying…",
+          title: "Connect to Workaio", body: "Enter your company's workspace address.", connect: "Connect", checking: "Connecting…",
           invalid: "Enter an address such as work.company.com.", unreachable: "Could not reach this address. Check it and your network." },
-    vi: { opening: "Đang mở workspace…", retry: "Thử lại", noNet: "Không có kết nối internet. Vui lòng kiểm tra lại mạng của máy tính.", noServer: "Không kết nối được tới workspace của công ty. Đang thử lại…",
-          title: "Kết nối workspace", body: "Nhập địa chỉ workspace của công ty bạn.", connect: "Kết nối", checking: "Đang kết nối…",
+    vi: { opening: "Đang mở Workaio…", retry: "Thử lại", noNet: "Không có kết nối internet. Vui lòng kiểm tra lại mạng của máy tính.", noServer: "Không kết nối được tới workspace của công ty. Đang thử lại…",
+          title: "Kết nối Workaio", body: "Nhập địa chỉ workspace của công ty bạn.", connect: "Kết nối", checking: "Đang kết nối…",
           invalid: "Nhập một địa chỉ như work.congty.vn.", unreachable: "Không kết nối được tới địa chỉ này. Kiểm tra lại địa chỉ và mạng." },
-    zh: { opening: "正在打开 workspace…", retry: "重试", noNet: "没有网络连接。请检查电脑的网络。", noServer: "无法连接到公司的 workspace。正在重试…",
-          title: "连接 workspace", body: "输入你公司的 workspace 地址。", connect: "连接", checking: "正在连接…",
+    zh: { opening: "正在打开 Workaio…", retry: "重试", noNet: "没有网络连接。请检查电脑的网络。", noServer: "无法连接到公司的 workspace。正在重试…",
+          title: "连接 Workaio", body: "输入你公司的 workspace 地址。", connect: "连接", checking: "正在连接…",
           invalid: "请输入地址，例如 work.company.com。", unreachable: "无法访问该地址。请检查地址和网络。" },
-    es: { opening: "Abriendo workspace…", retry: "Reintentar", noNet: "Sin conexión a internet. Revisa la red del equipo.", noServer: "No se puede acceder al workspace de tu empresa. Reintentando…",
-          title: "Conectar con workspace", body: "Escribe la dirección de workspace de tu empresa.", connect: "Conectar", checking: "Conectando…",
+    es: { opening: "Abriendo Workaio…", retry: "Reintentar", noNet: "Sin conexión a internet. Revisa la red del equipo.", noServer: "No se puede acceder al workspace de tu empresa. Reintentando…",
+          title: "Conectar con Workaio", body: "Escribe la dirección de workspace de tu empresa.", connect: "Conectar", checking: "Conectando…",
           invalid: "Escribe una dirección como work.empresa.com.", unreachable: "No se pudo acceder a esta dirección. Revísala y revisa tu red." },
   };
   var lang = (navigator.language || "en").slice(0, 2);

@@ -6,7 +6,7 @@ description: How a change in one module reaches the others, through a transactio
 When a module changes something other modules care about (a task is assigned, a run waits for approval, a member
 joins), it writes an **event into its outbox in the same transaction** as the change. The module's relay delivers it,
 inside the server process, to every **consumer group** subscribed to its topic. There is no broker
-([ADR-0021](https://github.com/hungga1711/workspace/blob/main/docs/adr/0021-one-server-no-valkey.md)).
+([ADR-0021](https://github.com/hungga1711/workaio/blob/main/docs/adr/0021-one-server-no-valkey.md)).
 
 <Diagram name="event-sequence" caption="One event from the producer's transaction to a consumer group." />
 
@@ -93,7 +93,7 @@ the handler safe to run twice in a row.
 | `platform-webhooks`, `platform-audit` | platform | Fan events out to the company's webhooks and into the append-only audit trail |
 
 The full list of event types, payloads, producers and consumers is generated from the registry:
-[docs/events/catalog.md](https://github.com/hungga1711/workspace/blob/main/docs/events/catalog.md).
+[docs/events/catalog.md](https://github.com/hungga1711/workaio/blob/main/docs/events/catalog.md).
 
 ## Adding an event, step by step
 
@@ -116,6 +116,6 @@ docker compose exec app /app/infra/production/entrypoint.sh dlq replay <group>  
 ```
 
 Watch the logs for `"event dead-lettered"`. The
-[operations runbook](https://github.com/hungga1711/workspace/blob/main/docs/runbooks/operations.md) has the rest.
+[operations runbook](https://github.com/hungga1711/workaio/blob/main/docs/runbooks/operations.md) has the rest.
 
 The search schema is a projection: if it ever drifts, `reindex` rebuilds it from the modules' own data.

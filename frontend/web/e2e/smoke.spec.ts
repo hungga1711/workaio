@@ -58,7 +58,7 @@ test("every app and admin page loads cleanly", async ({ page }) => {
   for (const path of PAGES) {
     await page.goto(path);
     await page.waitForLoadState("networkidle").catch(() => undefined);
-    await expect(page, path).not.toHaveTitle(/^workspace$/); // every page names itself in the tab
+    await expect(page, path).not.toHaveTitle(/^Workaio$/); // every page names itself in the tab
     // Measure the settled screen, not a modal halfway through its fade-in.
     await page.evaluate(() =>
       Promise.all(

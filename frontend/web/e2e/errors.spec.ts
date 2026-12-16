@@ -5,7 +5,7 @@ test("unknown pages and records show a 404 in product language", async ({ page }
   const r = await page.goto("/khong-ton-tai");
   expect(r?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Không tìm thấy trang này" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Trang chủ workspace" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Trang chủ Workaio" })).toBeVisible();
 });
 
 test("the client error sink accepts well-formed reports and rejects junk", async ({ request }) => {

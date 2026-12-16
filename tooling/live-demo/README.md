@@ -1,6 +1,6 @@
 # Live demo
 
-`workspace.hungga1711.dev/live-demo`: the real web app with sample data, as static files. No server, database or AI
+`workaio.hungga1711.dev/live-demo`: the real web app with sample data, as static files. No server, database or AI
 behind it: visitors look around, and anything that would change data says the demo does not save changes.
 
 | File | What it does |

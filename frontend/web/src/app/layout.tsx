@@ -70,10 +70,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return {
     metadataBase: new URL(config.appUrl),
-    title: { default: t("meta.title"), template: "%s · workspace" },
+    title: { default: t("meta.title"), template: "%s · Workaio" },
     description: t("meta.description"),
-    applicationName: "workspace",
-    openGraph: { siteName: "workspace", type: "website", locale: OG_LOCALE[await getLocale()] },
+    applicationName: "Workaio",
+    openGraph: { siteName: "Workaio", type: "website", locale: OG_LOCALE[await getLocale()] },
     twitter: { card: "summary_large_image" },
   };
 }

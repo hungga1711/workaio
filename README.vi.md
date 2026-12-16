@@ -1,12 +1,12 @@
-<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workspace logo"></p>
+<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workaio logo"></p>
 
-<h1 align="center">Workspace</h1>
+<h1 align="center">Workaio</h1>
 
 <p align="center"><strong>Việc, chat và AI của công ty trong một ứng dụng tự cài. Biết ai làm gì, và AI có giúp không.</strong></p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh.md">中文</a> · <a href="README.es.md">Español</a></p>
 
-![Workspace: việc, chat và tài liệu trong một bản cài tự host. Bảng dự án, một việc và workflow AI đang chạy trên việc đó](docs/assets/hero.png)
+![Workaio: việc, chat và tài liệu trong một bản cài tự host. Bảng dự án, một việc và workflow AI đang chạy trên việc đó](docs/assets/hero.png)
 
 Bản dịch này tóm tắt [README.md](README.md); khi hai bản khác nhau, bản tiếng Anh là bản đúng.
 
@@ -30,7 +30,7 @@ Cho chủ doanh nghiệp: **Trang chủ** cho thấy ai đang kẹt và vì sao,
 **Tiến độ** cho thấy từng người và từng phòng ban. Không gì được gửi cho chúng tôi hay bên thứ ba; mọi tính năng chạy
 được khi không có AI. Có tiếng Anh, tiếng Việt, tiếng Trung và tiếng Tây Ban Nha.
 
-**Xem thử: [workspace.hungga1711.dev/live-demo](https://workspace.hungga1711.dev/live-demo)** · bấm xem toàn bộ ứng dụng ngay trên trình duyệt, không cần đăng ký. Đây là giao diện thật với
+**Xem thử: [workaio.hungga1711.dev/live-demo](https://workaio.hungga1711.dev/live-demo)** · bấm xem toàn bộ ứng dụng ngay trên trình duyệt, không cần đăng ký. Đây là giao diện thật với
 dữ liệu mẫu của một công ty hư cấu; phía sau không có máy chủ nên mọi thao tác đều không được lưu (tiếng Anh).
 
 https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
@@ -46,12 +46,12 @@ và một tên miền trỏ về nó. Để thử, máy tính xách tay của b�
 2. **Chạy trình cài:**
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
    ```
 
    Nó hỏi bốn điều: tên miền (`work.congtycuaban.com`, hoặc `localhost` để thử), tên miền cho file (để trống: file
    nằm trên ổ đĩa máy chủ), email cho thông báo chứng chỉ HTTPS (để trống với `localhost`) và máy chủ mail SMTP (bỏ
-   qua được, thêm sau ở Quản trị › Cài đặt & tính năng). Nó tạo mọi mật khẩu và khoá vào `workspace/.env`, khởi
+   qua được, thêm sau ở Quản trị › Cài đặt & tính năng). Nó tạo mọi mật khẩu và khoá vào `workaio/.env`, khởi
    động và in ra địa chỉ `/setup` cùng một token.
 3. **Tạo công ty.** Mở địa chỉ đó, nhập token, đặt tên công ty, chọn quốc gia (ngày lễ, phép năm, tiền tệ và tuần
    làm việc theo đó) và tạo tài khoản chủ. Sau đó mời mọi người ở **Quản trị › Thành viên**.
@@ -73,11 +73,11 @@ proxy của bạn ([hướng dẫn tự cài](infra/production/README.md)).
 
 - **DNS trước.** Trỏ tên miền về máy chủ và mở cổng 80 và 443 trước khi cài; chứng chỉ HTTPS được xin tự động và
   thất bại cho đến khi cả hai đúng.
-- **Giữ kỹ `workspace/.env`.** Nó chứa mật khẩu cơ sở dữ liệu và các khoá mã hoá bí mật đã lưu. Mất nó là mất quyền
+- **Giữ kỹ `workaio/.env`.** Nó chứa mật khẩu cơ sở dữ liệu và các khoá mã hoá bí mật đã lưu. Mất nó là mất quyền
   truy cập dữ liệu.
-- **Sao lưu.** `workspace/backup.sh` lưu cơ sở dữ liệu, file và `.env`; chạy hằng ngày (ví dụ bằng cron) và chép kết
+- **Sao lưu.** `workaio/backup.sh` lưu cơ sở dữ liệu, file và `.env`; chạy hằng ngày (ví dụ bằng cron) và chép kết
   quả ra ngoài máy chủ. Khôi phục bằng `restore.sh`. Xem [sao lưu](docs/runbooks/backup-restore.md).
-- **Nâng cấp** bằng `workspace/upgrade.sh <phiên bản>`: nó sao lưu, tải bản mới, chuyển đổi cơ sở dữ liệu và tự quay
+- **Nâng cấp** bằng `workaio/upgrade.sh <phiên bản>`: nó sao lưu, tải bản mới, chuyển đổi cơ sở dữ liệu và tự quay
   lại nếu bản mới không khởi động được.
 - **Không có SMTP** thì không ai nhận được email: chép từng link mời ở Quản trị › Thành viên và tự gửi.
 - **AI là tuỳ chọn.** Không kết nối AI thì các màn hình AI ẩn đi và mọi thứ khác vẫn chạy. Khoá AI được lưu mã hoá

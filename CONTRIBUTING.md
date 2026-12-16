@@ -1,6 +1,6 @@
-# Contributing to workspace
+# Contributing to Workaio
 
-Thanks for helping. workspace is a self-hosted, single-workspace work-management app; changes should keep it easy to run for one company on one server.
+Thanks for helping. Workaio is a self-hosted, single-workspace work-management app; changes should keep it easy to run for one company on one server.
 
 ## Getting started
 
@@ -71,5 +71,5 @@ creates the GitHub Release and publishes the image. Preview the notes locally wi
 
 ## License
 
-workspace is [MIT](LICENSE). By opening a pull request you agree that your contribution is licensed under the same
+Workaio is [MIT](LICENSE). By opening a pull request you agree that your contribution is licensed under the same
 terms. There is no CLA and no sign-off to add.

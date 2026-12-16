@@ -84,7 +84,7 @@ const vi = {
   pushDefault: "Có việc cần bạn",
   pushDm: "Bạn có tin nhắn riêng mới",
   pushChannel: (name: string) => (name ? `Tin nhắn mới trong #${name}` : "Tin nhắn mới trong kênh"),
-  pushOpen: "Mở workspace để xem",
+  pushOpen: "Mở Workaio để xem",
   taskAssigned: (t: string) => `Bạn được giao: ${t}`,
   taskByAi: (t: string) => `AI đã tạo việc: ${t}`,
   taskFromChat: (t: string) => `Việc mới từ cuộc trò chuyện: ${t}`,
@@ -112,7 +112,7 @@ const vi = {
   aiPolicy: "Công ty vừa đổi chính sách ghi nhận việc dùng AI",
   announcement: (t: string) => `Thông báo mới: ${t}`,
   leaveReminder: (name: string, days: number) => `Nhắc: đơn nghỉ ${days} ngày của ${name} vẫn chờ bạn duyệt`,
-  aiExtension: "Công ty đề nghị bạn cài tiện ích workspace AI",
+  aiExtension: "Công ty đề nghị bạn cài tiện ích Workaio AI",
   aiExtensionBody: "Chỉ mất khoảng 1 phút: tải tiện ích rồi dán mã kết nối lấy ở AI › Kết nối. Bạn luôn xem được mọi thứ tiện ích ghi lại.",
   aiPolicyBody: (detail: string, answers: boolean, days: number): string =>
     `Quản lý được xem: ${detail === "topic" ? "chỉ chủ đề" : detail === "summary" ? "chủ đề và tóm tắt" : "quản trị viên đọc được toàn bộ nội dung"}; ${answers ? "có" : "không"} lưu câu trả lời của AI; dữ liệu tự xoá sau ${days} ngày. Chi tiết ở Của tôi › AI.`,
@@ -147,7 +147,7 @@ const vi = {
     >,
     body: (n: number, meetings: number) => `${n} việc cần bạn xử lý${meetings ? ` · ${meetings} cuộc họp hôm nay` : ""}.`,
     heading: "Việc cần bạn hôm nay",
-    open: "Mở workspace",
+    open: "Mở Workaio",
     subject: (n: number, meetings: number) => `Hôm nay: ${n} việc cần bạn xử lý${meetings ? `, ${meetings} cuộc họp` : ""}`,
     teamHeading: "Đội của bạn tuần này",
     team: (overdue: number, stale: number, blocked: number, done: number, risk = 0) =>
@@ -178,7 +178,7 @@ const en: Texts = {
   pushDefault: "Something needs your attention",
   pushDm: "You have a new direct message",
   pushChannel: (name: string) => (name ? `New messages in #${name}` : "New messages in a channel"),
-  pushOpen: "Open workspace to see it",
+  pushOpen: "Open Workaio to see it",
   taskAssigned: (t) => `Assigned to you: ${t}`,
   taskByAi: (t) => `AI created a task: ${t}`,
   taskFromChat: (t) => `New task from a conversation: ${t}`,
@@ -205,7 +205,7 @@ const en: Texts = {
   aiPolicy: "Your company changed how AI use is recorded",
   announcement: (t: string) => `New announcement: ${t}`,
   leaveReminder: (name: string, days: number) => `Reminder: ${name}'s ${days}-day leave request is still waiting for you`,
-  aiExtension: "Your company asks you to install the workspace AI extension",
+  aiExtension: "Your company asks you to install the Workaio AI extension",
   aiExtensionBody: "It takes about a minute: download it and paste the connection code from AI › Connect. You can always see everything it records.",
   aiPolicyBody: (detail, answers, days) =>
     `Managers see: ${detail === "topic" ? "topics only" : detail === "summary" ? "topics and summaries" : "admins can read the full text"}; AI answers ${answers ? "are" : "are not"} kept; data is deleted after ${days} days. Details in Me › AI.`,
@@ -237,7 +237,7 @@ const en: Texts = {
     kind: { approval: "Approval", decision: "Decision to make", blocker: "Blocked task", mention: "Mentioned you", dm: "Message awaiting reply", task: "Task" },
     body: (n, meetings) => `${n} ${n === 1 ? "item needs" : "items need"} your attention${meetings ? ` · ${meetings} ${meetings === 1 ? "meeting" : "meetings"} today` : ""}.`,
     heading: "Needs your attention today",
-    open: "Open workspace",
+    open: "Open Workaio",
     subject: (n, meetings) => `Today: ${n} ${n === 1 ? "item" : "items"} to handle${meetings ? `, ${meetings} ${meetings === 1 ? "meeting" : "meetings"}` : ""}`,
     teamHeading: "Your team this week",
     team: (overdue, stale, blocked, done, risk = 0) =>
@@ -283,7 +283,7 @@ const zh: Texts = {
   pushDefault: "有事需要你处理",
   pushDm: "你有一条新私信",
   pushChannel: (name: string) => (name ? `#${name} 有新消息` : "频道有新消息"),
-  pushOpen: "打开 workspace 查看",
+  pushOpen: "打开 Workaio 查看",
   taskAssigned: (t) => `分配给你：${t}`,
   taskByAi: (t) => `AI 创建了任务：${t}`,
   taskFromChat: (t) => `来自对话的新任务：${t}`,
@@ -310,7 +310,7 @@ const zh: Texts = {
   aiPolicy: "公司更改了 AI 使用的记录方式",
   announcement: (t: string) => `新公告：${t}`,
   leaveReminder: (name: string, days: number) => `提醒：${name} 的 ${days} 天休假申请仍在等你审批`,
-  aiExtension: "公司请你安装 workspace AI 浏览器扩展",
+  aiExtension: "公司请你安装 Workaio AI 浏览器扩展",
   aiExtensionBody: "大约一分钟：下载扩展，再粘贴 AI › 连接 中的连接码。你随时可以查看它记录的全部内容。",
   aiPolicyBody: (detail, answers, days) =>
     `管理者可见：${detail === "topic" ? "仅主题" : detail === "summary" ? "主题和摘要" : "管理员可阅读全文"}；${answers ? "保存" : "不保存"} AI 的回答；数据 ${days} 天后删除。详情见 我的 › AI。`,
@@ -342,7 +342,7 @@ const zh: Texts = {
     kind: { approval: "审批", decision: "待确认的决定", blocker: "被阻塞的任务", mention: "提到你", dm: "待回复的消息", task: "任务" },
     body: (n, meetings) => `有 ${n} 项需要你处理${meetings ? ` · 今天 ${meetings} 个会议` : ""}。`,
     heading: "今天需要你处理",
-    open: "打开 workspace",
+    open: "打开 Workaio",
     subject: (n, meetings) => `今天：${n} 项待处理${meetings ? `，${meetings} 个会议` : ""}`,
     teamHeading: "本周团队情况",
     team: (overdue, stale, blocked, done, risk = 0) =>
@@ -369,7 +369,7 @@ const es: Texts = {
   pushDefault: "Algo necesita tu atención",
   pushDm: "Tienes un mensaje directo nuevo",
   pushChannel: (name: string) => (name ? `Mensajes nuevos en #${name}` : "Mensajes nuevos en un canal"),
-  pushOpen: "Abre workspace para verlo",
+  pushOpen: "Abre Workaio para verlo",
   taskAssigned: (t) => `Asignada a ti: ${t}`,
   taskByAi: (t) => `La IA creó una tarea: ${t}`,
   taskFromChat: (t) => `Nueva tarea de una conversación: ${t}`,
@@ -397,7 +397,7 @@ const es: Texts = {
   aiPolicy: "Tu empresa cambió cómo se registra el uso de IA",
   announcement: (t: string) => `Nuevo anuncio: ${t}`,
   leaveReminder: (name: string, days: number) => `Recordatorio: la solicitud de ausencia de ${days} ${days === 1 ? "día" : "días"} de ${name} sigue esperando tu aprobación`,
-  aiExtension: "Tu empresa te pide instalar la extensión de IA de workspace",
+  aiExtension: "Tu empresa te pide instalar la extensión de IA de Workaio",
   aiExtensionBody: "Lleva un minuto: descárgala y pega el código de conexión de IA › Conectar. Siempre puedes ver todo lo que registra.",
   aiPolicyBody: (detail, answers, days) =>
     `Los responsables ven: ${detail === "topic" ? "solo temas" : detail === "summary" ? "temas y resúmenes" : "los administradores pueden leer el texto completo"}; las respuestas de la IA ${answers ? "se guardan" : "no se guardan"}; los datos se borran a los ${days} días. Detalles en Yo › IA.`,
@@ -431,7 +431,7 @@ const es: Texts = {
     body: (n, meetings) =>
       `${n} ${n === 1 ? "asunto necesita" : "asuntos necesitan"} tu atención${meetings ? ` · ${meetings} ${meetings === 1 ? "reunión" : "reuniones"} hoy` : ""}.`,
     heading: "Necesita tu atención hoy",
-    open: "Abrir workspace",
+    open: "Abrir Workaio",
     subject: (n, meetings) => `Hoy: ${n} ${n === 1 ? "asunto" : "asuntos"} por atender${meetings ? `, ${meetings} ${meetings === 1 ? "reunión" : "reuniones"}` : ""}`,
     teamHeading: "Tu equipo esta semana",
     team: (overdue, stale, blocked, done, risk = 0) =>

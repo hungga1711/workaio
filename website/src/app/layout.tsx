@@ -4,7 +4,7 @@ import Script from "next/script";
 import { SITE } from "@/lib/site";
 import "./global.css";
 
-// Cloudflare Web Analytics site token for workspace.hungga1711.dev (public: it sits in every page's source).
+// Cloudflare Web Analytics site token for workaio.hungga1711.dev (public: it sits in every page's source).
 const CF_ANALYTICS_TOKEN = "ec0d0ed73d554f0296ecd8d5b3cc3ffe";
 
 const sans = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist" });
@@ -13,14 +13,14 @@ const mono = Geist_Mono({ subsets: ["latin", "latin-ext"], variable: "--font-gei
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: {
-    default: "Workspace: your team's workspace, connected to its AI agents",
-    template: "%s · Workspace",
+    default: "Workaio: your team's workspace, connected to its AI agents",
+    template: "%s · Workaio",
   },
   description:
     "A self-hosted, open-source workspace for tasks, chat and docs. Assign tasks to AI agents with workflows that wait for a person's approval, and see how your team uses AI and whether it helps.",
   alternates: { canonical: "/" },
   icons: { icon: "/favicon.svg" },
-  openGraph: { images: "/og.png", siteName: "Workspace", type: "website" },
+  openGraph: { images: "/og.png", siteName: "Workaio", type: "website" },
   twitter: { card: "summary_large_image" },
 };
 

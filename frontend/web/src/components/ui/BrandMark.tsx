@@ -40,5 +40,5 @@ export function BrandMark({ className, variant = "tile", title }: { className?: 
 
 /** The name, set in the display face. */
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cx("font-display text-ink font-bold tracking-[-0.035em]", className)}>workspace</span>;
+  return <span className={cx("font-display text-ink font-bold tracking-[-0.035em]", className)}>workaio</span>;
 }

@@ -3,11 +3,11 @@ title: Database design
 description: One Postgres database with a schema and a login role per module, forward-only migrations, ids and codes, and the core tables of the work schema.
 ---
 
-Workspace stores everything in **one Postgres 16 database**, `workspace`, with **one schema per module**. Each
+Workaio stores everything in **one Postgres 16 database**, `workspace`, with **one schema per module**. Each
 module connects as its own login role that can reach only its own schema. There are no foreign keys between
 schemas, no workspace column and no row-level security
-([ADR-0015](https://github.com/hungga1711/workspace/blob/main/docs/adr/0015-single-database-schema-per-module.md),
-[ADR-0023](https://github.com/hungga1711/workspace/blob/main/docs/adr/0023-one-workspace-data-model.md)).
+([ADR-0015](https://github.com/hungga1711/workaio/blob/main/docs/adr/0015-single-database-schema-per-module.md),
+[ADR-0023](https://github.com/hungga1711/workaio/blob/main/docs/adr/0023-one-workspace-data-model.md)).
 
 <Diagram name="containers-data" caption="Every module writes its own schema; events carry changes between them." />
 
@@ -26,7 +26,7 @@ schemas, no workspace column and no row-level security
 | `web` | the web app | server-side sessions, keyed by a hash of the cookie |
 
 Every table of every schema is documented in
-[docs/database](https://github.com/hungga1711/workspace/blob/main/docs/database/README.md), one page per schema.
+[docs/database](https://github.com/hungga1711/workaio/blob/main/docs/database/README.md), one page per schema.
 
 ## Roles
 

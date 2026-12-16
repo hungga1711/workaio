@@ -1,8 +1,8 @@
 #!/bin/sh
 # Upgrades this installation to another image tag, with a backup first and a roll-back when it does not come up.
 #
-#   ./upgrade.sh 1.0.0                 # ghcr.io/hungga1711/workspace:1.0.0 (the repository of WORKSPACE_IMAGE in .env)
-#   ./upgrade.sh ghcr.io/acme/workspace:0.2.1
+#   ./upgrade.sh 1.0.0                 # ghcr.io/hungga1711/workaio:1.0.0 (the repository of WORKSPACE_IMAGE in .env)
+#   ./upgrade.sh ghcr.io/acme/workaio:1.1.0
 #   ./upgrade.sh 1.0.0 --no-backup     # skip backup.sh (not recommended)
 #
 # 1. backup.sh  2. pull the new image  3. WORKSPACE_IMAGE in .env  4. migrations (`app migrate`)
@@ -39,7 +39,7 @@ previous=${previous:-workspace:local}
 # A bare tag (0.3.0) is a published release: on the image line in use, or the published one when this install runs a
 # local build (workspace:local has no registry to pull from).
 repo=${previous%:*}
-case "$repo" in */*) ;; *) repo="ghcr.io/hungga1711/workspace" ;; esac
+case "$repo" in */*) ;; *) repo="ghcr.io/hungga1711/workaio" ;; esac
 case "$target" in
   *:*) image=$target ;;
   *) image="$repo:$target" ;;

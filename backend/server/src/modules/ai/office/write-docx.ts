@@ -67,7 +67,7 @@ export async function buildDocx(input: WordInput): Promise<Buffer> {
     else children.push(new d.Paragraph({ spacing: { after: 120 }, children: runs(b.text) }));
   }
   const doc = new d.Document({
-    creator: "Workspace AI",
+    creator: "Workaio AI",
     title: input.title?.trim() || "Document",
     styles: {
       default: { document: { run: { font: "Arial", size: 22 }, paragraph: { spacing: { line: 300 } } } },

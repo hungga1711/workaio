@@ -1,6 +1,6 @@
 # Upgrade
 
-Releases are images tagged by version (`ghcr.io/hungga1711/workspace:1.0.0`); read the release notes
+Releases are images tagged by version (`ghcr.io/hungga1711/workaio:1.0.0`); read the release notes
 (`CHANGELOG.md`) for anything to do by hand before upgrading.
 
 ## With upgrade.sh (recommended)
@@ -11,8 +11,8 @@ In `infra/production/`:
 ./upgrade.sh 1.0.0
 ```
 
-A bare tag keeps the repository of `WORKSPACE_IMAGE` in `.env` (`ghcr.io/hungga1711/workspace` after `install.sh`);
-pass a full reference (`ghcr.io/hungga1711/workspace:1.0.0`) when `.env` points at a locally built `workspace:local`.
+A bare tag keeps the repository of `WORKSPACE_IMAGE` in `.env` (`ghcr.io/hungga1711/workaio` after `install.sh`);
+pass a full reference (`ghcr.io/hungga1711/workaio:1.0.0`) when `.env` points at a locally built `workspace:local`.
 
 1. `backup.sh` into `./backups` (skip with `--no-backup`).
 2. Pulls the new image. If that fails, nothing has changed.

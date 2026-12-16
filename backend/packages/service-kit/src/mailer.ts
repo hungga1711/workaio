@@ -47,7 +47,7 @@ export function mailConfigured(url = process.env.SMTP_URL): boolean {
   return !!url || !!outboxDir();
 }
 
-export function smtpMailer(url = process.env.SMTP_URL, from = process.env.MAIL_FROM ?? "workspace <no-reply@workspace.local>"): Mailer {
+export function smtpMailer(url = process.env.SMTP_URL, from = process.env.MAIL_FROM ?? "Workaio <no-reply@workspace.local>"): Mailer {
   const dir = url ? undefined : outboxDir();
   if (dir) {
     mkdirSync(dir, { recursive: true });
@@ -170,7 +170,7 @@ export function emailLayout(title: string, body: string, action?: { label: strin
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
   const html = `<!doctype html><html lang="${lang}"><body style="margin:0;background:#fafafa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0a0a0a">
 <div style="max-width:520px;margin:32px auto;background:#fff;border:1px solid #e7e7ea;border-radius:12px;padding:28px">
-<p style="margin:0 0 18px;font-weight:700;font-size:15px"><img src="${esc(appUrl)}/pwa-icon/192" width="18" height="18" alt="" style="vertical-align:-3px;margin-right:8px;border-radius:5px">workspace</p>
+<p style="margin:0 0 18px;font-weight:700;font-size:15px"><img src="${esc(appUrl)}/pwa-icon/192" width="18" height="18" alt="" style="vertical-align:-3px;margin-right:8px;border-radius:5px">Workaio</p>
 <h1 style="font-size:20px;margin:0 0 12px;letter-spacing:-0.01em">${esc(title)}</h1>
 <div style="font-size:15px;line-height:1.6;color:#0a0a0a">${body
     .split("\n")

@@ -89,7 +89,7 @@ export async function buildPptx(
   const pptx = new P();
   pptx.layout = "LAYOUT_WIDE";
   pptx.title = input.title ?? "Presentation";
-  pptx.author = "Workspace AI";
+  pptx.author = "Workaio AI";
   const c = PALETTE[input.theme ?? "light"];
   const missing: string[] = [];
   const font = "Arial";

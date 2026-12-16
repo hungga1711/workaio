@@ -59,7 +59,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data = { title: "workspace", body: "", url: "/app/home" };
+  let data = { title: "Workaio", body: "", url: "/app/home" };
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -122,7 +122,7 @@ function quickAct(token, n) {
       if (!r.ok) throw new Error(String(r.status));
       // Said in place of the notification that asked, quietly.
       return n.done
-        ? self.registration.showNotification(n.title || "workspace", { body: n.done, tag: `done:${n.url}`, icon: "/pwa-icon/192", silent: true, data: { url: n.url } })
+        ? self.registration.showNotification(n.title || "Workaio", { body: n.done, tag: `done:${n.url}`, icon: "/pwa-icon/192", silent: true, data: { url: n.url } })
         : undefined;
     })
     .catch(() => openApp(n.url));

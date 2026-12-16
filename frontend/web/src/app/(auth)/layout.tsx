@@ -52,7 +52,7 @@ async function AuthLayoutInner({ children }: { children: React.ReactNode }) {
       </header>
       <main id="main" className="grid place-items-center px-4 pb-16 pt-4">
         <div className="grid w-full justify-items-center gap-6">
-          <Link href="/" className="flex items-center gap-2 text-base no-underline" aria-label="workspace">
+          <Link href="/" className="flex items-center gap-2 text-base no-underline" aria-label="Workaio">
             {logoUrl ? (
               // The company's own logo once an admin uploaded one (Admin › Cài đặt); a small mark, so a plain <img>.
               <img src={logoUrl} alt="" className="h-9 max-w-40 object-contain" />

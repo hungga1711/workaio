@@ -10,8 +10,8 @@ example and is not in the repository; the files, helpers and commands are the re
 
 - Run the stack from source ([Contributor guide](/docs/advanced#running-it-from-source)) and seed the demo company.
 - Read [Code structure](/docs/advanced/code-structure) and the
-  [backend](https://github.com/hungga1711/workspace/blob/main/backend/AGENTS.md) and
-  [web](https://github.com/hungga1711/workspace/blob/main/frontend/web/AGENTS.md) guides.
+  [backend](https://github.com/hungga1711/workaio/blob/main/backend/AGENTS.md) and
+  [web](https://github.com/hungga1711/workaio/blob/main/frontend/web/AGENTS.md) guides.
 - Look for an issue labelled `good first issue`, or open one first for anything larger than a fix, so the approach is
   agreed before the code.
 
@@ -27,7 +27,7 @@ ALTER TABLE tasks ADD CONSTRAINT tasks_estimate_check CHECK (estimate_hours IS N
 ```
 
 `pnpm migrate` applies it; so does restarting `pnpm dev:server`. Document the column in
-[docs/database/work.md](https://github.com/hungga1711/workspace/blob/main/docs/database/work.md) in the same pull request.
+[docs/database/work.md](https://github.com/hungga1711/workaio/blob/main/docs/database/work.md) in the same pull request.
 
 ## 2. The domain and the endpoint
 
@@ -59,7 +59,7 @@ In `frontend/web/src/`:
 - Put every word in `lib/i18n/messages/en.ts` first (`task.estimate`, `task.estimateHint`), then `vi.ts`, `zh.ts`
   and `es.ts`. Format numbers with `useFormat()`, never a hard-coded locale.
 - Style with the token utilities (`text-ink-2`, `bg-surface`…) from
-  [DESIGN.md](https://github.com/hungga1711/workspace/blob/main/DESIGN.md). No hex values, no new CSS files.
+  [DESIGN.md](https://github.com/hungga1711/workaio/blob/main/DESIGN.md). No hex values, no new CSS files.
 - Give the input a label, keep it reachable by keyboard, and check that the route stays under its JavaScript budget.
 
 ## 5. The tests
@@ -115,7 +115,7 @@ second job builds the production image, boots it from empty volumes and checks i
 - **A new module**: `sh tooling/scripts/new-module.sh <module>` scaffolds the folder, schema, role, migrations and
   wiring. Discuss it in an issue first: most features belong in an existing module.
 - **An architectural change**: write an
-  [architecture decision record](https://github.com/hungga1711/workspace/blob/main/docs/adr/README.md). Records are
+  [architecture decision record](https://github.com/hungga1711/workaio/blob/main/docs/adr/README.md). Records are
   never rewritten; a changed decision gets a new one that supersedes the old.
 - **Anything touching AI**: it must still work, or hide cleanly, with no AI connected, and model output must never
   decide what someone may read or do.

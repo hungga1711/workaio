@@ -9,7 +9,7 @@
 name: workspace
 
 x-app: &app
-  image: ${WORKSPACE_IMAGE:-ghcr.io/hungga1711/workspace:latest}
+  image: ${WORKSPACE_IMAGE:-ghcr.io/hungga1711/workaio:latest}
   restart: unless-stopped
 
 services:

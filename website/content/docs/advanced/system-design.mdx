@@ -3,11 +3,11 @@ title: System design
 description: Three containers, one server process hosting nine modules, and one Postgres database with a schema per module.
 ---
 
-Workspace runs as three containers: **Caddy** for HTTPS, one **app** container (a Next.js web app and one Node 22
+Workaio runs as three containers: **Caddy** for HTTPS, one **app** container (a Next.js web app and one Node 22
 server hosting every module) and **PostgreSQL**. No message broker, no cache server. One installation holds one
 company; it scales up on a bigger server, not out to more containers.
 
-<Diagram name="system-context" caption="Who uses Workspace and what it talks to." />
+<Diagram name="system-context" caption="Who uses Workaio and what it talks to." />
 
 <Diagram name="containers" caption="Containers: Caddy, the app container (web and server) and Postgres." />
 
@@ -50,24 +50,24 @@ modules' own data.
 ## Why it is built this way
 
 Each decision is an architecture decision record in
-[docs/adr](https://github.com/hungga1711/workspace/blob/main/docs/adr/README.md), never rewritten: a changed decision
+[docs/adr](https://github.com/hungga1711/workaio/blob/main/docs/adr/README.md), never rewritten: a changed decision
 gets a new record that supersedes the old one. Three explain most of what you see here:
 
-- [0020](https://github.com/hungga1711/workspace/blob/main/docs/adr/0020-ai-insights-principles.md): the AI
+- [0020](https://github.com/hungga1711/workaio/blob/main/docs/adr/0020-ai-insights-principles.md): the AI
   Insights principles (consent, self-view, no surveillance, audited full text, data stays on the server, off by
   default).
-- [0021](https://github.com/hungga1711/workspace/blob/main/docs/adr/0021-one-server-no-valkey.md): one server
+- [0021](https://github.com/hungga1711/workaio/blob/main/docs/adr/0021-one-server-no-valkey.md): one server
   process for every module, one app container behind Caddy.
-- [0023](https://github.com/hungga1711/workspace/blob/main/docs/adr/0023-one-workspace-data-model.md): one
+- [0023](https://github.com/hungga1711/workaio/blob/main/docs/adr/0023-one-workspace-data-model.md): one
   workspace in the data model, no workspace column or row-level security.
 
 ## Full reference
 
 In the repository:
-[system design](https://github.com/hungga1711/workspace/blob/main/docs/architecture/system-design.md) (goals,
+[system design](https://github.com/hungga1711/workaio/blob/main/docs/architecture/system-design.md) (goals,
 containers, each module's endpoints and topics, realtime, search, files, meetings, failure modes, testing),
-[database](https://github.com/hungga1711/workspace/blob/main/docs/database/README.md) (schemas, roles, migrations,
-one page per module) and [events](https://github.com/hungga1711/workspace/blob/main/docs/events/README.md) (outbox,
+[database](https://github.com/hungga1711/workaio/blob/main/docs/database/README.md) (schemas, roles, migrations,
+one page per module) and [events](https://github.com/hungga1711/workaio/blob/main/docs/events/README.md) (outbox,
 relay, consumer groups, the catalog of every event).
 
 Next: [Request path, security and AI gateway](/docs/advanced/request-path).

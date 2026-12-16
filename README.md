@@ -1,19 +1,19 @@
-<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workspace logo"></p>
+<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workaio logo"></p>
 
-<h1 align="center">Workspace</h1>
+<h1 align="center">Workaio</h1>
 
 <p align="center"><strong>Tasks, chat and your company's AI in one self-hosted app. See who does what, and whether AI helps.</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <a href="https://github.com/hungga1711/workspace/pkgs/container/workspace"><img alt="Container image" src="https://img.shields.io/badge/ghcr.io-hungga1711%2Fworkspace-blue?logo=docker"></a>
+  <a href="https://github.com/hungga1711/workaio/pkgs/container/workaio"><img alt="Container image" src="https://img.shields.io/badge/ghcr.io-hungga1711%2Fworkaio-blue?logo=docker"></a>
 </p>
 
-<p align="center"><a href="https://workspace.hungga1711.dev/live-demo"><strong>Live demo</strong></a> · <a href="#what-it-is-for">What it is for</a> · <a href="#video">Video</a> · <a href="#install">Install</a> · <a href="#before-you-go-live">Before you go live</a> · <a href="#contributing">Contributing</a></p>
+<p align="center"><a href="https://workaio.hungga1711.dev/live-demo"><strong>Live demo</strong></a> · <a href="#what-it-is-for">What it is for</a> · <a href="#video">Video</a> · <a href="#install">Install</a> · <a href="#before-you-go-live">Before you go live</a> · <a href="#contributing">Contributing</a></p>
 
 <p align="center"><a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh.md">中文</a> · <a href="README.es.md">Español</a></p>
 
-![Workspace: tasks, chat and docs in one self-hosted install. A project board, a task and an agent workflow running on it](docs/assets/hero.png)
+![Workaio: tasks, chat and docs in one self-hosted install. A project board, a task and an agent workflow running on it](docs/assets/hero.png)
 
 ## What it is for
 
@@ -37,7 +37,7 @@ without AI. English, Tiếng Việt, 中文 and Español.
 
 ## Live demo
 
-**[workspace.hungga1711.dev/live-demo](https://workspace.hungga1711.dev/live-demo)**: click through the whole app in your browser, no sign-up. It is the real
+**[workaio.hungga1711.dev/live-demo](https://workaio.hungga1711.dev/live-demo)**: click through the whole app in your browser, no sign-up. It is the real
 interface with sample data from a made-up company; there is no server behind it, so nothing you do is saved.
 
 ## Video
@@ -69,7 +69,7 @@ docker compose version
 ### 2. Run the installer
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
 ```
 
 It asks four things:
@@ -81,7 +81,7 @@ It asks four things:
 | Email | for HTTPS certificate notices; empty on `localhost` |
 | Mail server (SMTP) | optional; skip it and add it later in Admin › Settings & features › Email |
 
-It downloads the app, generates every password and secret into `workspace/.env`, starts it and prints:
+It downloads the app, generates every password and secret into `workaio/.env`, starts it and prints:
 
 ```
 Open   https://work.yourcompany.com/setup
@@ -115,11 +115,11 @@ your own reverse proxy ([self-host guide](infra/production/README.md)).
 
 - **DNS first.** Point the domain at the server and open ports 80 and 443 before installing; the HTTPS certificate is
   requested automatically and fails until both are true.
-- **Keep `workspace/.env` safe.** It holds the database passwords and the keys that encrypt saved secrets. Losing it
+- **Keep `workaio/.env` safe.** It holds the database passwords and the keys that encrypt saved secrets. Losing it
   means losing access to the data.
-- **Back up.** `workspace/backup.sh` saves the database, files and `.env`; schedule it daily (for example with cron)
+- **Back up.** `workaio/backup.sh` saves the database, files and `.env`; schedule it daily (for example with cron)
   and copy the result off the server. Restore with `restore.sh`. See [backups](docs/runbooks/backup-restore.md).
-- **Upgrade** with `workspace/upgrade.sh <version>`: it backs up, pulls the new version, migrates the database and
+- **Upgrade** with `workaio/upgrade.sh <version>`: it backs up, pulls the new version, migrates the database and
   rolls back by itself if the new version does not start.
 - **Without SMTP** nobody gets e-mails: copy each invitation link from Admin › Members and send it yourself.
 - **AI is optional.** Without a connected AI, the AI screens are hidden and everything else works. AI keys are stored
@@ -138,7 +138,7 @@ your own reverse proxy ([self-host guide](infra/production/README.md)).
 Bug reports, ideas and pull requests are welcome.
 
 ```bash
-git clone https://github.com/hungga1711/workspace && cd workspace
+git clone https://github.com/hungga1711/workaio && cd workaio
 pnpm install && pnpm build:packages      # Node 22, pnpm 10
 cp .env.example .env
 pnpm infra:up && pnpm migrate            # Postgres, file storage and LiveKit in Docker
