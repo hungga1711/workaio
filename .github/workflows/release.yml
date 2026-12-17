@@ -59,7 +59,7 @@ jobs:
         with:
           path: .
           format: spdx-json
-          output-file: workspace-v${{ steps.bump.outputs.version }}-source.spdx.json
+          output-file: workaio-v${{ steps.bump.outputs.version }}-source.spdx.json
           upload-artifact: false
           upload-release-assets: false
       - name: GitHub Release
@@ -69,8 +69,8 @@ jobs:
         run: |
           flags=""
           case "$VERSION" in *-*) flags="--prerelease" ;; esac
-          gh release create "v$VERSION" "workspace-v$VERSION-source.spdx.json" \
-            --title "workspace v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag $flags
+          gh release create "v$VERSION" "workaio-v$VERSION-source.spdx.json" \
+            --title "Workaio v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag $flags
 
   image:
     needs: prepare
