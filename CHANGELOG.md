@@ -8,6 +8,14 @@ previous release. Add anything an operator must do by hand before upgrading unde
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-17
+
+### Commits
+
+**Other**
+
+- Rename the product to Workaio (#43)
+
 ## [1.1.0] - 2026-11-27
 
 ### Commits
