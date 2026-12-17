@@ -74,7 +74,7 @@ describe("password reset", () => {
   it("emails a one-time link that sets a new password and then stops working", async () => {
     expect((await call(gateway, "POST", "/internal/accounts/password-reset", { email: ownerEmail, locale: "vi" })).status).toBe(202);
     const mail = await lastMail(ownerEmail);
-    expect(mail.subject).toBe("Đặt lại mật khẩu workspace");
+    expect(mail.subject).toBe("Đặt lại mật khẩu Workaio");
     const token = tokenIn(mail.text);
     expect((await call(gateway, "POST", "/internal/accounts/token", { token })).body).toEqual({ email: ownerEmail, purpose: "reset" });
     const weak = await call(gateway, "POST", "/internal/accounts/password-set", { token, password: "short" });
@@ -122,7 +122,7 @@ describe("invite activation", () => {
     expect(inv.status).toBe(201);
     expect(inv.body.emailed).toBe(true);
     const mail = await lastMail(email);
-    expect(mail.subject).toBe("Lời mời tham gia Công ty Lâm An trên workspace");
+    expect(mail.subject).toBe("Lời mời tham gia Công ty Lâm An trên Workaio");
     expect(mail.text).toContain("Trần Minh mời bạn vào Công ty Lâm An");
     expect(await canLogin(email, "Welcome1pass")).toBe(false);
     const set = await call(gateway, "POST", "/internal/accounts/password-set", { token: tokenIn(mail.text), password: "Welcome1pass" });

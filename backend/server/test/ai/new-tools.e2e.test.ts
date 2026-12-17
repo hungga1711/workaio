@@ -362,9 +362,13 @@ describe.skipIf(!up)("content tools", () => {
 
 describe.skipIf(!up)("people tools", () => {
   it("find_meeting_slot: free times in working hours; an ambiguous colleague is asked back", async () => {
-    const s = await okTool(lan, "find_meeting_slot", { people: ["Minh Lê"], from: "2026-12-07", to: "2026-12-07" });
+    // A Monday at least a week ahead: a fixed date stops working once it has passed ("That range is already over").
+    const day = new Date();
+    day.setUTCDate(day.getUTCDate() + 7 + ((8 - day.getUTCDay()) % 7));
+    const monday = day.toISOString().slice(0, 10);
+    const s = await okTool(lan, "find_meeting_slot", { people: ["Minh Lê"], from: monday, to: monday });
     expect(s).toContain("Free for you and Minh Lê, 30 min");
-    expect(s).toContain("[2026-12-07T02:00:00.000Z]");
+    expect(s).toContain(`[${monday}T02:00:00.000Z]`);
     expect(await failTool(lan, "find_meeting_slot", { people: ["Minh"] })).toMatch(/Several people match/);
     expect(await failTool(lan, "find_meeting_slot", { people: ["Minh Lê"], from: "2026-01-05", to: "2026-01-06" })).toMatch(/already over/);
   });
