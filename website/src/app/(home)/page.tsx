@@ -14,7 +14,7 @@ import { repoFile, SITE } from "@/lib/site";
 const JSON_LD = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  name: "Workspace",
+  name: "Workaio",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Linux (Docker)",
   url: SITE.url,
@@ -27,7 +27,7 @@ const JSON_LD = {
     "A self-hosted workspace (tasks, chat, docs, requests, time) connected to the AI agents your team already uses: assign a task to an agent with a workflow that stops for a person's approval, and measure how AI is used and whether tasks done with it finish sooner. Open source, works without AI.",
   video: {
     "@type": "VideoObject",
-    name: "Workspace in 65 seconds",
+    name: "Workaio in 65 seconds",
     description: "Assign a task to an AI agent with a workflow that stops where you decide; see how AI is used and whether it helps; the workspace underneath.",
     thumbnailUrl: `${SITE.url}/media/tour-poster.jpg`,
     contentUrl: `${SITE.url}/media/tour.mp4`,
@@ -245,7 +245,7 @@ function SafetyNet() {
     <div className="overflow-hidden rounded-xl bg-[#0a0a0a] shadow-[0_0_0_1px_#242424,0_30px_60px_-30px_rgba(0,0,0,0.9)]">
       <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
         <span className="text-sm font-medium text-white">An outside AI chat</span>
-        <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs text-white/55">workspace extension · on</span>
+        <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs text-white/55">Workaio extension · on</span>
       </div>
       <div className="space-y-4 px-5 py-5 font-mono text-[13px] leading-relaxed">
         <div>

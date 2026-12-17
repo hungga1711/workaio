@@ -3,7 +3,7 @@
 name: workspace
 
 x-app: &app
-  image: ${WORKSPACE_IMAGE:-ghcr.io/hungga1711/workspace:latest}
+  image: ${WORKSPACE_IMAGE:-ghcr.io/hungga1711/workaio:latest}
   restart: unless-stopped
 
 services:
@@ -119,7 +119,7 @@ x-casaos:
   author: workspace
   developer: workspace
   category: Productivity
-  icon: https://raw.githubusercontent.com/hungga1711/workspace/main/frontend/browser-extension/icon128.png
+  icon: https://raw.githubusercontent.com/hungga1711/workaio/main/frontend/browser-extension/icon128.png
   title:
     en_us: workspace
     vi_vn: workspace

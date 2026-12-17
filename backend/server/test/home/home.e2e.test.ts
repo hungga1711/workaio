@@ -240,7 +240,7 @@ describe("Home read model (event-driven)", () => {
     await asA(() => withTransaction(homePool, (c) => project(a, c)));
     await sendInstantPushes(homePool, fake);
     const url = `/app/work/approvals/${a.payload.approvalId}`;
-    expect(ours()).toEqual([{ title: "Có yêu cầu cần bạn duyệt", body: "Mở workspace để xem", url, tag: url }]);
+    expect(ours()).toEqual([{ title: "Có yêu cầu cần bạn duyệt", body: "Mở Workaio để xem", url, tag: url }]);
     expect(JSON.stringify(ours())).not.toContain("bí mật"); // nothing sensitive on a lock screen
     sent.length = 0;
     await sendInstantPushes(homePool, fake);
@@ -360,7 +360,7 @@ describe("Home read model (event-driven)", () => {
     await asA((c) => project(dm("Lương tháng này bí mật"), c));
     await asA((c) => project(dm("Còn nữa"), c));
     await sendInstantPushes(homePool, fake);
-    expect(ours()).toEqual([{ title: "Bạn có tin nhắn riêng mới", body: "Mở workspace để xem", url: `/app/chat/${channelId}`, tag: `/app/chat/${channelId}` }]);
+    expect(ours()).toEqual([{ title: "Bạn có tin nhắn riêng mới", body: "Mở Workaio để xem", url: `/app/chat/${channelId}`, tag: `/app/chat/${channelId}` }]);
 
     sent.length = 0;
     await call("home", lan, "PUT", "/prefs", { muted: ["dm"] });

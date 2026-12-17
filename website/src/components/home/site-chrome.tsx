@@ -14,9 +14,9 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-transparent bg-ground/60 backdrop-blur-md transition-[border-color,background-color] duration-300 data-scrolled:border-hair data-scrolled:bg-ground/85">
       <Container className="flex h-14 items-center gap-4 md:gap-8">
-        <Link href="/" aria-label="Workspace home" className="flex items-center gap-2 text-ink">
+        <Link href="/" aria-label="Workaio home" className="flex items-center gap-2 text-ink">
           <Mark className="size-7" />
-          <span className="text-[1.0625rem] font-medium tracking-[-0.04em]">Workspace</span>
+          <span className="text-[1.0625rem] font-medium tracking-[-0.04em]">Workaio</span>
         </Link>
         <HeaderNav />
         <div className="ml-auto flex items-center gap-2">
@@ -101,9 +101,9 @@ export function SiteFooter() {
     <footer className="border-t border-hair bg-[#050505]">
       <Container className="grid gap-10 py-14 sm:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div className="sm:col-span-3 lg:col-span-1">
-          <Link href="/" className="inline-flex items-center gap-2.5 text-ink" aria-label="Workspace home">
+          <Link href="/" className="inline-flex items-center gap-2.5 text-ink" aria-label="Workaio home">
             <Mark className="size-7" />
-            <span className="text-base font-medium tracking-[-0.03em]">Workspace</span>
+            <span className="text-base font-medium tracking-[-0.03em]">Workaio</span>
           </Link>
           <p className="mt-4 max-w-[34ch] text-sm leading-relaxed text-ink-3">
             The self-hosted workspace connected to your team&apos;s AI agents.
@@ -138,7 +138,7 @@ export function SiteFooter() {
       </Container>
       <Container>
         <div className="flex flex-col gap-2 border-t border-hair py-6 text-xs text-ink-4 sm:flex-row sm:items-center sm:justify-between">
-          <span>© {new Date().getFullYear()} Workspace contributors. Released under the MIT License.</span>
+          <span>© {new Date().getFullYear()} Workaio contributors. Released under the MIT License.</span>
           <span>v{SITE.version}</span>
         </div>
       </Container>

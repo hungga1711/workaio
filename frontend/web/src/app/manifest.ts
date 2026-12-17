@@ -7,8 +7,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const locale = await getLocale();
   const en = locale !== "vi";
   return {
-    name: "workspace",
-    short_name: "workspace",
+    name: "Workaio",
+    short_name: "Workaio",
     description: en ? "Self-hosted work management for companies." : "Quản lý công việc tự triển khai cho doanh nghiệp.",
     lang: locale,
     start_url: "/app/home",

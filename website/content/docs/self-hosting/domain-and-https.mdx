@@ -1,16 +1,16 @@
 ---
 title: Domain, IP and HTTPS
-description: Point Workspace at a domain with automatic HTTPS, run it on a bare IP address, or put it behind a proxy you already have.
+description: Point Workaio at a domain with automatic HTTPS, run it on a bare IP address, or put it behind a proxy you already have.
 ---
 
-Workspace is served at one address, `APP_URL`, which the installer builds from what you give it. Pick the case that
+Workaio is served at one address, `APP_URL`, which the installer builds from what you give it. Pick the case that
 matches your server.
 
 | You have | Use | Address people open |
 |---|---|---|
 | A domain or subdomain | HTTPS with a free Let's Encrypt certificate (recommended) | `https://work.example.com` |
 | Only the server's IP (a trial, an internal network) | Plain HTTP | `http://203.0.113.10` |
-| A load balancer, a tunnel or your own nginx | TLS ends in front of Workspace | whatever your proxy serves |
+| A load balancer, a tunnel or your own nginx | TLS ends in front of Workaio | whatever your proxy serves |
 
 ## With your own domain
 
@@ -71,7 +71,7 @@ another one (with `--non-interactive` it takes the next free one) and writes the
 Choose them up front:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | HTTP_PORT=8080 WEB_HOST_PORT=3100 sh
+curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | HTTP_PORT=8080 WEB_HOST_PORT=3100 sh
 # or later: set them in .env, then
 docker compose up -d
 ```
@@ -82,7 +82,7 @@ Another HTTP or HTTPS port becomes part of the address (`http://203.0.113.10:808
 
 ## With only an IP address
 
-Let's Encrypt in this setup issues certificates for domain names, so on a bare IP Workspace runs over plain HTTP:
+Let's Encrypt in this setup issues certificates for domain names, so on a bare IP Workaio runs over plain HTTP:
 
 ```bash
 TLS=off ./install.sh --non-interactive --app-domain 203.0.113.10
@@ -95,7 +95,7 @@ Browsers allow less on plain HTTP. What you lose until you move to a domain:
 |---|---|
 | Video meetings and calls (camera and microphone) | Agenda, minutes and action items still work |
 | Browser push notifications | In-app notifications still work |
-| Installing Workspace as an app (PWA) | Use it in the browser |
+| Installing Workaio as an app (PWA) | Use it in the browser |
 
 Sign-in cookies are sent without the `Secure` flag on HTTP, so keep an IP-only installation on a network you trust.
 
@@ -121,7 +121,7 @@ Certificates, one of:
 ### Why Caddy, not nginx
 
 The stack used nginx with a separate certbot container until
-[ADR-0021](https://github.com/hungga1711/workspace/blob/main/docs/adr/0021-one-server-no-valkey.md). The goal was
+[ADR-0021](https://github.com/hungga1711/workaio/blob/main/docs/adr/0021-one-server-no-valkey.md). The goal was
 the fewest moving parts for one person running one server:
 
 | | Caddy (now) | nginx + certbot (before) |
@@ -131,7 +131,7 @@ the fewest moving parts for one person running one server:
 | WebSocket, HTTP/2, HTTP/3 | On by default | Configured per location |
 | Containers to run and update | 1 | 2 |
 
-Nothing in Workspace depends on Caddy; keep your own proxy if you have one.
+Nothing in Workaio depends on Caddy; keep your own proxy if you have one.
 
 ## Your own proxy
 
@@ -144,7 +144,7 @@ Run without Caddy: `docker compose up -d --scale caddy=0`. The app then listens 
 - allow large bodies on `/storage/` and the files domain.
 
 With more than one proxy in front, set `TRUSTED_PROXY_HOPS`. A complete host nginx configuration is in
-[infra/production/README.md §5](https://github.com/hungga1711/workspace/blob/main/infra/production/README.md#5-https--reverse-proxy).
+[infra/production/README.md §5](https://github.com/hungga1711/workaio/blob/main/infra/production/README.md#5-https--reverse-proxy).
 
 ## Moving to another address later
 

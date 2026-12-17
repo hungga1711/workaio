@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 
-// The Workspace mark, the same drawing as frontend/web/src/lib/brand-mark.ts: the cat w (a thick soft w with a
+// The Workaio mark, the same drawing as frontend/web/src/lib/brand-mark.ts: the cat w (a thick soft w with a
 // triangle nose, blue to violet) on a white tile with a 12% hairline. The tile stays white on the dark landing page
 // too, so the logo looks exactly as it does in the app. The gradient id is unique per instance: the docs shell
 // renders the title twice (desktop sidebar, phone header) and a gradient defined inside a hidden copy does not paint.
@@ -28,7 +28,7 @@ export function Wordmark({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <Mark className="size-6" />
-      <span className="text-[1.0625rem] font-semibold tracking-[-0.035em]">Workspace</span>
+      <span className="text-[1.0625rem] font-semibold tracking-[-0.035em]">Workaio</span>
     </span>
   );
 }

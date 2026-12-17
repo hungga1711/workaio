@@ -32,9 +32,9 @@ website/                       this site (Next.js and Fumadocs, static export)
 ```
 
 Each area has its own guide for humans and coding agents:
-[backend/AGENTS.md](https://github.com/hungga1711/workspace/blob/main/backend/AGENTS.md),
-[frontend/web/AGENTS.md](https://github.com/hungga1711/workspace/blob/main/frontend/web/AGENTS.md),
-[infra/AGENTS.md](https://github.com/hungga1711/workspace/blob/main/infra/AGENTS.md).
+[backend/AGENTS.md](https://github.com/hungga1711/workaio/blob/main/backend/AGENTS.md),
+[frontend/web/AGENTS.md](https://github.com/hungga1711/workaio/blob/main/frontend/web/AGENTS.md),
+[infra/AGENTS.md](https://github.com/hungga1711/workaio/blob/main/infra/AGENTS.md).
 
 ## The server and its modules
 
@@ -138,7 +138,7 @@ e2e/                   Playwright specs: flows, CSP, accessibility (axe), Core W
   through the same-origin `/api/proxy` with the CSRF header and a request id. Start independent requests together.
 - **Text** lives only in `src/lib/i18n/messages/`. `en.ts` is the source catalog and its keys are the type;
   `vi.ts`, `zh.ts` and `es.ts` translate it, and a missing key reads in English.
-- **Styling** is Tailwind v4 with the tokens from [DESIGN.md](https://github.com/hungga1711/workspace/blob/main/DESIGN.md):
+- **Styling** is Tailwind v4 with the tokens from [DESIGN.md](https://github.com/hungga1711/workaio/blob/main/DESIGN.md):
   no hex values, no new CSS files.
 - **AI surfaces** render only when `aiStatus().assistant` (server, `src/lib/ai.ts`) or `useAiEnabled()` (client) is
   true. AI Insights views

@@ -1,4 +1,4 @@
-# documentation: https://github.com/hungga1711/workspace/blob/main/infra/templates/coolify/README.md
+# documentation: https://github.com/hungga1711/workaio/blob/main/infra/templates/coolify/README.md
 # slogan: The open-source workspace that shows whether AI is actually helping your team get work done.
 # tags: project management, tasks, chat, docs, hr, self-hosted, ai
 # logo: svgs/workspace.svg
@@ -7,7 +7,7 @@
 # Same stack as infra/templates/docker-compose.yml, with the domain Coolify generates; keep the two in step.
 
 x-app: &app
-  image: ${WORKSPACE_IMAGE:-ghcr.io/hungga1711/workspace:latest}
+  image: ${WORKSPACE_IMAGE:-ghcr.io/hungga1711/workaio:latest}
   restart: unless-stopped
 
 services:

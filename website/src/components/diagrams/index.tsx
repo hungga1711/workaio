@@ -5,7 +5,7 @@ import { Arrow, Canvas, Chip, Group, Node, Note } from "./parts";
 
 export function SystemContext() {
   return (
-    <Canvas w={920} h={400} title="System context: who uses Workspace and what it talks to">
+    <Canvas w={920} h={400} title="System context: who uses Workaio and what it talks to">
       <Node x={20} y={46} w={230} title="Staff in the browser" sub="the web app, installable as a PWA" />
       <Node x={20} y={156} w={230} title="Browser extension" sub="on AI chat sites, after the person opts in" />
       <Node x={20} y={266} w={230} title="Integrations and AI assistants" sub="REST API, MCP server, webhooks" />
@@ -14,7 +14,7 @@ export function SystemContext() {
         x={345}
         y={118}
         w={230}
-        title="Workspace"
+        title="Workaio"
         sub="one server, one company"
         lines={["chat · tasks · docs · meetings", "approvals · people · AI Insights"]}
         accent

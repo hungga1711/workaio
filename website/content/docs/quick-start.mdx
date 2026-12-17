@@ -1,9 +1,9 @@
 ---
 title: Quick start
-description: Install Workspace on your own server in about five minutes, or try it on a laptop first.
+description: Install Workaio on your own server in about five minutes, or try it on a laptop first.
 ---
 
-Workspace runs as three containers from `infra/production/docker-compose.yml`: PostgreSQL, one `app` container (the
+Workaio runs as three containers from `infra/production/docker-compose.yml`: PostgreSQL, one `app` container (the
 web app and the server) and Caddy for HTTPS. One installation holds one company.
 
 ## What you need
@@ -31,7 +31,7 @@ or more** in a workspace of up to 2,000 people.
 ### Run the installer
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
 ```
 
 It asks for your domain, an optional second domain for file storage (leave it empty to keep files on the server's
@@ -64,13 +64,13 @@ you decide otherwise: [Turn AI on or off](/docs/ai-insights/turn-on-off).
 ## Try it on a laptop
 
 ```bash
-git clone https://github.com/hungga1711/workspace.git
-cd workspace/infra/production
+git clone https://github.com/hungga1711/workaio.git
+cd workaio/infra/production
 docker compose up -d
 ```
 
 No `.env` is needed: secrets are generated on first start. Without `WORKSPACE_IMAGE` the first start builds the
-image from source, which takes several minutes; `WORKSPACE_IMAGE=ghcr.io/hungga1711/workspace:1.0.0 docker compose up -d`
+image from source, which takes several minutes; `WORKSPACE_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose up -d`
 pulls the published one instead. Open `http://localhost` and take the setup token from
 `docker compose logs app | grep "setup token"`.
 
@@ -95,7 +95,7 @@ for v in INTERNAL_TOKEN_SECRET SESSION_SECRET AUTH_SECRET POSTGRES_PASSWORD PG_O
   sed -i "s|^$v=.*|$v=$(openssl rand -hex 32)|" .env
 done
 nano .env                                   # APP_URL, APP_DOMAIN, LETSENCRYPT_EMAIL
-WORKSPACE_IMAGE=ghcr.io/hungga1711/workspace:1.0.0 docker compose pull   # or: docker compose build
+WORKSPACE_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose pull   # or: docker compose build
 docker compose up -d
 ```
 
@@ -105,7 +105,7 @@ handled by health checks: secrets, then Postgres, then `app` (which runs the mig
 ## Hosting platforms
 
 Platforms that deploy a compose file themselves have ready templates in
-[infra/templates](https://github.com/hungga1711/workspace/blob/main/infra/templates/README.md): plain Compose,
+[infra/templates](https://github.com/hungga1711/workaio/blob/main/infra/templates/README.md): plain Compose,
 Coolify, Portainer, Railway, Unraid and CasaOS. All use one image and three containers, with nothing to bind-mount;
 the platform's own proxy terminates TLS in front.
 

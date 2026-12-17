@@ -1,7 +1,7 @@
 #!/bin/sh
 # workspace installer: one server, Docker Compose. Safe to run again (keeps .env and every secret in it).
 #
-#   curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
 #   ./install.sh                                    # from a checkout: installs in infra/production
 #   ./install.sh --non-interactive --app-domain work.example.com --files-domain "" --email ops@example.com
 #
@@ -71,7 +71,7 @@ if [ -z "$DIR" ] && [ -n "$here" ] && [ -f "$here/docker-compose.yml" ] && [ -f 
   DIR=$here
   FROM_CHECKOUT=1
 else
-  DIR=${DIR:-./workspace}
+  DIR=${DIR:-./workaio}
   FROM_CHECKOUT=0
 fi
 mkdir -p "$DIR"
@@ -79,7 +79,7 @@ cd "$DIR"
 
 if [ "$FROM_CHECKOUT" = 0 ]; then
   ref=${VERSION:+v$VERSION}
-  RAW_URL=${RAW_URL:-https://raw.githubusercontent.com/$OWNER/workspace/${ref:-main}/infra/production}
+  RAW_URL=${RAW_URL:-https://raw.githubusercontent.com/$OWNER/workaio/${ref:-main}/infra/production}
   say "Downloading the compose files from $RAW_URL"
   for f in docker-compose.yml .env.example load-secrets.sh backup.sh restore.sh upgrade.sh postgres/init.sh pgbouncer/pgbouncer.ini \
     caddy/Caddyfile caddy/run.sh; do
@@ -124,7 +124,7 @@ previous=""
 project=${COMPOSE_PROJECT_NAME:-$(get COMPOSE_PROJECT_NAME)}
 # The image the stack runs (set into .env further down): a .env just copied from .env.example names none yet, and
 # compose would fall back to workspace:local, which a server does not have.
-default_image() { if [ "$FROM_CHECKOUT" = 1 ]; then echo workspace:local; else echo "ghcr.io/$OWNER/workspace:${VERSION:-latest}"; fi; }
+default_image() { if [ "$FROM_CHECKOUT" = 1 ]; then echo workspace:local; else echo "ghcr.io/$OWNER/workaio:${VERSION:-latest}"; fi; }
 if [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=${project:-workspace-prod}" --filter label=com.docker.compose.volume=secrets)" ]; then
   read_image=${WORKSPACE_IMAGE:-$(get WORKSPACE_IMAGE)}
   previous=$(WORKSPACE_IMAGE=${read_image:-$(default_image)} docker compose run --rm --no-deps -T --entrypoint cat init /run/workspace/secrets.env 2> /dev/null || true)
@@ -153,7 +153,7 @@ if [ "$EMAIL_IN" != __unset__ ]; then email=$EMAIL_IN; else ask email "E-mail fo
 if [ -n "${SMTP_URL:-}" ]; then smtp=$SMTP_URL; else ask smtp "Mail server for invitations and password resets (smtp://user:password@host:587), or - to skip" "$(get SMTP_URL | sed 's/^$/-/')"; fi
 [ "$smtp" = - ] && smtp=""
 if [ -n "$smtp" ]; then
-  if [ -n "${MAIL_FROM:-}" ]; then mail_from=$MAIL_FROM; else ask mail_from "Sender shown on those emails" "$(get MAIL_FROM | sed "s/^$/workspace <no-reply@$app>/")"; fi
+  if [ -n "${MAIL_FROM:-}" ]; then mail_from=$MAIL_FROM; else ask mail_from "Sender shown on those emails" "$(get MAIL_FROM | sed "s/^$/Workaio <no-reply@$app>/")"; fi
 fi
 
 # install.sh of 20 Nov 2026 wrote the host ports as WEB_PORT / API_PORT, a name the container reads as the web app's

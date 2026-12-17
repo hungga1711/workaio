@@ -1,4 +1,4 @@
-# workspace AI Insights (browser extension)
+# Workaio AI Insights (browser extension)
 
 Records what people do with ChatGPT, Claude, Gemini, Copilot (and Microsoft 365 Copilot), Perplexity, DeepSeek, Grok, Meta AI, Poe, Qwen, Kimi, Doubao, You.com, HuggingChat, Z.ai and Duck.ai for their
 company, with a notice on every one of those pages. It sends each prompt (and the answer, when the company's policy
@@ -50,12 +50,12 @@ The notice, the options page, the safety-net panel and the feedback chip follow 
   Intune; see [enterprise-install.md](../../docs/extension/enterprise-install.md)), or load `frontend/browser-extension` unpacked for a pilot. `pnpm --filter @workspace/web ext:zip` builds
   `frontend/web/public/downloads/workspace-ai.zip` for the download link in AI › Kết nối and Của tôi › AI; CI and the Docker image
   build it from this folder, so the zip is never committed. Its version is `manifest.json` › `version`, kept equal to
-  the workspace release.
-- Connect: each person creates a connection code in workspace › AI › Kết nối (or Của tôi › AI) and pastes it into the
+  the Workaio release.
+- Connect: each person creates a connection code in Workaio › AI › Kết nối (or Của tôi › AI) and pastes it into the
   extension. The code is `<app url>#aim_…`; creating a new one revokes the old one.
 - Nothing is recorded before the code is pasted, and only when the person presses send.
 - Task links: a prompt that names a task code (`T-157`) shows a "Link this chat to T-157?" chip once per
-  conversation. Linking counts the chat for that task only if the person can see it in workspace; "Not this task"
+  conversation. Linking counts the chat for that task only if the person can see it in Workaio; "Not this task"
   drops the suggestion. Ignored, it waits in Me › AI.
 
 Documents: [what the extension sends](../../docs/extension/what-is-sent.md) (field by field), the
@@ -70,7 +70,7 @@ numbers, IBAN with its check digits, SWIFT/BIC), contact lists (emails, Vietname
 and the company's own keywords (Admin › AI). What happens is the company's
 choice in Admin › AI, downloaded with every batch:
 
-| Mode | What the person sees | What workspace receives |
+| Mode | What the person sees | What Workaio receives |
 |---|---|---|
 | Warn (default) | "This looks like … Send anyway?" | the prompt if they send, and a `safety` event (`warn`, kinds) |
 | Redact | a panel with the text where each part is replaced by `[CCCD]` or `[ID]`, `[CARD]`, `[SECRET]`, `[EMAIL]`, `[PHONE]`, `[STK]`, `[IBAN]` or `[ACCOUNT]`, `[KEYWORD]`; "Send the redacted text" puts it in the composer and sends it | the redacted prompt with `redactions` counts; never the removed parts |
@@ -85,8 +85,8 @@ international ones read `[ID]`, `[IBAN]`, `[ACCOUNT]`.
 
 - After the first answer in a conversation, a small chip asks "Did AI help? Yes / Partly / No" (once per
   conversation, dismissible). The tap is stored on that conversation.
-- Optional, off until the person ticks it on the options page: "Suggest the task I have open in workspace". The
-  browser then asks for permission to read that one workspace origin, and `hint.js` copies the id of the task opened
+- Optional, off until the person ticks it on the options page: "Suggest the task I have open in Workaio". The
+  browser then asks for permission to read that one Workaio origin, and `hint.js` copies the id of the task opened
   last (`localStorage["workspace.lastTaskSeen"]`, written by the web app). A prompt sent within two hours carries it
   as a hint, which the person confirms in Của tôi › AI before it counts for that task.
 

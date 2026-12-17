@@ -1,12 +1,12 @@
-<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workspace logo"></p>
+<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workaio logo"></p>
 
-<h1 align="center">Workspace</h1>
+<h1 align="center">Workaio</h1>
 
 <p align="center"><strong>Tareas, chat y la IA de tu empresa en una sola aplicación autoalojada. Ve quién hace qué y si la IA ayuda.</strong></p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh.md">中文</a></p>
 
-![Workspace: tareas, chat y documentos en una sola instalación autoalojada. Un tablero de proyecto, una tarea y un flujo de IA en marcha sobre ella](docs/assets/hero.png)
+![Workaio: tareas, chat y documentos en una sola instalación autoalojada. Un tablero de proyecto, una tarea y un flujo de IA en marcha sobre ella](docs/assets/hero.png)
 
 Esta traducción resume [README.md](README.md); si no coinciden, manda la versión en inglés.
 
@@ -30,7 +30,7 @@ Para el responsable: **Inicio** muestra quién está bloqueado y por qué, qué 
 semana. **Avance** muestra cada persona y departamento. No se nos envía nada ni a nosotros ni a terceros; todo
 funciona sin IA. En inglés, vietnamita, chino y español.
 
-**Demo en línea: [workspace.hungga1711.dev/live-demo](https://workspace.hungga1711.dev/live-demo)** · recorre toda la aplicación en el navegador, sin registrarte. Es la interfaz real con
+**Demo en línea: [workaio.hungga1711.dev/live-demo](https://workaio.hungga1711.dev/live-demo)** · recorre toda la aplicación en el navegador, sin registrarte. Es la interfaz real con
 datos de una empresa inventada; no hay servidor detrás, así que no se guarda nada (en inglés).
 
 https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
@@ -46,13 +46,13 @@ empresa, usa un servidor Linux (cualquier VPS) y un dominio que apunte a él. Pa
 2. **Ejecuta el instalador:**
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
    ```
 
    Pregunta cuatro cosas: el dominio (`work.tuempresa.com`, o `localhost` para probar), un dominio para archivos
    (vacío: los archivos quedan en el disco del servidor), un correo para los avisos del certificado HTTPS (vacío con
    `localhost`) y el servidor de correo SMTP (opcional; se añade después en Administración › Ajustes y funciones).
-   Genera todas las contraseñas y claves en `workspace/.env`, arranca la aplicación e imprime la dirección `/setup` y
+   Genera todas las contraseñas y claves en `workaio/.env`, arranca la aplicación e imprime la dirección `/setup` y
    un token.
 3. **Crea tu empresa.** Abre esa dirección, introduce el token, pon el nombre de la empresa, elige su país (festivos,
    vacaciones anuales, moneda y semana laboral lo siguen) y crea la cuenta del propietario. Luego invita a la gente
@@ -77,12 +77,12 @@ o tu propio proxy inverso ([guía de autoalojamiento](infra/production/README.md
 
 - **Primero el DNS.** Apunta el dominio al servidor y abre los puertos 80 y 443 antes de instalar; el certificado HTTPS
   se pide automáticamente y falla hasta que ambas cosas se cumplan.
-- **Guarda bien `workspace/.env`.** Contiene las contraseñas de la base de datos y las claves que cifran los secretos
+- **Guarda bien `workaio/.env`.** Contiene las contraseñas de la base de datos y las claves que cifran los secretos
   guardados. Perderlo significa perder el acceso a los datos.
-- **Copias de seguridad.** `workspace/backup.sh` guarda la base de datos, los archivos y `.env`; prográmalo a diario
+- **Copias de seguridad.** `workaio/backup.sh` guarda la base de datos, los archivos y `.env`; prográmalo a diario
   (por ejemplo con cron) y copia el resultado fuera del servidor. Restaura con `restore.sh`. Ver
   [copias de seguridad](docs/runbooks/backup-restore.md).
-- **Actualiza** con `workspace/upgrade.sh <versión>`: hace una copia, descarga la nueva versión, migra la base de datos
+- **Actualiza** con `workaio/upgrade.sh <versión>`: hace una copia, descarga la nueva versión, migra la base de datos
   y vuelve atrás sola si la nueva versión no arranca.
 - **Sin SMTP** nadie recibe correos: copia cada enlace de invitación en Administración › Miembros y envíalo tú.
 - **La IA es opcional.** Sin una IA conectada, las pantallas de IA se ocultan y todo lo demás funciona. Las claves de

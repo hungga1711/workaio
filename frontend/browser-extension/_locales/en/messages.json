@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "workspace AI Insights"
+    "message": "Workaio AI Insights"
   },
   "extDescription": {
     "message": "See how your team uses ChatGPT, Claude, Gemini and Copilot at work, with a visible notice and a filter that stops sensitive data before it is sent."
@@ -12,7 +12,7 @@
     "message": "Connection code"
   },
   "optCodePlaceholder": {
-    "message": "Paste the code from workspace › AI › Connect (/app/ai/connect)"
+    "message": "Paste the code from Workaio › AI › Connect (/app/ai/connect)"
   },
   "optConnect": {
     "message": "Connect"
@@ -32,13 +32,13 @@
     "message": "Every AI page shows a small notice in the corner."
   },
   "optNote3": {
-    "message": "You can see what was recorded in workspace › Me › AI."
+    "message": "You can see what was recorded in Workaio › Me › AI."
   },
   "optWhatSent": {
     "message": "What this extension sends, field by field"
   },
   "statusExpired": {
-    "message": "This code is no longer valid. Create a new one in workspace."
+    "message": "This code is no longer valid. Create a new one in Workaio."
   },
   "statusConnected": {
     "message": "Connected to $host$",
@@ -60,25 +60,25 @@
     "message": "Not connected."
   },
   "statusBadCode": {
-    "message": "That code is not valid. Copy the whole code again from workspace."
+    "message": "That code is not valid. Copy the whole code again from Workaio."
   },
   "noticeOn": {
     "message": "AI Insights: your company records AI use on this page"
   },
   "noticeOff": {
-    "message": "workspace AI Insights is not connected"
+    "message": "Workaio AI Insights is not connected"
   },
   "noticeWhatPrompts": {
-    "message": "What you send is saved to workspace so the company can see what AI helps with. Nothing is recorded until you press send."
+    "message": "What you send is saved to Workaio so the company can see what AI helps with. Nothing is recorded until you press send."
   },
   "noticeWhatBoth": {
-    "message": "What you send and the AI's answers are saved to workspace so the company can see what AI helps with. Nothing is recorded until you press send."
+    "message": "What you send and the AI's answers are saved to Workaio so the company can see what AI helps with. Nothing is recorded until you press send."
   },
   "noticePolicy": {
     "message": "See the policy and what was recorded"
   },
   "noticeConnect": {
-    "message": "Open the extension and paste the connection code from workspace › AI › Connect (/app/ai/connect)."
+    "message": "Open the extension and paste the connection code from Workaio › AI › Connect (/app/ai/connect)."
   },
   "confirmSensitive": {
     "message": "This message seems to contain $kinds$.\n\nSending it to an outside AI may break company rules. Send anyway?",
@@ -104,13 +104,13 @@
     "message": "a bank account number"
   },
   "optHint": {
-    "message": "Suggest the task I have open in workspace"
+    "message": "Suggest the task I have open in Workaio"
   },
   "optHintNote": {
-    "message": "A prompt sent within 2 hours of opening a task in workspace is suggested for that task; you confirm it in Me › AI. The extension reads only the task ID, nothing else."
+    "message": "A prompt sent within 2 hours of opening a task in Workaio is suggested for that task; you confirm it in Me › AI. The extension reads only the task ID, nothing else."
   },
   "optHintDenied": {
-    "message": "The browser did not allow the extension to read the workspace page, so suggestions are off."
+    "message": "The browser did not allow the extension to read the Workaio page, so suggestions are off."
   },
   "noticeRedact": {
     "message": "Sensitive data is redacted before sending."
@@ -168,7 +168,7 @@
     "message": "Close"
   },
   "linkAsk": {
-    "message": "Link this chat to $code$ in workspace?",
+    "message": "Link this chat to $code$ in Workaio?",
     "placeholders": {
       "code": {
         "content": "$1"

@@ -50,7 +50,7 @@ export async function buildPdf(input: PdfInput): Promise<Buffer> {
     bufferPages: true,
     // The first font is ours, so pdfkit never loads its built-in Helvetica.
     font: join(dir, "NotoSans-Regular.ttf"),
-    info: { Title: input.title?.trim() || "Document", Creator: "Workspace AI", Producer: "Workspace" },
+    info: { Title: input.title?.trim() || "Document", Creator: "Workaio AI", Producer: "Workaio" },
   } as ConstructorParameters<typeof PDFDocument>[0]);
   doc.registerFont("r", join(dir, "NotoSans-Regular.ttf"));
   doc.registerFont("b", join(dir, "NotoSans-Bold.ttf"));

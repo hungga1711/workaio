@@ -28,7 +28,7 @@ and two-step codes (TOTP with recovery codes). Every module checks
 Hardening worth knowing when you run it: a strict CSP, a CSRF header on every write, session rows keyed by a hash so
 a database dump yields no usable cookies, AI keys encrypted at rest, HTTPS-only webhooks with SSRF guards and HMAC
 signatures. Report vulnerabilities as described in
-[SECURITY.md](https://github.com/hungga1711/workspace/blob/main/SECURITY.md).
+[SECURITY.md](https://github.com/hungga1711/workaio/blob/main/SECURITY.md).
 
 ## AI gateway
 
@@ -53,7 +53,7 @@ pruned hourly per the company policy. The product side is in [AI Insights](/docs
 
 ## Full reference
 
-[System design](https://github.com/hungga1711/workspace/blob/main/docs/architecture/system-design.md) §5 (request
+[System design](https://github.com/hungga1711/workaio/blob/main/docs/architecture/system-design.md) §5 (request
 path, API keys, rate limits), §6 (authentication, authorization model, boundaries), §11 (AI routing, circuit
 breaker, budgets, tool use, oversight) and §13 (security hardening).
 

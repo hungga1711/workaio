@@ -1,6 +1,6 @@
 name: website
 # The public site (landing page and docs, website/) as a static export on GitHub Pages.
-# Set the custom domain (workspace.hungga1711.dev) in Settings › Pages; the export has no base path.
+# Set the custom domain (workaio.hungga1711.dev) in Settings › Pages; the export has no base path.
 on:
   push:
     branches: [main]

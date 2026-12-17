@@ -2,10 +2,10 @@
 
 Two ways:
 
-- **Stack from the repository**: Stacks › Add stack › Repository, URL `https://github.com/hungga1711/workspace`,
+- **Stack from the repository**: Stacks › Add stack › Repository, URL `https://github.com/hungga1711/workaio`,
   compose path `infra/templates/docker-compose.yml`. Set `APP_URL` (and optionally `WORKSPACE_PORT`, `SMTP_URL`,
   `MAIL_FROM`) under Environment variables, then Deploy.
-- **App Template**: Settings › App Templates › URL `https://raw.githubusercontent.com/hungga1711/workspace/main/infra/templates/portainer/templates.json`.
+- **App Template**: Settings › App Templates › URL `https://raw.githubusercontent.com/hungga1711/workaio/main/infra/templates/portainer/templates.json`.
   workspace then appears under App Templates with the same variables.
 
 The stack publishes plain HTTP on `WORKSPACE_PORT` (8080). Put your TLS proxy in front of it (Nginx Proxy Manager,

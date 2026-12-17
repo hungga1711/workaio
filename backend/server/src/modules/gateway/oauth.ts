@@ -51,7 +51,7 @@ export function protectedResourceMetadata(base: string) {
     authorization_servers: [base],
     scopes_supported: SCOPES,
     bearer_methods_supported: ["header"],
-    resource_name: "workspace",
+    resource_name: "Workaio",
   };
 }
 
@@ -70,7 +70,7 @@ export function authorizationServerMetadata(base: string, appOrigin: string) {
     token_endpoint_auth_methods_supported: auth,
     revocation_endpoint_auth_methods_supported: auth,
     scopes_supported: SCOPES,
-    service_documentation: "https://github.com/hungga1711/workspace/blob/main/docs/integrations/mcp.md",
+    service_documentation: "https://github.com/hungga1711/workaio/blob/main/docs/integrations/mcp.md",
   };
 }
 

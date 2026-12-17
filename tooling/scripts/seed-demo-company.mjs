@@ -1,5 +1,5 @@
 /**
- * Demo company for seed-demo.mjs: Workspace, a six-person open-source team building the product of the same name.
+ * Demo company for seed-demo.mjs: Workaio, a six-person open-source team building the product of the same name.
  * English content (the default locale). Hung Tran is the owner created at /setup; the five named people below are
  * invited by the seed. Task rows: [title, status, assignee, priority, due (days from today, null = none), extra?],
  * where extra is { desc, blocked, progress, sub: [[title, status, assignee]], comment: [author, text] }.
@@ -324,7 +324,7 @@ const PROJECTS = [
         6,
         {
           progress: 40,
-          desc: "Three README screenshots: board, chat + task, Ship a change approval. Light theme, English UI, fake company name Workspace. Same window chrome on macOS.",
+          desc: "Three README screenshots: board, chat + task, Ship a change approval. Light theme, English UI, fake company name Workaio. Same window chrome on macOS.",
         },
       ],
       [
@@ -818,7 +818,7 @@ Audience: engineering teams and founders who self-host. Tone: plain, no hype.
 
 Most agent demos ship on their own. Ours stop for approval.
 
-Workspace is a self-hosted app for one company: chat, tasks, docs, calendar and meetings in one install. Optional AI: your own model in Admin › AI connections, and ChatGPT / Claude / Gemini / Copilot through the browser extension — with a notice, and with tokens counted as input and output, not dollars.
+Workaio is a self-hosted app for one company: chat, tasks, docs, calendar and meetings in one install. Optional AI: your own model in Admin › AI connections, and ChatGPT / Claude / Gemini / Copilot through the browser extension — with a notice, and with tokens counted as input and output, not dollars.
 
 ## What ships in v1.0
 - One-command install (Postgres, app, Caddy).
@@ -866,10 +866,10 @@ Record on the staging workspace; no real customer data.
     views: ["owner"],
     content: `# Show HN draft
 
-**Title:** Show HN: Workspace – self-hosted tasks, chat and agent workflows that wait for approval
+**Title:** Show HN: Workaio – self-hosted tasks, chat and agent workflows that wait for approval
 
 **First comment (≤120 words):**
-We built Workspace for companies that want one self-hosted place for chat, tasks and docs — and optional AI that does not run ahead of people. The workflow that ships with v1.0 is "Ship a change": the agent plans, a human approves, then it codes and opens a PR. AI use outside the company (ChatGPT, Claude, Gemini, Copilot) can be recorded with a notice through a browser extension; we show tokens in and out, not spend. Install is one command. Looking for feedback from teams who self-host.
+We built Workaio for companies that want one self-hosted place for chat, tasks and docs — and optional AI that does not run ahead of people. The workflow that ships with v1.0 is "Ship a change": the agent plans, a human approves, then it codes and opens a PR. AI use outside the company (ChatGPT, Claude, Gemini, Copilot) can be recorded with a notice through a browser extension; we show tokens in and out, not spend. Install is one command. Looking for feedback from teams who self-host.
 `,
   },
   {

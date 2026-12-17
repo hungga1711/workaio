@@ -92,7 +92,7 @@ export async function registerClient(meta: OAuthMeta, redirectUri: string, env?:
       method: "POST",
       headers: { ...json, "content-type": "application/json" },
       body: JSON.stringify({
-        client_name: "workspace",
+        client_name: "Workaio",
         redirect_uris: [redirectUri],
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],

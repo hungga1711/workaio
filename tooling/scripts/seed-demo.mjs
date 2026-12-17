@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fills the existing workspace with the Workspace open-source team (seed-demo-company.mjs), in English, through the
+ * Fills the existing workspace with the Workaio open-source team (seed-demo-company.mjs), in English, through the
  * public API: five members (invited with a temporary password that each one then changes, so no email is sent), two
  * departments, three projects with their tasks, goals, leave, announcements, approvals, documents, meetings, chat
  * and the tech-team workflow templates, and outside AI use through the extension intake. Then, straight into the

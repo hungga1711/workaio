@@ -10,7 +10,7 @@ test("the app is installable: manifest, icons and theme colour", async ({ page, 
   await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveAttribute("content", "#ffffff");
   await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toHaveAttribute("content", "#171717");
   const m = await (await request.get("/manifest.webmanifest")).json();
-  expect(m).toMatchObject({ name: "workspace", start_url: "/app/home", display: "standalone", lang: "vi", theme_color: "#ffffff" });
+  expect(m).toMatchObject({ name: "Workaio", start_url: "/app/home", display: "standalone", lang: "vi", theme_color: "#ffffff" });
   for (const icon of m.icons as { src: string; sizes: string }[]) {
     const r = await request.get(icon.src);
     expect(r.status(), icon.src).toBe(200);

@@ -17,8 +17,8 @@ you want to announce.
       [screenshots/README.md](screenshots/README.md)).
 - [ ] Promo tile 440×280 (Chrome, optional but shown in search): crop of `docs/assets/social-preview.png` with the
       extension name; marquee 1400×560 optional.
-- [ ] Privacy policy URL live: `https://github.com/hungga1711/workspace/blob/main/docs/extension/privacy-policy.md`.
-- [ ] Support URL: `https://github.com/hungga1711/workspace/discussions`.
+- [ ] Privacy policy URL live: `https://github.com/hungga1711/workaio/blob/main/docs/extension/privacy-policy.md`.
+- [ ] Support URL: `https://github.com/hungga1711/workaio/discussions`.
 - [ ] Developer account e-mail verified; for Chrome the one-time registration fee paid.
 - [ ] After approval: put the store links in `frontend/browser-extension/README.md`, README "Install" and the
       download hint in Me › My AI (the zip stays for enterprise force-install and pilots).
@@ -65,8 +65,8 @@ Transparency
 • workspace › Me › My AI shows you every recorded conversation and exactly what managers see of it, and lets you export or ask
   for deletion. Disconnect at any time with one button; that wipes everything the extension stored.
 
-Requires a workspace server run by your company (https://github.com/hungga1711/workspace). What is sent, field by
-field: https://github.com/hungga1711/workspace/blob/main/docs/extension/what-is-sent.md
+Requires a workspace server run by your company (https://github.com/hungga1711/workaio). What is sent, field by
+field: https://github.com/hungga1711/workaio/blob/main/docs/extension/what-is-sent.md
 ```
 
 **Single purpose:** Records the prompts a person sends on AI chat sites to their company's own workspace server,
@@ -108,7 +108,7 @@ after the person connects it, with a filter for sensitive data.
   communications outside the AI sites, website content other than the prompt.
 - Certifications: ☑ not sold to third parties; ☑ not used or transferred for purposes unrelated to the single
   purpose; ☑ not used or transferred to determine creditworthiness or for lending.
-- Privacy policy URL: `https://github.com/hungga1711/workspace/blob/main/docs/extension/privacy-policy.md`
+- Privacy policy URL: `https://github.com/hungga1711/workaio/blob/main/docs/extension/privacy-policy.md`
 
 **Distribution:** Public. (For a company-only rollout, "Unlisted" plus `ExtensionInstallForcelist` works too.)
 
@@ -128,13 +128,13 @@ warns about, redacts or blocks sensitive data before it leaves the browser. Noth
 **Tags:** productivity, privacy, ai
 **License:** MIT
 **Privacy policy:** paste the text of `privacy-policy.md` (AMO wants the text, not a URL).
-**Support site:** `https://github.com/hungga1711/workspace/discussions`
+**Support site:** `https://github.com/hungga1711/workaio/discussions`
 
 **Notes to reviewer:**
 
 ```
 The extension is plain JavaScript with no build step, no bundler and no minification: the uploaded zip is exactly
-the folder frontend/browser-extension/ of https://github.com/hungga1711/workspace (tag v<version>). No source
+the folder frontend/browser-extension/ of https://github.com/hungga1711/workaio (tag v<version>). No source
 submission is needed; if required, upload the same zip.
 
 It talks to exactly one server: the one in the connection code the user pastes on the options page

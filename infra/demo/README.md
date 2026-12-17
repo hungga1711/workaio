@@ -28,7 +28,7 @@ A server with Docker (Compose v2.20 or newer), 2 GB of RAM, a DNS record for the
 pointing at it, ports 80 and 443 open.
 
 ```bash
-git clone https://github.com/hungga1711/workspace.git && cd workspace/infra/demo
+git clone https://github.com/hungga1711/workaio.git && cd workaio/infra/demo
 ./demo.sh init        # asks: demo.workspace.dev and your email; generates the rest
                       # (edit DEMO_LOCALE in .env now if you want the Vietnamese demo; the seed runs once)
 ./demo.sh up          # builds the image, starts the stack, seeds once (a few minutes), takes the snapshot

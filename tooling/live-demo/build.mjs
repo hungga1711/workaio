@@ -27,7 +27,7 @@ const WEB_PORT = 3630;
 const fx = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures.json"), "utf8"));
 const next = join(web, "node_modules/.bin/next");
 const me = JSON.parse(fx.get["/api/identity/members/summary?limit=300"].b).me;
-const env = { ...process.env, NEXT_BASE_PATH: BASE, NEXT_DIST_DIR: DIST, NEXT_PUBLIC_CHAT_URL: "", NEXT_SKIP_CHECKS: "1", APP_URL: "https://workspace.hungga1711.dev" };
+const env = { ...process.env, NEXT_BASE_PATH: BASE, NEXT_DIST_DIR: DIST, NEXT_PUBLIC_CHAT_URL: "", NEXT_SKIP_CHECKS: "1", APP_URL: "https://workaio.hungga1711.dev" };
 
 if (!process.argv.includes("--skip-next")) {
   // next build adds its dist folder to tsconfig.json; put the files back as they were.

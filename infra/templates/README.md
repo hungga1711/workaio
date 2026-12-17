@@ -15,7 +15,7 @@ and a short README. The full installation (Let's Encrypt, bundled S3, LiveKit, A
 
 What they share (from [`docker-compose.yml`](docker-compose.yml)):
 
-- One image (`ghcr.io/hungga1711/workspace`), three containers: Postgres, `app` (the web app and the server, every
+- One image (`ghcr.io/hungga1711/workaio`), three containers: Postgres, `app` (the web app and the server, every
   module in one process) and a small Caddy (`proxy`) that routes `/socket.io/`, `/storage/`, `/api/mcp` and
   `/api/docs` to the server and the rest to the web app ([`Caddyfile`](Caddyfile)). The platform's own proxy
   terminates TLS in front of it.

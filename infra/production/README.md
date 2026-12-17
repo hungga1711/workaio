@@ -1,4 +1,4 @@
-# Running workspace on your own server
+# Running Workaio on your own server
 
 > **Status (1.0.0).** Verified end to end on a Docker host: a plain `docker compose up -d` without `.env`,
 > `install.sh` (also over a stack started that way), setup, invitations with a temporary password, chat with files
@@ -14,7 +14,7 @@ visit at `/setup`.
 **In five minutes** (a Linux server with Docker, DNS of your domain pointing at it):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hungga1711/workspace/main/infra/production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
 # or, from a checkout: infra/production/install.sh
 ```
 
@@ -65,7 +65,7 @@ What runs, and what you can leave out:
 `install.sh` does this for you. By hand:
 
 ```bash
-git clone <repository url> workspace && cd workspace/infra/production   # or download and unpack a release archive
+git clone <repository url> workaio && cd workaio/infra/production   # or download and unpack a release archive
 cp .env.example .env
 for v in INTERNAL_TOKEN_SECRET SESSION_SECRET AUTH_SECRET POSTGRES_PASSWORD PG_OWNER_PASSWORD PG_APP_PASSWORD \
          S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
@@ -91,7 +91,7 @@ at [yopmail.com](https://yopmail.com) (a public, throwaway inbox) and open that 
 
 ```bash
 # Either use the prebuilt image CI publishes (recommended on small servers: no build, no 2 GB of build RAM)…
-WORKSPACE_IMAGE=ghcr.io/hungga1711/workspace:1.0.0 docker compose pull     # or put WORKSPACE_IMAGE in .env
+WORKSPACE_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose pull     # or put WORKSPACE_IMAGE in .env
 # …or build it from the repository (~5–10 min)
 docker compose build
 docker compose up -d                       # Caddy obtains the Let's Encrypt certificate by itself (see 5)
@@ -139,7 +139,7 @@ Only an IP address, no domain: `TLS=off ./install.sh --non-interactive --app-dom
 HTTP at `http://203.0.113.10` (`HTTP_PORT` for another port). Video, browser push, and installing as an app need
 HTTPS; sign-in cookies lose the `Secure` flag, so keep such an installation on a
 trusted network. Walk-through, and moving to another address later:
-[Your own domain or IP](https://workspace.hungga1711.dev/docs/self-hosting/domain-and-https).
+[Your own domain or IP](https://workaio.hungga1711.dev/docs/self-hosting/domain-and-https).
 
 Ports: `HTTP_PORT`/`HTTPS_PORT` (default 80/443) are where people connect, through Caddy; `WEB_HOST_PORT`/`API_HOST_PORT`
 (default 3000/4000) are the app's direct web and API ports on `BIND_ADDRESS`. When one of them already belongs to

@@ -1,14 +1,14 @@
 ---
 title: Contributor guide
-description: Everything a developer needs to change Workspace with confidence, from the system's shape down to the tables and the first pull request.
+description: Everything a developer needs to change Workaio with confidence, from the system's shape down to the tables and the first pull request.
 ---
 
-This section is for developers who want to work on Workspace itself: fix a bug, add a feature, or understand
+This section is for developers who want to work on Workaio itself: fix a bug, add a feature, or understand
 why something is built the way it is. Read it in order the first time; afterwards each page stands on its own.
 
 ## The system in one paragraph
 
-Workspace is **one company per installation**. A Next.js 15 web app (the UI and a backend-for-frontend) sits in
+Workaio is **one company per installation**. A Next.js 15 web app (the UI and a backend-for-frontend) sits in
 front of **one Node 22 server process** that hosts nine modules: gateway, identity, platform, chat, work, home,
 employee, ai and search. Each module owns a folder, a **Postgres schema and login role**, its migrations and an HTTP
 API. Modules never import each other's code: they call each other's API in memory, as the caller, or react to
@@ -31,16 +31,16 @@ API. Modules never import each other's code: they call each other's API in memor
 ## The non-negotiables
 
 Every pull request is read against these. They are also in
-[AGENTS.md](https://github.com/hungga1711/workspace/blob/main/AGENTS.md), which coding agents read first.
+[AGENTS.md](https://github.com/hungga1711/workaio/blob/main/AGENTS.md), which coding agents read first.
 
 1. **Every feature works without AI.** Generative endpoints answer `503 ai_not_configured` and the UI hides them.
 2. **No SaaS concepts.** No billing, plans, trials, seat limits or platform admin.
 3. **One workspace.** No workspace column, row-level security or workspace id anywhere; a second company is a second
-   installation ([ADR-0023](https://github.com/hungga1711/workspace/blob/main/docs/adr/0023-one-workspace-data-model.md)).
+   installation ([ADR-0023](https://github.com/hungga1711/workaio/blob/main/docs/adr/0023-one-workspace-data-model.md)).
 4. **Fast and light.** Route JavaScript budgets are gated in CI; heavy client code loads on demand.
 5. **Chat and tasks are the product.** Docs, whiteboards, calendar, time and AI can be left out with
    `DISABLED_FEATURES`, and every screen must still make sense without them
-   ([ADR-0026](https://github.com/hungga1711/workspace/blob/main/docs/adr/0026-deploy-time-feature-flags.md)).
+   ([ADR-0026](https://github.com/hungga1711/workaio/blob/main/docs/adr/0026-deploy-time-feature-flags.md)).
 
 ## Running it from source
 
@@ -66,9 +66,9 @@ SEED_OWNER_EMAIL=<owner e-mail> SEED_OWNER_PASSWORD=<owner password> pnpm seed:d
 ## Where the full reference lives
 
 The pages here orient you and show how the parts fit. The repository is the source of truth and goes deeper:
-[system design](https://github.com/hungga1711/workspace/blob/main/docs/architecture/system-design.md),
-[database](https://github.com/hungga1711/workspace/blob/main/docs/database/README.md) (one page per schema, every
-table), [events](https://github.com/hungga1711/workspace/blob/main/docs/events/README.md) and the generated
-[event catalog](https://github.com/hungga1711/workspace/blob/main/docs/events/catalog.md), and the
-[architecture decision records](https://github.com/hungga1711/workspace/blob/main/docs/adr/README.md). When a
+[system design](https://github.com/hungga1711/workaio/blob/main/docs/architecture/system-design.md),
+[database](https://github.com/hungga1711/workaio/blob/main/docs/database/README.md) (one page per schema, every
+table), [events](https://github.com/hungga1711/workaio/blob/main/docs/events/README.md) and the generated
+[event catalog](https://github.com/hungga1711/workaio/blob/main/docs/events/catalog.md), and the
+[architecture decision records](https://github.com/hungga1711/workaio/blob/main/docs/adr/README.md). When a
 page here and the code disagree, the code is right and the page has a bug: please open an issue.

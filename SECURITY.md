@@ -32,7 +32,7 @@ Images published to GHCR from `main` and from releases are signed keylessly with
 carry an SPDX SBOM attestation (the SBOM is also attached to each GitHub Release):
 
 ```bash
-cosign verify ghcr.io/hungga1711/workspace:<version> \
-  --certificate-identity-regexp '^https://github.com/hungga1711/workspace/\.github/workflows/image\.yml@' \
+cosign verify ghcr.io/hungga1711/workaio:<version> \
+  --certificate-identity-regexp '^https://github.com/hungga1711/workaio/\.github/workflows/image\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

@@ -104,7 +104,7 @@ async function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   className="text-ink hover:bg-hover flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 no-underline md:max-lg:justify-center md:max-lg:px-0"
                 >
                   <WorkspaceLogo
-                    name={ws?.config.branding.displayName ?? "Workspace"}
+                    name={ws?.config.branding.displayName ?? "Workaio"}
                     color={null}
                     logoUrl={ws?.config.branding.logoUrl}
                     className="size-5 rounded-[5px] text-[11px]"
