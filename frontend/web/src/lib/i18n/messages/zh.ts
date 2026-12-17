@@ -314,7 +314,7 @@ export const zh: Catalog = {
       done: "{server} 已连接。你可以关闭此窗口。",
       failed: "无法完成登录。请从管理页面重试。",
       missing: "缺少登录信息，请重新开始。",
-      back: "返回工作区",
+      back: "返回 Workaio",
     },
   },
   aiOff: {
@@ -5134,7 +5134,7 @@ export const zh: Catalog = {
     modeFull: "完整的工作应用",
     modeFullHint: "任务、项目、聊天、文档、考勤和审批，并附带 AI 洞察。",
     modeInsights: "仅 AI 洞察",
-    modeInsightsHint: "继续使用 Asana、ClickUp、Linear 或 Jira。系统读取其中的任务，显示使用 AI 是否有助于完成工作。之后可以切换。",
+    modeInsightsHint: "继续使用 Asana、ClickUp、Linear 或 Jira。Workaio 读取其中的任务，显示使用 AI 是否有助于完成工作。之后可以切换。",
     country: "国家",
     countryOther: "其他地区",
     countryHint: "决定法定节假日、默认年假和币种。之后可以修改。",
