@@ -1362,6 +1362,7 @@ export const vi: Catalog = {
     },
   },
   agentMap: {
+    open: "Mở",
     onMap: "Xem trên bản đồ",
     onMapHint: "Mọi lượt chạy, bước, câu hỏi và trả lời của task này dưới dạng bản đồ",
     title: "Bản đồ agent",

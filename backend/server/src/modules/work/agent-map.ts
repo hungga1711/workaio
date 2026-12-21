@@ -332,7 +332,7 @@ export async function scopeMap(c: PoolClient, p: Principal, opts: { projectId?: 
        FROM tasks t JOIN task_agent_runs r ON r.task_id = t.id
       WHERE ($1::text IS NULL OR t.project_id = $1)
         AND (r.created_at > now() - make_interval(days => $2::int) OR r.status IN ('queued','running','waiting_approval','waiting_input','paused'))
-      GROUP BY t.id ORDER BY last_run DESC LIMIT 400`,
+      GROUP BY t.id ORDER BY last_run DESC LIMIT 2000`,
     [projectId ?? null, days],
   );
   let tasks: TaskRow[] = withRuns.rows.filter((t) => canReadTask(p, t));

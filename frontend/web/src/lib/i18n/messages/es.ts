@@ -1444,6 +1444,7 @@ export const es: Catalog = {
     },
   },
   agentMap: {
+    open: "Abrir",
     onMap: "Ver en el mapa",
     onMapHint: "Cada ejecución, paso, pregunta y respuesta de esta tarea como un mapa",
     title: "Mapa de agentes",

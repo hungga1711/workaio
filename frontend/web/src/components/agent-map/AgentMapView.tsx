@@ -49,6 +49,8 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
   const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // A task just opened in place is brought into view once the new layout is drawn.
+  const [focusNext, setFocusNext] = useState<string | null>(null);
   const [view, setView] = useState({ x: 40, y: 40, k: 1 });
   const box = useRef<HTMLDivElement>(null);
 
@@ -148,6 +150,7 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
         const m = await api<AgentMap>(`work/agent-map?task=${encodeURIComponent(id)}`);
         setMap((cur) => merge(cur, m));
         setOpened((o) => (o.includes(id) ? o : [...o, id]));
+        setFocusNext(id);
         setCollapsed((c) => {
           const n = new Set(c);
           n.delete(id);
@@ -198,8 +201,19 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
     return [...L.placed.values()].filter((p) => searchText(p.node).includes(q)).map((p) => p.node.id);
   }, [query, L]);
   useEffect(() => {
-    if (matches[0]) focus(matches[0]);
-  }, [matches, focus]);
+    if (!focusNext || !L.placed.has(focusNext)) return;
+    focus(focusNext);
+    setFocusNext(null);
+  }, [focusNext, L, focus]);
+
+  // Bring the first match into view when the search changes, not on every live refresh.
+  const focused = useRef("");
+  useEffect(() => {
+    const q = query.trim();
+    if (!matches[0] || focused.current === q) return;
+    focused.current = q;
+    focus(matches[0]);
+  }, [matches, focus, query]);
 
   const selectedNode = selected ? (map.nodes.find((n) => n.id === selected) ?? null) : null;
   const scopeHref = (q: string) => `/app/ai/map${q ? `?${q}` : ""}`;
@@ -336,7 +350,7 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
         {map.more ? <p className="text-ink-2 bg-surface shadow-card absolute right-3 top-3 rounded-full px-3 py-1 text-xs">{t("agentMap.more", { count: map.more })}</p> : null}
       </div>
 
-      {selectedNode ? <NodeDetail node={selectedNode} map={map} onClose={() => setSelected(null)} /> : null}
+      {selectedNode ? <NodeDetail key={selectedNode.id} node={selectedNode} map={map} onClose={() => setSelected(null)} /> : null}
     </div>
   );
 }
@@ -422,15 +436,18 @@ function Card({
         >
           {collapsed ? p.children.length : <MinusIcon className="size-3" aria-hidden="true" />}
         </button>
-      ) : canOpen ? (
+      ) : null}
+      {/* Open in place: the task's own map (subtasks, linked work, every step), whether or not runs already hang off it. */}
+      {canOpen ? (
         <button
           type="button"
           onClick={onOpen}
           aria-label={t("agentMap.openHere")}
           title={t("agentMap.openHere")}
-          className="bg-surface shadow-card text-ink-2 hover:text-accent-text ring-hairline absolute -right-3 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full ring-1"
+          className="bg-surface shadow-card text-ink-2 hover:text-accent-text ring-hairline absolute -top-2.5 right-3 inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium ring-1"
         >
           {loading ? <span className="bg-accent size-2 animate-pulse rounded-full" /> : <PlusIcon className="size-3" aria-hidden="true" />}
+          {t("agentMap.open")}
         </button>
       ) : null}
     </div>

@@ -1401,6 +1401,7 @@ export const zh: Catalog = {
     },
   },
   agentMap: {
+    open: "展开",
     onMap: "在地图中查看",
     onMapHint: "以地图查看此任务的每次运行、步骤、问题和回答",
     title: "Agent 地图",

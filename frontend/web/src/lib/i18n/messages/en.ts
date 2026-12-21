@@ -1362,6 +1362,7 @@ export const en = {
     },
   },
   agentMap: {
+    open: "Open",
     onMap: "See on map",
     onMapHint: "Every run, step, question and answer on this task as a map",
     title: "Agent map",

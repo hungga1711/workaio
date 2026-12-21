@@ -33,6 +33,7 @@ export default function NodeDetail({ node, map, onClose }: { node: MapNode; map:
     let stop = false;
     let timer = 0;
     setFailed(false);
+    setRun(null);
     const load = async () => {
       const r = await api<TaskRun>(`work/runs/${runId}`).catch(() => null);
       if (stop) return;
