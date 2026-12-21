@@ -4,13 +4,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { useFormat, useT } from "@/lib/i18n/client";
-import { Avatar, useDirectory } from "@/lib/people";
+import { useT } from "@/lib/i18n/client";
 import { btn, btnGhost, btnSm, cx, input } from "@/lib/ui";
-import { BotIcon, ChevronRightIcon, CollapseIcon, ExpandIcon, HelpIcon, LinkIcon, MinusIcon, PlusIcon, RefreshIcon, SearchIcon } from "@/components/app/icons";
-import { RunStatusChip, StepNode } from "@/components/workflows/bits";
-import { duration } from "@/components/workflows/Graph";
-import { curve, isLive, layout, merge, type AgentMap, type MapNode, type Placed } from "./model";
+import { BotIcon, ChevronRightIcon, CollapseIcon, ExpandIcon, MinusIcon, PlusIcon, RefreshIcon, SearchIcon } from "@/components/app/icons";
+import { Card, EDGE, Legend, Minimap, nodeState, Summary } from "./Card";
+import { curve, layout, merge, isLive, type AgentMap, type MapNode } from "./model";
 
 const NodeDetail = dynamic(() => import("./NodeDetail"), { ssr: false });
 
@@ -37,6 +35,14 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
   const [focusNext, setFocusNext] = useState<string | null>(null);
   const [view, setView] = useState({ x: 40, y: 40, k: 1 });
   const box = useRef<HTMLDivElement>(null);
+  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBoxSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     setMap(initial);
@@ -52,9 +58,11 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
   const fit = useCallback(() => {
     const el = box.current;
     if (!el || !L.width) return;
+    // The legend sits across the top: the tree starts below it.
     const pad = 48;
-    const k = Math.max(ZOOM.min, Math.min(1, (el.clientWidth - pad * 2) / L.width, (el.clientHeight - pad * 2) / L.height));
-    setView({ k, x: Math.max(pad, (el.clientWidth - L.width * k) / 2), y: Math.max(pad, (el.clientHeight - L.height * k) / 2) });
+    const top = 72;
+    const k = Math.max(ZOOM.min, Math.min(1, (el.clientWidth - pad * 2) / L.width, (el.clientHeight - top - pad) / L.height));
+    setView({ k, x: Math.max(pad, (el.clientWidth - L.width * k) / 2), y: Math.max(top, top + (el.clientHeight - top - pad - L.height * k) / 2) });
   }, [L.width, L.height]);
   // On arrival: the whole tree when it fits at a readable size; otherwise readable, the root at the left edge and
   // the view centred on it (Fit still shows everything).
@@ -235,9 +243,11 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
         </div>
       </div>
 
+      <Summary nodes={map.nodes} />
+
       <div
         ref={box}
-        className="bg-ground shadow-card relative h-[calc(100dvh-10rem)] min-h-[480px] touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(var(--edge)_1px,transparent_1px)] bg-[size:22px_22px]"
+        className="bg-lane ring-hairline relative h-[calc(100dvh-15rem)] min-h-[480px] touch-none select-none overflow-hidden rounded-2xl bg-[radial-gradient(color-mix(in_oklab,var(--ink-2)_28%,transparent)_1.2px,transparent_1.4px)] bg-[size:20px_20px] shadow-[inset_0_1px_3px_rgb(0_0_0/0.06)] ring-1"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -258,20 +268,21 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
         <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           <svg width={L.width + 400} height={L.height + 40} className="pointer-events-none absolute left-0 top-0 overflow-visible" aria-hidden="true">
             {L.edges.map((e) => {
-              const hot = e.kind !== "blocks" && isLive(e.to.node);
-              const near = selected && (e.from.node.id === selected || e.to.node.id === selected);
+              const near = !!selected && (e.from.node.id === selected || e.to.node.id === selected);
+              const look = e.kind === "blocks" ? { stroke: "stroke-block/70", dash: "4 5", flow: false } : EDGE[nodeState(e.to.node)];
+              const end = { x: e.to.x, y: e.to.y + e.to.h / 2 };
               return (
-                <path
-                  key={`${e.from.node.id}>${e.to.node.id}>${e.kind}`}
-                  d={curve(e.from, e.to)}
-                  fill="none"
-                  strokeWidth={near ? 2.25 : 1.5}
-                  strokeDasharray={e.kind === "blocks" ? "3 5" : hot ? "6 10" : e.kind === "link" ? "2 4" : undefined}
-                  className={cx(
-                    e.kind === "blocks" ? "stroke-block/70" : hot ? "stroke-accent animate-flow" : near ? "stroke-ink-2" : "stroke-edge",
-                    "transition-[stroke] duration-200",
-                  )}
-                />
+                <g key={`${e.from.node.id}>${e.to.node.id}>${e.kind}`}>
+                  <path
+                    d={curve(e.from, e.to)}
+                    fill="none"
+                    strokeWidth={near ? 3 : 2}
+                    strokeLinecap="round"
+                    strokeDasharray={look.dash}
+                    className={cx(look.stroke, look.flow && "animate-flow", "transition-[stroke-width] duration-200")}
+                  />
+                  {e.kind !== "blocks" ? <circle cx={end.x} cy={end.y} r={3.5} className={cx("fill-surface", look.stroke)} strokeWidth={2} /> : null}
+                </g>
               );
             })}
           </svg>
@@ -307,6 +318,14 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
           </button>
         </div>
         <Legend />
+        <Minimap
+          placed={[...L.placed.values()]}
+          width={L.width}
+          height={L.height}
+          view={view}
+          box={boxSize}
+          onGo={(x, y) => setView((v) => ({ ...v, x: boxSize.w / 2 - x * v.k, y: boxSize.h / 2 - y * v.k }))}
+        />
         {map.more ? <p className="text-ink-2 bg-surface shadow-card absolute right-3 top-3 rounded-full px-3 py-1 text-xs">{t("agentMap.more", { count: map.more })}</p> : null}
       </div>
 
@@ -345,270 +364,4 @@ function searchText(n: MapNode): string {
     default:
       return "";
   }
-}
-
-const STATE_EDGE: Record<string, string> = {
-  running: "ring-accent/60 shadow-[0_0_0_4px_var(--accent-wash)]",
-  waiting: "ring-warn/50",
-  failed: "ring-block/50",
-};
-
-function Card({
-  p,
-  selected,
-  match,
-  collapsed,
-  loading,
-  opened,
-  onSelect,
-  onToggle,
-  onOpen,
-}: {
-  p: Placed;
-  selected: boolean;
-  match: boolean;
-  collapsed: boolean;
-  loading: boolean;
-  opened: boolean;
-  onSelect: () => void;
-  onToggle: () => void;
-  onOpen: () => void;
-}) {
-  const t = useT();
-  const n = p.node;
-  const state = n.kind === "step" ? n.state : n.kind === "run" ? runState(n.status) : n.kind === "task" && n.lastRun ? runState(n.lastRun.status) : null;
-  const canOpen = n.kind === "task" && n.more && !opened;
-  return (
-    <div className="absolute" style={{ left: p.x, top: p.y, width: p.w, height: p.h }}>
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className={cx(
-          "bg-surface shadow-card hover:shadow-lift ring-hairline flex size-full min-w-0 flex-col items-stretch justify-center gap-1 overflow-hidden rounded-[14px] px-3 py-2 text-left ring-1 transition-[box-shadow,transform] duration-200 motion-safe:hover:-translate-y-px",
-          state ? STATE_EDGE[state] : null,
-          selected && "ring-accent ring-2",
-          match && !selected && "ring-warn ring-2",
-        )}
-      >
-        <CardBody n={n} />
-      </button>
-      {p.children.length ? (
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={collapsed ? t("agentMap.expand") : t("agentMap.collapse")}
-          aria-expanded={!collapsed}
-          className="bg-surface shadow-card text-ink-2 hover:text-ink ring-hairline absolute -right-3 top-1/2 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-full px-1 text-[11px] font-medium tabular-nums ring-1"
-        >
-          {collapsed ? p.children.length : <MinusIcon className="size-3" aria-hidden="true" />}
-        </button>
-      ) : null}
-      {/* Open in place: the task's own map (subtasks, linked work, every step), whether or not runs already hang off it. */}
-      {canOpen ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={t("agentMap.openHere")}
-          title={t("agentMap.openHere")}
-          className="bg-surface shadow-card text-ink-2 hover:text-accent-text ring-hairline absolute -top-2.5 right-3 inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium ring-1"
-        >
-          {loading ? <span className="bg-accent size-2 animate-pulse rounded-full" /> : <PlusIcon className="size-3" aria-hidden="true" />}
-          {t("agentMap.open")}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-const runState = (s: string) =>
-  s === "running" || s === "queued" ? "running" : s === "waiting_approval" || s === "waiting_input" || s === "paused" ? "waiting" : s === "failed" ? "failed" : null;
-
-const kindTile = "grid size-7 shrink-0 place-items-center rounded-lg [&_svg]:size-3.5";
-
-function CardBody({ n }: { n: MapNode }) {
-  const t = useT();
-  const f = useFormat();
-  const dir = useDirectory();
-  switch (n.kind) {
-    case "task":
-      return (
-        <>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <span className="text-ink-2 font-mono text-[11px]">{n.code}</span>
-            <span
-              className={cx(
-                "rounded-full px-1.5 text-[11px] leading-[18px]",
-                n.status === "done"
-                  ? "bg-ok-wash text-ok"
-                  : n.status === "in_progress"
-                    ? "bg-accent-wash text-accent-text"
-                    : n.status === "review"
-                      ? "bg-violet-wash text-violet-text"
-                      : "bg-hover text-ink-soft",
-              )}
-            >
-              {f.status(n.status)}
-            </span>
-            {n.lastRun ? (
-              <span className="ml-auto">
-                <MiniRun status={n.lastRun.status} count={n.runs} />
-              </span>
-            ) : null}
-          </span>
-          <span className="text-ink line-clamp-2 text-[13px] font-medium leading-snug">{n.title}</span>
-          <span className="text-ink-2 flex w-full min-w-0 items-center gap-1.5 text-xs">
-            {n.assigneeId ? (
-              <>
-                <Avatar id={n.assigneeId} size="xs" />
-                <span className="truncate">{dir.short(n.assigneeId)}</span>
-              </>
-            ) : (
-              <span>{t("agentMap.unassigned")}</span>
-            )}
-            {n.dueAt ? <span className="ml-auto shrink-0">{f.dueLabel(n.dueAt)?.text}</span> : null}
-          </span>
-        </>
-      );
-    case "run":
-      return (
-        <>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <span className={cx(kindTile, "bg-violet-wash text-violet-text")}>
-              <BotIcon />
-            </span>
-            <span className="text-ink min-w-0 flex-1 truncate text-[13px] font-medium">{n.workflowName}</span>
-          </span>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <RunStatusChip status={n.status} />
-            <span className="text-ink-2 text-xs tabular-nums">
-              {n.stepsDone}/{n.steps}
-            </span>
-            <span className="bg-progress-track h-1 min-w-6 flex-1 overflow-hidden rounded-full">
-              <span
-                className={cx("block h-full rounded-full", n.status === "failed" ? "bg-block" : n.status === "done" ? "bg-ok-fill" : "bg-accent")}
-                style={{ width: `${n.steps ? (n.stepsDone / n.steps) * 100 : 0}%` }}
-              />
-            </span>
-          </span>
-          <span className="text-ink-2 flex w-full min-w-0 items-center gap-1.5 text-xs">
-            <Avatar id={n.startedBy} size="xs" />
-            <span className="truncate">
-              {n.host === "company" || n.runner === "server" ? t("agentMap.companyAi") : t("agentMap.computerOf", { name: dir.short(n.claimedBy ?? n.startedBy) })}
-            </span>
-            <span className="ml-auto shrink-0 tabular-nums">{n.workMs ? duration(n.workMs / 1000) : f.ago(n.createdAt)}</span>
-          </span>
-        </>
-      );
-    case "step":
-      return (
-        <>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <StepNode kind={n.stepKind} size="sm" />
-            <span className="text-ink-2 text-[11px] tabular-nums">{n.index + 1}</span>
-            <span className="text-ink min-w-0 flex-1 truncate text-[13px] font-medium">{n.title}</span>
-          </span>
-          <span className="text-ink-2 flex w-full min-w-0 items-center gap-1.5 text-xs">
-            <span
-              className={cx(
-                "font-medium",
-                n.state === "done" ? "text-ok" : n.state === "failed" ? "text-block" : n.state === "running" ? "text-accent-text" : n.state === "waiting" ? "text-warn" : "",
-              )}
-            >
-              {t(`agentMap.state.${n.state}`)}
-            </span>
-            {n.workMs ? <span className="tabular-nums">· {duration(n.workMs / 1000)}</span> : null}
-            {n.waitedMs >= 1000 ? <span className="tabular-nums">· {t("agentMap.waited", { time: duration(n.waitedMs / 1000) })}</span> : null}
-            {n.sentBack ? <span className="text-warn">· ↺{n.sentBack}</span> : null}
-            <span className="ml-auto flex shrink-0 -space-x-1">
-              {(n.approverId ? [n.approverId] : n.people).slice(0, 3).map((id) => (
-                <Avatar key={id} id={id} size="xs" />
-              ))}
-            </span>
-          </span>
-        </>
-      );
-    case "ask":
-      return (
-        <>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <span className={cx(kindTile, "bg-warn-wash text-warn")}>
-              <HelpIcon />
-            </span>
-            <span className="text-ink min-w-0 flex-1 truncate text-[13px] font-medium">{t("agentMap.questions", { count: n.questions })}</span>
-          </span>
-          <span className="text-ink-2 flex w-full min-w-0 items-center gap-1.5 text-xs">
-            <span className={n.outcome === null ? "text-warn font-medium" : ""}>{t(`agentMap.outcome.${n.outcome ?? "open"}`)}</span>
-            {n.answeredBy ? (
-              <span className="ml-auto flex items-center gap-1">
-                <Avatar id={n.answeredBy} size="xs" />
-              </span>
-            ) : null}
-          </span>
-        </>
-      );
-    case "link":
-      return (
-        <>
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <span className={cx(kindTile, "bg-selected text-ink-2")}>
-              <LinkIcon />
-            </span>
-            <span className="text-ink min-w-0 flex-1 truncate text-[13px] font-medium">{n.title}</span>
-          </span>
-          <span className="text-ink-2 truncate text-xs">
-            {n.provider} · {n.linkKind}
-            {n.state ? ` · ${n.state}` : ""}
-          </span>
-        </>
-      );
-  }
-}
-
-function MiniRun({ status, count }: { status: string; count: number }) {
-  const t = useT();
-  const s = runState(status);
-  return (
-    <span
-      className={cx(
-        "inline-flex items-center gap-1 text-[11px]",
-        s === "running" ? "text-accent-text" : s === "waiting" ? "text-warn" : s === "failed" ? "text-block" : "text-ink-2",
-      )}
-      title={t(`workflows.status.${status as "done"}`)}
-    >
-      <BotIcon className="size-3" aria-hidden="true" />
-      {count}
-    </span>
-  );
-}
-
-function Legend() {
-  const t = useT();
-  const item = "flex items-center gap-1.5";
-  return (
-    <div className="text-ink-2 bg-surface shadow-card absolute bottom-3 right-3 hidden items-center gap-3 rounded-full px-3 py-1.5 text-[11px] md:flex">
-      <span className={item}>
-        <span className="bg-accent size-2 rounded-full" />
-        {t("agentMap.legend.working")}
-      </span>
-      <span className={item}>
-        <span className="bg-warn size-2 rounded-full" />
-        {t("agentMap.legend.waiting")}
-      </span>
-      <span className={item}>
-        <span className="bg-ok size-2 rounded-full" />
-        {t("agentMap.legend.done")}
-      </span>
-      <span className={item}>
-        <span className="bg-block size-2 rounded-full" />
-        {t("agentMap.legend.failed")}
-      </span>
-      <span className={item}>
-        <svg width="18" height="6" aria-hidden="true">
-          <path d="M0 3h18" className="stroke-block/70" strokeDasharray="3 3" strokeWidth="1.5" />
-        </svg>
-        {t("agentMap.legend.blocks")}
-      </span>
-    </div>
-  );
 }

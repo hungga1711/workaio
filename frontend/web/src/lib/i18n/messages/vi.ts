@@ -1362,6 +1362,18 @@ export const vi: Catalog = {
     },
   },
   agentMap: {
+    minimap: "Bản đồ thu nhỏ: toàn bộ bản đồ; nhấp để tới đó",
+    sum: {
+      runs: "Lượt agent chạy",
+      active_other: "{count} đang chạy",
+      failed_other: "{count} lỗi",
+      steps: "Bước đã xong",
+      worked: "Thời gian AI làm",
+      waited: "Thời gian chờ người",
+      questions: "Câu agent hỏi",
+      open: "còn câu chưa trả lời",
+      tokens: "Token",
+    },
     open: "Mở",
     onMap: "Xem trên bản đồ",
     onMapHint: "Mọi lượt chạy, bước, câu hỏi và trả lời của task này dưới dạng bản đồ",
@@ -1399,7 +1411,7 @@ export const vi: Catalog = {
     log: "Log",
     state: { pending: "Chưa chạy", running: "Đang làm", done: "Xong", failed: "Lỗi", waiting: "Chờ người", skipped: "Bỏ qua" },
     outcome: { open: "Đang chờ trả lời", answered: "Đã trả lời", skipped: "AI tự quyết", cancelled: "Đã hủy" },
-    legend: { working: "Đang làm", waiting: "Chờ người", done: "Xong", failed: "Lỗi", blocks: "Phụ thuộc" },
+    legend: { working: "Đang làm", waiting: "Chờ người", done: "Xong", failed: "Lỗi", blocks: "Phụ thuộc", task: "Task", run: "Lượt agent", ask: "Hỏi đáp", link: "Liên kết" },
     f: {
       status: "Trạng thái",
       assignee: "Người nhận",
