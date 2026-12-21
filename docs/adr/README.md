@@ -31,5 +31,6 @@ Nygard format (Status / Context / Decision / Consequences). One decision per fil
 | [0025](0025-audit-trail.md) | One audit trail for the whole workspace, built from events, private content excluded | Accepted | 2026-11-05 |
 | [0026](0026-deploy-time-feature-flags.md) | Optional features (docs, whiteboards, calendar, time, AI) are left out at deploy time with `DISABLED_FEATURES`; chat and tasks always on | Accepted | 2026-11-11 |
 | [0027](0027-nobody-reads-prompts.md) | Nobody but the person reads their prompts: no `full` policy, no view log; managers see the topic or the AI's one-line summary | Accepted | 2026-11-11 |
+| [0028](0028-ai-first.md) | An AI-integrated workspace first: new features may assume AI; the no-AI paths that exist stay | Accepted | 2026-12-21 |
 
 Context for all of them: [system design](../architecture/system-design.md).

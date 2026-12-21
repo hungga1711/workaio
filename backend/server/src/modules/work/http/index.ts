@@ -20,6 +20,7 @@ import { OfficeController } from "./office.controller.js";
 import { MeAiController } from "./me-ai.controller.js";
 import { MeetController } from "./meet.controller.js";
 import { MeetingsController } from "./meetings.controller.js";
+import { ProcessesController } from "./processes.controller.js";
 import { ProjectsController } from "./projects.controller.js";
 import { RelatedController } from "./related.controller.js";
 import { ReportsController } from "./reports.controller.js";
@@ -38,6 +39,7 @@ export const WORK_CONTROLLERS = [
   ProjectsController,
   WorkflowsController,
   AgentMapController,
+  ProcessesController,
   ContentToolsController,
   RelatedController,
   TaskActionsController,

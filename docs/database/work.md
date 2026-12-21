@@ -545,6 +545,16 @@ the step ends), `tool` (the action's name), `text` DEFAULT '' (what it acts on),
 `task_agent_run_events_step_idx (run_id, step, id)`. The latest 1,500 rows per step are kept (`STEP_MAX`,
 `workflows/activity.ts`).
 
+### `processes`
+`020_processes.sql`: a department's recurring work redesigned with AI (`processes.ts`, AI › Processes). `id` PK;
+`name` (1–120), `description`, `department_id` (the employee module's department, no FK), `owner_id`; `steps` jsonb
+(the way it is done now: `[{ key, title, who: person | ai | together | approval, personId?, note? }]`),
+`before_steps` jsonb (how it was done before, shown beside it); `workflow_id` (FK → `agent_workflows` ON DELETE SET
+NULL: the workflow that runs the AI part); `match` jsonb (`{ labels, words, projectIds }`: which tasks are this work);
+`live_at` (the day the new way started; NULL while it is designed: results compare the same number of days on each
+side of it); `template`; `archived`; `created_at`, `updated_at`. `tasks.process_id` (FK → `processes` ON DELETE SET
+NULL, partial index `tasks_process_idx`) marks a task said to be the process's work, which counts whatever its title.
+
 ### `agent_quick_actions`
 `017_agent_quick_actions.sql`: the buttons of a push about a waiting run (`quick-actions.ts`), one row per button.
 `token_hash` (SHA-256 of the token, PK), `user_id` (the one person it is for), `run_id` (FK → `task_agent_runs` ON

@@ -10,8 +10,8 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { lit, runSql } from "../scripts/seed-demo-ai.mjs";
-import { CHANNELS, DECISIONS, DEPENDENCIES, EXTRA_CHAT, EXTRA_MEETINGS, PROJECTS, STATUS, UNREAD, UPDATES, company } from "./company.mjs";
-import { ASK, BOARDS, FILES, FOLDERS, HOLIDAYS, OWNED, OWNER_TASKS, RUN_ASKS, RUNNERS, RUNS, SAVED, TOPIC_LABELS } from "./company-more.mjs";
+import { CHANNELS, DECISIONS, DEPENDENCIES, EXTRA_CHAT, EXTRA_MEETINGS, PROJECTS, STATUS, UNREAD, UPDATES, company, deptName } from "./company.mjs";
+import { ASK, BOARDS, FILES, FOLDERS, HOLIDAYS, OWNED, OWNER_TASKS, PROCESSES, RUN_ASKS, RUNNERS, RUNS, SAVED, TOPIC_LABELS } from "./company-more.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const GW = process.env.GATEWAY_URL;
@@ -340,6 +340,55 @@ for (const [template, title, who, ago, status, outputs, minutes] of RUNS) {
     ...later,
   );
 }
+// ── processes ────────────────────────────────────────────────────────────
+// Each from its department template, in its department, with its workflow; finished tasks on both sides of the day
+// the new way started (written as done, backdated), the AI ones with the company AI's use recorded before they were done.
+{
+  const { templates } = await api("owner", "GET", "/api/work/processes/templates");
+  const { departments } = await api("owner", "GET", "/api/employee/departments");
+  for (const P of PROCESSES) {
+    const tpl = templates.find((t) => t.key === P.template);
+    const w = flows.find((f) => f.template === P.template);
+    const steps = tpl.after.map((s) => (s.who === "approval" ? { ...s, personId: id[P.approver] } : s));
+    const proc = await api("owner", "POST", "/api/work/processes", {
+      name: tpl.name,
+      description: tpl.description,
+      steps,
+      beforeSteps: tpl.before,
+      workflowId: w?.id ?? null,
+      departmentId: departments.find((d) => d.name === deptName(P.dept))?.id ?? null,
+      match: { words: tpl.words.concat(P.template === "fix-bug" ? ["bug"] : []), labels: [], projectIds: [] },
+      template: tpl.key,
+    });
+    const live = P.liveDaysAgo === null ? null : new Date(Date.now() - P.liveDaysAgo * DAY);
+    if (live) sql.push(`UPDATE work.processes SET live_at = ${lit(live)} WHERE id = ${lit(proc.id)};`);
+    const span = P.liveDaysAgo ?? 45;
+    const write = async (rows, from, to) => {
+      for (const [i, [title, who, took, onTime, reopened, ai]] of rows.entries()) {
+        const t = await api(who, "POST", "/api/work/tasks", { title, assigneeId: id[who] });
+        const done = new Date(from + ((i + 0.5) / rows.length) * (to - from));
+        const created = new Date(done.getTime() - took * DAY);
+        const due = onTime ? new Date(done.getTime() + DAY) : new Date(done.getTime() - 1.5 * DAY);
+        sql.push(
+          `UPDATE work.tasks SET status = 'done', progress = 100, created_at = ${lit(created)}, started_at = ${lit(new Date(created.getTime() + took * 0.2 * DAY))}, completed_at = ${lit(done)}, status_changed_at = ${lit(done)}, due_at = ${lit(due)}, process_id = ${lit(proc.id)} WHERE id = ${lit(t.id)};`,
+        );
+        if (reopened)
+          sql.push(
+            `INSERT INTO work.activity (id, entity_type, entity_id, actor, action, changes, at) VALUES (${lit(ulid(done))}, 'task', ${lit(t.id)}, ${lit(id[who])}, 'updated', ${json({ status: { from: "done", to: "in_progress" } })}, ${lit(new Date(done.getTime() - 0.3 * DAY))});`,
+          );
+        if (ai)
+          sql.push(
+            `INSERT INTO work.task_ai_assists (task_id, first_at, last_at, calls, tokens, people) VALUES (${lit(t.id)}, ${lit(new Date(created.getTime() + 0.1 * DAY))}, ${lit(new Date(done.getTime() - 0.1 * DAY))}, ${3 + (i % 4)}, ${3200 + i * 410}, ARRAY[${lit(id[who])}]);`,
+          );
+      }
+    };
+    const now = Date.now();
+    const pivot = live ? live.getTime() : now;
+    await write(P.before, pivot - span * DAY, pivot - DAY);
+    if (live) await write(P.after, pivot + DAY, now - 0.2 * DAY);
+  }
+}
+
 RUNNERS.forEach(([who, device, agent, os]) =>
   sql.push(
     `INSERT INTO work.agent_runners (id, user_id, device, agent, os, version, last_seen_at) VALUES (${[ulid(new Date()), id[who], device, agent, os, "1.0.3"].map(lit).join(", ")}, now() + interval '2 hours');`,

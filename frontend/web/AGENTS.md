@@ -42,6 +42,8 @@ scripts/               build-time checks (bundle budget)
 
 ## AI surfaces
 
+- AI-integrated first ([ADR-0028](../../docs/adr/0028-ai-first.md)): AI › Processes, Map and Workflows show before an AI
+  is connected, with what is missing; new AI features need no path without AI. Existing gating below stays.
 - Company AI (assistant, @AI, summaries, translate, task/doc panels, agents) renders only when
   `aiConfigured()` (server, `src/lib/ai.ts`) / `useAiEnabled()` (client, `src/lib/ai-context.tsx`) is true.
 - Work › AI (`components/work/AiOversightView.tsx`) and Me › AI never depend on it: the browser

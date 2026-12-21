@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageToolbarSlot } from "@/components/ui/PageToolbar";
 import { Tabs } from "@/components/ui/Tabs";
 
-export type AiSection = "progress" | "ask" | "adoption" | "workflows" | "connect";
+export type AiSection = "progress" | "processes" | "ask" | "adoption" | "workflows" | "connect";
 
 /** Which AI section a path is in (/app/ai/ask…, /app/ai/adoption/report…). */
 export const sectionOf = (path: string): AiSection =>
@@ -17,9 +17,11 @@ export const sectionOf = (path: string): AiSection =>
       ? "adoption"
       : path.startsWith("/app/ai/workflows")
         ? "workflows"
-        : path.startsWith("/app/ai/connect")
-          ? "connect"
-          : "progress";
+        : path.startsWith("/app/ai/processes")
+          ? "processes"
+          : path.startsWith("/app/ai/connect")
+            ? "connect"
+            : "progress";
 
 /**
  * AI's frame: one page header with the three sections (Tiến độ · Hỏi đáp · Áp dụng AI), in the layout so it stays put

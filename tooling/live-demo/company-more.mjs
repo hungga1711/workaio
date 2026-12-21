@@ -827,3 +827,70 @@ export const RUN_ASKS = {
     answers: { q1: "Fix both" },
   },
 };
+
+/**
+ * Processes (AI › Processes), from the department templates: the work as it was done and the redesign, the day the
+ * new way started (days ago; null: not started), and finished tasks on both sides so the comparison has something to
+ * read: [title, assignee, days to done, on time, reopened, done with AI]. Before: by hand, slower, more reopened.
+ */
+const tickets = [
+  "Ticket: invoice PDF shows the wrong VAT",
+  "Ticket: card declined at checkout",
+  "Ticket: refund for a double charge",
+  "Ticket: export to DATEV fails",
+  "Ticket: cannot add a second user",
+  "Ticket: reminder email went to spam",
+  "Ticket: refund after cancelling the plan",
+  "Ticket: app logs out every hour",
+  "Ticket: wrong currency on the quote",
+  "Ticket: invoice numbers skipped",
+  "Ticket: change the company address",
+  "Ticket: tap to pay does not start",
+];
+export const PROCESSES = [
+  {
+    template: "support-reply",
+    dept: "ops",
+    approver: "sam",
+    liveDaysAgo: 35,
+    before: tickets.slice(0, 10).map((title, i) => [title, i % 2 ? "sam" : "lena", 2.4 + (i % 4) * 0.7, i % 3 !== 0, i === 2 || i === 7, false]),
+    after: tickets.map((title, i) => [title.replace("Ticket:", "Ticket -"), i % 3 ? "lena" : "sam", 0.6 + (i % 4) * 0.25, i !== 5, i === 9, i % 6 !== 4]),
+  },
+  {
+    template: "launch-content",
+    dept: "growth",
+    approver: "trinh",
+    liveDaysAgo: 28,
+    before: [
+      ["Newsletter: November product update", "trinh", 7.5, false, true, false],
+      ["Blog post: offline invoices are coming", "yuki", 8.2, true, false, false],
+      ["Announcement: new pricing page", "phong", 6.1, true, false, false],
+      ["Launch post: Lakeshore Logistics case study", "trinh", 9.0, false, false, false],
+      ["Newsletter: October product update", "yuki", 6.8, true, true, false],
+      ["Blog post: five invoicing mistakes", "phong", 7.2, false, false, false],
+    ],
+    after: [
+      ["Newsletter: December product update", "trinh", 3.1, true, false, true],
+      ["Blog post: tap to pay explained", "yuki", 3.6, true, false, true],
+      ["Announcement: Mobile 2.0 beta results", "phong", 2.8, true, false, true],
+      ["Launch post: Android tablet support", "trinh", 4.2, false, false, true],
+      ["Blog post: invoices from the van", "yuki", 3.3, true, false, true],
+      ["Newsletter: year in review", "phong", 3.9, true, false, false],
+    ],
+  },
+  {
+    template: "fix-bug",
+    dept: "eng",
+    approver: "minh",
+    liveDaysAgo: null,
+    before: [
+      ["Bug: crash when the camera opens twice", "quang", 3.2, true, false, false],
+      ["Bug: totals off by a cent on mixed tax rates", "noah", 5.5, false, true, false],
+      ["Bug: sync stops after airplane mode", "quang", 4.1, true, false, false],
+      ["Bug: PDF fonts missing on Android 11", "anh", 2.7, true, false, false],
+      ["Bug: duplicate customers after import", "noah", 6.3, false, false, false],
+      ["Bug: push notification opens the wrong invoice", "anh", 3.8, true, true, false],
+    ],
+    after: [],
+  },
+];

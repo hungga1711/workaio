@@ -12,7 +12,7 @@ staff do with AI: the company's own AI (connected in Admin › AI connections) a
 
 Non-negotiables:
 
-1. **Every feature works without AI.** AI surfaces hide when no AI connection exists (`frontend/web/src/lib/ai.ts`).
+1. **AI-integrated first.** New features may assume a connected AI ([ADR-0028](docs/adr/0028-ai-first.md)): processes redesigned with AI, tasks handed to agents, what agents did, and whether it helped. What already works without AI (chat, tasks, docs, calendar, time) keeps working; `DISABLED_FEATURES=ai` still gives the plain workspace.
 2. **No SaaS concepts.** No public site, billing, plans, trials or platform admin.
 3. **One workspace.** No workspace column, row-level security or workspace selector anywhere ([ADR-0023](docs/adr/0023-one-workspace-data-model.md)); a second company is a second installation.
 4. **Fast and light.** Route JS budgets are gated in CI; heavy client code loads on demand.
