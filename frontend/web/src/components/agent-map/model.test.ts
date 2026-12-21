@@ -63,8 +63,6 @@ const step = (runId: string, index: number): MapNode => ({
 
 const map: AgentMap = {
   root: "t",
-  scope: "task",
-  days: null,
   more: 0,
   nodes: [task("t"), task("s1"), run("r-old", "2026-12-01T00:00:00Z"), run("r-new", "2026-12-02T00:00:00Z"), step("r-new", 1), step("r-new", 0), task("dep")],
   edges: [
@@ -119,11 +117,11 @@ describe("agent map layout", () => {
 
 describe("merging a task's own map", () => {
   it("adds its nodes and edges once and keeps the root", () => {
-    const base: AgentMap = { root: "p", scope: "project", days: 30, more: 0, nodes: [task("t", true)], edges: [] };
+    const base: AgentMap = { root: "p", more: 0, nodes: [task("p"), task("t", true)], edges: [{ from: "p", to: "t", kind: "subtask" }] };
     const m = merge(base, map);
     expect(m.root).toBe("p");
     expect(m.nodes.filter((n) => n.id === "t")).toHaveLength(1);
-    expect(merge(m, map).edges).toHaveLength(map.edges.length);
+    expect(merge(m, map).edges).toHaveLength(map.edges.length + base.edges.length);
   });
 });
 

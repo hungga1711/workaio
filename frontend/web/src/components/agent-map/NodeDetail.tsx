@@ -20,7 +20,7 @@ import { ACTIVE_RUN, type AgentMap, type MapNode } from "./model";
 /**
  * A card of the agent map opened in the drawer: for a run its whole log (what it was given, every step's attempts,
  * what people and checks did, copy or download); for a step its log, what the agent is doing (live), the questions it
- * asked with the answers, and its times; for a task, project or linked item what it is, with the way to its page and
+ * asked with the answers, and its times; for a task or linked item what it is, with the way to its page and
  * its own map. The run is read when the card is opened (GET work/runs/:id), with the same rule as the task's page.
  */
 export default function NodeDetail({ node, map, onClose }: { node: MapNode; map: AgentMap; onClose: () => void }) {
@@ -62,13 +62,7 @@ export default function NodeDetail({ node, map, onClose }: { node: MapNode; map:
           ? node.title
           : node.kind === "ask"
             ? t("agentMap.questions", { count: node.questions })
-            : node.kind === "project"
-              ? `${node.code} · ${node.name}`
-              : node.kind === "link"
-                ? node.title
-                : node.kind === "group"
-                  ? t("agentMap.noProject")
-                  : t("agentMap.workspace");
+            : node.title;
 
   return (
     <Drawer title={title} onClose={onClose} href={task ? `/app/work/tasks/${task.code}` : undefined} label={t("agentMap.detail")}>
@@ -79,9 +73,7 @@ export default function NodeDetail({ node, map, onClose }: { node: MapNode; map:
           </Link>
         ) : null}
         {node.kind === "task" ? <TaskFacts node={node} /> : null}
-        {node.kind === "project" ? <ProjectFacts node={node} /> : null}
         {node.kind === "link" ? <LinkFacts node={node} /> : null}
-        {node.kind === "workspace" || node.kind === "group" ? <p className="text-ink-2 text-sm">{t("agentMap.counts", { tasks: node.tasks, runs: node.runs })}</p> : null}
         {runId && failed && !run ? <p className="text-block text-sm">{t("agentMap.loadFailed")}</p> : null}
         {runId && !run && !failed ? <div className="bg-hover h-40 animate-pulse rounded-xl" /> : null}
         {node.kind === "run" && run ? <RunFacts node={node} run={run} /> : null}
@@ -135,28 +127,8 @@ function TaskFacts({ node }: { node: Extract<MapNode, { kind: "task" }> }) {
         <Link href={`/app/work/tasks/${node.code}`} className={cx(btn, btnSm)}>
           {t("agentMap.openTask")}
         </Link>
-        <Link href={`/app/ai/map?task=${node.code}`} className={cx(btn, btnSm)}>
+        <Link href={`/app/work/tasks/${node.code}/map`} className={cx(btn, btnSm)}>
           {t("agentMap.taskMap")}
-        </Link>
-      </div>
-    </>
-  );
-}
-
-function ProjectFacts({ node }: { node: Extract<MapNode, { kind: "project" }> }) {
-  const t = useT();
-  return (
-    <>
-      <p className="text-ink-2 text-sm">
-        {t("agentMap.counts", { tasks: node.tasks, runs: node.runs })}
-        {node.active ? ` · ${t("agentMap.activeCount", { count: node.active })}` : ""}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Link href={`/app/work/projects/${node.id}`} className={cx(btn, btnSm)}>
-          {t("agentMap.openProject")}
-        </Link>
-        <Link href={`/app/ai/map?project=${node.code}`} className={cx(btn, btnSm)}>
-          {t("agentMap.projectMap")}
         </Link>
       </div>
     </>

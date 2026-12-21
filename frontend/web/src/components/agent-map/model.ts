@@ -1,10 +1,7 @@
 import type { RunStatus, RunStep, StepKind } from "@/components/workflows/types";
 
-/** GET work/agent-map (backend work/agent-map.ts): the workspace's, a project's or a task's agent work as a tree. */
+/** GET work/tasks/:ref/agent-map (backend work/agent-map.ts): a task's agent work as a tree. */
 export type MapNode =
-  | { kind: "workspace"; id: string; tasks: number; runs: number }
-  | { kind: "project"; id: string; code: string; name: string; tasks: number; runs: number; active: number }
-  | { kind: "group"; id: string; label: "no_project"; tasks: number; runs: number }
   | {
       kind: "task";
       id: string;
@@ -79,7 +76,7 @@ export type MapNode =
   | { kind: "link"; id: string; taskId: string; provider: string; linkKind: string; url: string; title: string; state: string | null };
 
 export type NodeKind = MapNode["kind"];
-export type EdgeKind = "contains" | "subtask" | "run" | "step" | "ask" | "link" | "blocks";
+export type EdgeKind = "subtask" | "run" | "step" | "ask" | "link" | "blocks";
 export interface MapEdge {
   from: string;
   to: string;
@@ -87,8 +84,6 @@ export interface MapEdge {
 }
 export interface AgentMap {
   root: string;
-  scope: "workspace" | "project" | "task";
-  days: number | null;
   nodes: MapNode[];
   edges: MapEdge[];
   more: number;
@@ -98,9 +93,6 @@ export const ACTIVE_RUN: RunStatus[] = ["queued", "running", "waiting_approval",
 
 /** Card sizes on the canvas, by kind (px at zoom 1). */
 export const SIZE: Record<NodeKind, { w: number; h: number }> = {
-  workspace: { w: 232, h: 72 },
-  project: { w: 248, h: 80 },
-  group: { w: 232, h: 72 },
   task: { w: 280, h: 104 },
   run: { w: 280, h: 104 },
   step: { w: 260, h: 76 },
@@ -129,10 +121,10 @@ export interface Layout {
   height: number;
 }
 
-const TREE: EdgeKind[] = ["contains", "subtask", "run", "step", "ask", "link"];
+const TREE: EdgeKind[] = ["subtask", "run", "step", "ask", "link"];
 
 /** The order children are drawn in, top to bottom: work around the task first, then the agents, then what they asked. */
-const ORDER: Record<NodeKind, number> = { workspace: 0, project: 1, group: 2, task: 3, link: 4, run: 5, step: 6, ask: 7 };
+const ORDER: Record<NodeKind, number> = { task: 0, link: 1, run: 2, step: 3, ask: 4 };
 
 /**
  * A tidy left-to-right tree, the way a deployment tool draws an application: one column per level, each leaf on its
@@ -219,7 +211,7 @@ export function layout(map: Pick<AgentMap, "root" | "nodes" | "edges">, collapse
   return { placed, edges, width, height };
 }
 
-const edgeKind = (edges: MapEdge[], from: string, to: string): EdgeKind => edges.find((e) => e.from === from && e.to === to && e.kind !== "blocks")?.kind ?? "contains";
+const edgeKind = (edges: MapEdge[], from: string, to: string): EdgeKind => edges.find((e) => e.from === from && e.to === to && e.kind !== "blocks")?.kind ?? "subtask";
 
 /** Within a kind: steps and questions in order, runs newest first, the rest as the server sent them. */
 function sortKey(n: MapNode): number {
@@ -230,8 +222,8 @@ function sortKey(n: MapNode): number {
 }
 
 /**
- * A task's own map merged into the one on screen (a task opened in place on a workspace or project map): its nodes
- * replace the lighter copies, its edges are added once.
+ * A subtask's own map merged into the one on screen (opened in place): its nodes replace the lighter copies, its
+ * edges are added once.
  */
 export function merge(base: AgentMap, add: AgentMap): AgentMap {
   const nodes = new Map(base.nodes.map((n) => [n.id, n]));
@@ -268,6 +260,5 @@ export function isLive(n: MapNode): boolean {
   if (n.kind === "step") return n.state === "running" || n.state === "waiting";
   if (n.kind === "task") return !!n.lastRun && ACTIVE_RUN.includes(n.lastRun.status);
   if (n.kind === "ask") return n.outcome === null;
-  if (n.kind === "project") return n.active > 0;
   return false;
 }

@@ -2,27 +2,21 @@ import type { PoolClient } from "pg";
 import type { Principal } from "@workspace/shared";
 import { canReadTask, getTask, TASK_COLS, type TaskRow } from "./tasks.js";
 import type { RunRow, RunStep } from "./workflows.js";
-import { NotFound } from "./errors.js";
 
 /*
- * The agent map (AI › Map): who and what worked on a piece of work, as a tree to look at, the way a deployment tool
- * draws an application and its resources. Three roots:
+ * A task's agent map (Tasks › a task › Agent map): who and what worked on the task, as a tree to look at, the way a
+ * deployment tool draws an application and its resources:
  *
- *   workspace → projects (and "no project") → tasks agents worked on in the window → runs → steps → questions
- *   project   → its tasks with agent work first → runs → steps → questions
- *   task      → its subtasks, the tasks it waits on and that wait on it, its linked work (PRs, issues) → runs → steps → questions
+ *   task → its subtasks, the tasks it waits on and that wait on it, its linked work (PRs, issues) → agent runs → steps
+ *        → the questions each step asked
  *
  * Only the shape and the states travel here: titles, people, times, counts. What a step was given and gave back, its
  * log and the answers to its questions are read when someone opens the node (runs/:id, runs/:id/activity,
- * runs/:id/questions), so a big map stays small and nothing is shown that the run's own page would not show.
- * Every task goes through the same rule as a task read (`canReadTask`); a task the reader may not open is left out,
- * edges to it too.
+ * runs/:id/questions), so the map stays small and nothing is shown that the run's own page would not show. Every task
+ * goes through the same rule as a task read (`canReadTask`); a task the reader may not open is left out, edges to it too.
  */
 
 export type MapNode =
-  | { kind: "workspace"; id: string; tasks: number; runs: number }
-  | { kind: "project"; id: string; code: string; name: string; tasks: number; runs: number; active: number }
-  | { kind: "group"; id: string; label: "no_project"; tasks: number; runs: number }
   | {
       kind: "task";
       id: string;
@@ -103,23 +97,20 @@ export type MapNode =
 export interface MapEdge {
   from: string;
   to: string;
-  /** contains, subtask, run, step, ask and link draw the tree; blocks is drawn over it (from waits on nothing, to waits on from). */
-  kind: "contains" | "subtask" | "run" | "step" | "ask" | "link" | "blocks";
+  /** subtask, run, step, ask and link draw the tree; blocks is drawn over it (`to` waits on `from`). */
+  kind: "subtask" | "run" | "step" | "ask" | "link" | "blocks";
 }
 
 export interface AgentMap {
   root: string;
-  scope: "workspace" | "project" | "task";
-  days: number | null;
   nodes: MapNode[];
   edges: MapEdge[];
-  /** Tasks left out to keep the map readable (the most recently active are kept). */
+  /** Subtasks left out to keep the map readable. */
   more: number;
 }
 
-export const MAP_WINDOWS = [7, 30, 90] as const;
-/** At most this many tasks on a workspace or project map, the busiest first; runs per task, the latest first. */
-export const MAP_LIMITS = { tasks: 80, runsPerTask: 5, taskRuns: 20, subtasks: 60 } as const;
+/** Runs drawn for the task (the latest first) and for each subtask; subtasks drawn. */
+export const MAP_LIMITS = { runsPerTask: 5, taskRuns: 20, subtasks: 60 } as const;
 
 interface QuestionLite {
   id: string;
@@ -258,15 +249,15 @@ const askNode = (q: QuestionLite): MapNode => ({
 const RUN_COLS = "id, task_id, workflow_id, workflow_name, status, runner, host, started_by, claimed_by, created_at, finished_at, current_step, steps, error, usage, trigger";
 
 /** Runs of these tasks, the latest `perTask` of each, newest first. */
-async function runsOf(c: PoolClient, taskIds: string[], perTask: number, sinceDays: number | null): Promise<Map<string, RunLite[]>> {
+async function runsOf(c: PoolClient, taskIds: string[], perTask: number): Promise<Map<string, RunLite[]>> {
   const out = new Map<string, RunLite[]>();
   if (!taskIds.length) return out;
   const r = await c.query<RunLite>(
     `SELECT ${RUN_COLS} FROM (
        SELECT r.*, row_number() OVER (PARTITION BY r.task_id ORDER BY r.created_at DESC) AS n FROM task_agent_runs r
-        WHERE r.task_id = ANY($1) AND ($3::int IS NULL OR r.created_at > now() - make_interval(days => $3::int) OR r.status IN ('queued','running','waiting_approval','waiting_input','paused'))
+        WHERE r.task_id = ANY($1)
      ) x WHERE n <= $2 ORDER BY created_at DESC`,
-    [taskIds, perTask, sinceDays],
+    [taskIds, perTask],
   );
   for (const x of r.rows) out.set(x.task_id, [...(out.get(x.task_id) ?? []), x]);
   return out;
@@ -318,98 +309,10 @@ async function addBlocks(c: PoolClient, map: AgentMap, ids: string[]) {
   for (const d of r.rows) map.edges.push({ from: d.from, to: d.to, kind: "blocks" });
 }
 
-/**
- * The workspace (no project id) or one project: tasks with agent runs in the window first, the latest active, then
- * (a project only) its other open tasks, so a project with no agent work yet is not an empty map. Steps are left to
- * each task's own map.
- */
-export async function scopeMap(c: PoolClient, p: Principal, opts: { projectId?: string; days: number }): Promise<AgentMap> {
-  const { projectId, days } = opts;
-  const withRuns = await c.query<TaskRow & { last_run: Date }>(
-    `SELECT ${TASK_COLS.split(", ")
-      .map((x) => `t.${x}`)
-      .join(", ")}, max(r.created_at) AS last_run
-       FROM tasks t JOIN task_agent_runs r ON r.task_id = t.id
-      WHERE ($1::text IS NULL OR t.project_id = $1)
-        AND (r.created_at > now() - make_interval(days => $2::int) OR r.status IN ('queued','running','waiting_approval','waiting_input','paused'))
-      GROUP BY t.id ORDER BY last_run DESC LIMIT 2000`,
-    [projectId ?? null, days],
-  );
-  let tasks: TaskRow[] = withRuns.rows.filter((t) => canReadTask(p, t));
-  if (projectId && tasks.length < MAP_LIMITS.tasks) {
-    const have = new Set(tasks.map((t) => t.id));
-    const open = await c.query<TaskRow>(
-      `SELECT ${TASK_COLS} FROM tasks WHERE project_id = $1 AND parent_id IS NULL AND status NOT IN ('done','cancelled') ORDER BY updated_at DESC LIMIT 200`,
-      [projectId],
-    );
-    tasks = [...tasks, ...open.rows.filter((t) => !have.has(t.id) && canReadTask(p, t))];
-  }
-  const more = Math.max(0, tasks.length - MAP_LIMITS.tasks);
-  tasks = tasks.slice(0, MAP_LIMITS.tasks);
-  const ids = tasks.map((t) => t.id);
-  const runs = await runsOf(c, ids, MAP_LIMITS.runsPerTask, days);
-  const extras = await c.query<{ id: string }>(
-    `SELECT t.id FROM tasks t WHERE t.id = ANY($1) AND (
-       EXISTS (SELECT 1 FROM tasks s WHERE s.parent_id = t.id) OR EXISTS (SELECT 1 FROM task_dependencies d WHERE d.predecessor_id = t.id OR d.successor_id = t.id)
-       OR EXISTS (SELECT 1 FROM task_work_links l WHERE l.task_id = t.id AND NOT l.dismissed))`,
-    [ids],
-  );
-  const hasMore = new Set(extras.rows.map((x) => x.id));
-  const runCount = (id: string) => runs.get(id)?.length ?? 0;
-  const map: AgentMap = { root: "", scope: projectId ? "project" : "workspace", days, nodes: [], edges: [], more };
-
-  if (projectId) {
-    const pr = await c.query<{ id: string; code: string; name: string }>("SELECT id, code, name FROM projects WHERE id = $1", [projectId]);
-    if (!pr.rows[0]) throw new NotFound("project not found");
-    map.root = projectId;
-    map.nodes.push({
-      kind: "project",
-      ...pr.rows[0],
-      tasks: tasks.length,
-      runs: ids.reduce((n, id) => n + runCount(id), 0),
-      active: tasks.filter((t) => runs.get(t.id)?.some((r) => ["queued", "running", "waiting_approval", "waiting_input", "paused"].includes(r.status))).length,
-    });
-    for (const t of tasks) {
-      map.nodes.push(taskNode(t, runs.get(t.id) ?? [], hasMore.has(t.id) || runCount(t.id) > 0));
-      map.edges.push({ from: projectId, to: t.id, kind: "contains" });
-    }
-  } else {
-    map.root = "workspace";
-    map.nodes.push({ kind: "workspace", id: "workspace", tasks: tasks.length, runs: ids.reduce((n, id) => n + runCount(id), 0) });
-    const projIds = [...new Set(tasks.map((t) => t.project_id).filter((x): x is string => !!x))];
-    const projects = projIds.length
-      ? (await c.query<{ id: string; code: string; name: string }>("SELECT id, code, name FROM projects WHERE id = ANY($1) ORDER BY name", [projIds])).rows
-      : [];
-    for (const pr of projects) {
-      const mine = tasks.filter((t) => t.project_id === pr.id);
-      map.nodes.push({
-        kind: "project",
-        ...pr,
-        tasks: mine.length,
-        runs: mine.reduce((n, t) => n + runCount(t.id), 0),
-        active: mine.filter((t) => runs.get(t.id)?.some((r) => ["queued", "running", "waiting_approval", "waiting_input", "paused"].includes(r.status))).length,
-      });
-      map.edges.push({ from: "workspace", to: pr.id, kind: "contains" });
-    }
-    const loose = tasks.filter((t) => !t.project_id);
-    if (loose.length) {
-      map.nodes.push({ kind: "group", id: "no-project", label: "no_project", tasks: loose.length, runs: loose.reduce((n, t) => n + runCount(t.id), 0) });
-      map.edges.push({ from: "workspace", to: "no-project", kind: "contains" });
-    }
-    for (const t of tasks) {
-      map.nodes.push(taskNode(t, runs.get(t.id) ?? [], true));
-      map.edges.push({ from: t.project_id ?? "no-project", to: t.id, kind: "contains" });
-    }
-  }
-  await addRuns(c, map, runs, false);
-  await addBlocks(c, map, ids);
-  return map;
-}
-
 /** One task: its subtasks, the tasks around it by dependency, its linked work, and every run with steps and questions. */
 export async function taskMap(c: PoolClient, p: Principal, taskId: string): Promise<AgentMap> {
   const root = await getTask(c, p, taskId);
-  const map: AgentMap = { root: root.id, scope: "task", days: null, nodes: [], edges: [], more: 0 };
+  const map: AgentMap = { root: root.id, nodes: [], edges: [], more: 0 };
   const subs = (await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE parent_id = $1 ORDER BY rank, created_at LIMIT ${MAP_LIMITS.subtasks + 1}`, [root.id])).rows.filter(
     (t) => canReadTask(p, t),
   );
@@ -423,9 +326,9 @@ export async function taskMap(c: PoolClient, p: Principal, taskId: string): Prom
     ? (await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE id = ANY($1)`, [deps.rows.map((d) => d.id)])).rows.filter((t) => canReadTask(p, t))
     : [];
   const around = [...subs.slice(0, MAP_LIMITS.subtasks), ...depRows.filter((d) => !subs.some((s) => s.id === d.id))];
-  const runs = await runsOf(c, [root.id, ...subs.map((s) => s.id)], MAP_LIMITS.runsPerTask, null);
+  const runs = await runsOf(c, [root.id, ...subs.map((s) => s.id)], MAP_LIMITS.runsPerTask);
   // The task itself keeps more history than its subtasks.
-  const own = await runsOf(c, [root.id], MAP_LIMITS.taskRuns, null);
+  const own = await runsOf(c, [root.id], MAP_LIMITS.taskRuns);
   runs.set(root.id, own.get(root.id) ?? []);
   const grand = await c.query<{ parent_id: string; n: number }>("SELECT parent_id, count(*)::int AS n FROM tasks WHERE parent_id = ANY($1) GROUP BY parent_id", [
     around.map((t) => t.id),

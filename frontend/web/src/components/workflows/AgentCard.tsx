@@ -345,7 +345,7 @@ export function AgentCard({
               >
                 {t("workflows.pipeline.open")}
               </button>
-              <Link href={`/app/ai/map?task=${taskId}`} className={cx(btnGhost, btnSm)} title={t("agentMap.onMapHint")}>
+              <Link href={`/app/work/tasks/${taskId}/map`} className={cx(btnGhost, btnSm)} title={t("agentMap.onMapHint")}>
                 {t("agentMap.onMap")}
               </Link>
             </span>

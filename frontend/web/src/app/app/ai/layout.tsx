@@ -11,6 +11,6 @@ export default async function AiLayout({ children }: { children: React.ReactNode
   // Left out at deploy time (DISABLED_FEATURES=ai): the destination and every page under it do not exist.
   await requireFeature("ai");
   // Connect: the AI on a person's own computer, for workflows, answers, token counts and the safety net.
-  const sections: AiSection[] = ["progress", "ask", "adoption", "workflows", "map", "connect"];
+  const sections: AiSection[] = ["progress", "ask", "adoption", "workflows", "connect"];
   return <AiFrame sections={sections}>{children}</AiFrame>;
 }

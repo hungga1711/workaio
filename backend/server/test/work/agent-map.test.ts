@@ -8,8 +8,8 @@ import { createWorkApp } from "../../src/modules/work/app.js";
 import { resetTestDatabase } from "../test-db.js";
 
 /**
- * The agent map (work/agent-map.ts, AI › Map): a task's runs with their steps and questions, its subtasks and the tasks
- * it waits on; a workspace map of the tasks agents worked on; and nothing of a task the reader may not open.
+ * A task's agent map (work/agent-map.ts): its runs with their steps and questions, its subtasks and the tasks it waits
+ * on; and nothing of a task the reader may not open.
  */
 const SECRET = "dev-internal-secret-change-me-32bytes!";
 const T = (...ps: string[]): Grant[] => ps.map((permission) => ({ permission, scope: "WORKSPACE" }));
@@ -71,7 +71,7 @@ afterAll(async () => {
 });
 
 type Node = { kind: string; id: string; [k: string]: unknown };
-type Map = { root: string; scope: string; nodes: Node[]; edges: { from: string; to: string; kind: string }[] };
+type Map = { root: string; nodes: Node[]; edges: { from: string; to: string; kind: string }[] };
 
 describe("agent map", () => {
   let task: { id: string; code: string };
@@ -106,8 +106,7 @@ describe("agent map", () => {
     const run = await settled(lan, task.id);
     expect(run.status).toBe("waiting_input");
 
-    const m = (await call(lan, "GET", `/agent-map?task=${task.code}`)).body as Map;
-    expect(m.scope).toBe("task");
+    const m = (await call(lan, "GET", `/tasks/${task.code}/agent-map`)).body as Map;
     expect(m.root).toBe(task.id);
     const kinds = (k: string) => m.nodes.filter((n) => n.kind === k);
     expect(kinds("run").map((n) => n.id)).toEqual([runId]);
@@ -128,33 +127,16 @@ describe("agent map", () => {
     expect(JSON.stringify(m)).not.toContain("Write a brief.");
   });
 
-  it("puts the task on the workspace map under its project, with the run but not its steps", async () => {
-    const m = (await call(lan, "GET", "/agent-map?days=7")).body as Map;
-    expect(m.scope).toBe("workspace");
-    expect(m.nodes.find((n) => n.id === task.id)).toMatchObject({ kind: "task", runs: 1, more: true });
-    expect(m.edges).toContainEqual({ from: "workspace", to: projectId, kind: "contains" });
-    expect(m.edges).toContainEqual({ from: projectId, to: task.id, kind: "contains" });
-    expect(m.nodes.some((n) => n.kind === "run" && n.id === runId)).toBe(true);
-    expect(m.nodes.some((n) => n.kind === "step")).toBe(false);
-  });
-
-  it("shows nothing of a personal task to someone who may not open it", async () => {
+  it("shows nothing of a personal task to someone who may not open it, nor the task they may not open around one", async () => {
     // A personal task (no project): only its owner, assignee and workspace-wide editors may read it.
     const mine = (await call(lan, "POST", "/tasks", { title: "Salary letter", assigneeId: lan.id })).body;
     expect((await call(lan, "PUT", `/tasks/${mine.id}/workflow`, { workflowId: wfId })).status).toBe(200);
     script = ["done"];
-    const run = (await call(lan, "POST", `/tasks/${mine.id}/runs`, {})).body;
+    await call(lan, "POST", `/tasks/${mine.id}/runs`, {});
     await settled(lan, mine.id);
-    expect((await call(huy, "GET", `/agent-map?task=${mine.code}`)).status).toBe(404);
-    const m = (await call(huy, "GET", "/agent-map?days=7")).body as Map;
-    expect(m.nodes.some((n) => n.id === mine.id || n.id === run.id)).toBe(false);
+    expect((await call(huy, "GET", `/tasks/${mine.code}/agent-map`)).status).toBe(404);
+    expect((await call(lan, "GET", `/tasks/${mine.code}/agent-map`)).status).toBe(200);
     // The project's task is everyone's to read.
-    expect(m.nodes.some((n) => n.id === task.id)).toBe(true);
-    const own = (await call(lan, "GET", "/agent-map?days=7")).body as Map;
-    expect(own.edges).toContainEqual({ from: "no-project", to: mine.id, kind: "contains" });
-  });
-
-  it("rejects a window it does not offer", async () => {
-    expect((await call(lan, "GET", "/agent-map?days=5")).status).toBe(400);
+    expect((await call(huy, "GET", `/tasks/${task.code}/agent-map`)).body.nodes.some((n: Node) => n.id === task.id)).toBe(true);
   });
 });

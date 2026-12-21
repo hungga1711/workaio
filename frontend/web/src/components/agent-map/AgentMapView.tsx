@@ -2,47 +2,31 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnSm, cx, input } from "@/lib/ui";
-import {
-  BotIcon,
-  ChevronRightIcon,
-  CollapseIcon,
-  ExpandIcon,
-  FolderIcon,
-  HelpIcon,
-  LinkIcon,
-  MinusIcon,
-  PlusIcon,
-  RefreshIcon,
-  SearchIcon,
-  WorkIcon,
-} from "@/components/app/icons";
+import { BotIcon, ChevronRightIcon, CollapseIcon, ExpandIcon, HelpIcon, LinkIcon, MinusIcon, PlusIcon, RefreshIcon, SearchIcon } from "@/components/app/icons";
 import { RunStatusChip, StepNode } from "@/components/workflows/bits";
 import { duration } from "@/components/workflows/Graph";
 import { curve, isLive, layout, merge, type AgentMap, type MapNode, type Placed } from "./model";
 
 const NodeDetail = dynamic(() => import("./NodeDetail"), { ssr: false });
 
-const WINDOWS = [7, 30, 90] as const;
 const ZOOM = { min: 0.25, max: 1.6 } as const;
 /** The smallest zoom the map opens at: cards stay legible; Fit goes below it. */
 const READABLE = 0.7;
 
 /**
- * AI › Map: every agent's work as a tree to look at, the way a deployment tool draws an application. The workspace
- * (or a project, or a task) on the left; to its right the tasks, the agent runs on them, each run's steps and the
- * questions they asked. A card shows who and what: the assignee, the workflow, its state, how long it worked and
+ * A task's agent map (Tasks › a task › Agent map): the task on the left; to its right its subtasks, the tasks it waits
+ * on, its linked work, the agent runs on it, each run's steps and the questions they asked, the way a deployment tool
+ * draws an application. A card shows who and what: the assignee, the workflow, its state, how long it worked and
  * waited. Click a card for its log, its questions and answers, its times. Drag to move, scroll or the buttons to zoom.
- * Tasks on a workspace or project map open in place (their subtasks, linked work and every step) with +.
+ * A subtask opens in place (its own runs and steps) with + Open.
  */
-export function AgentMapView({ initial, task, project, days }: { initial: AgentMap; task?: string; project?: string; days: number }) {
+export function AgentMapView({ initial, task }: { initial: AgentMap; task: string }) {
   const t = useT();
-  const router = useRouter();
   const [map, setMap] = useState(initial);
   const [opened, setOpened] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -147,7 +131,7 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
     async (id: string) => {
       setLoading(id);
       try {
-        const m = await api<AgentMap>(`work/agent-map?task=${encodeURIComponent(id)}`);
+        const m = await api<AgentMap>(`work/tasks/${encodeURIComponent(id)}/agent-map`);
         setMap((cur) => merge(cur, m));
         setOpened((o) => (o.includes(id) ? o : [...o, id]));
         setFocusNext(id);
@@ -167,15 +151,14 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
 
   // While an agent works or waits, the map reads itself again every 10 seconds (the tasks opened in place too).
   const refresh = useCallback(async () => {
-    const qs = task ? `task=${encodeURIComponent(task)}` : `${project ? `project=${encodeURIComponent(project)}&` : ""}days=${days}`;
     try {
-      let next = await api<AgentMap>(`work/agent-map?${qs}`);
-      for (const id of opened) next = merge(next, await api<AgentMap>(`work/agent-map?task=${encodeURIComponent(id)}`));
+      let next = await api<AgentMap>(`work/tasks/${encodeURIComponent(task)}/agent-map`);
+      for (const id of opened) next = merge(next, await api<AgentMap>(`work/tasks/${encodeURIComponent(id)}/agent-map`));
       setMap(next);
     } catch {
       /* keep what is on screen */
     }
-  }, [task, project, days, opened]);
+  }, [task, opened]);
   useEffect(() => {
     if (!live) return;
     const id = window.setInterval(() => {
@@ -216,19 +199,11 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
   }, [matches, focus, query]);
 
   const selectedNode = selected ? (map.nodes.find((n) => n.id === selected) ?? null) : null;
-  const scopeHref = (q: string) => `/app/ai/map${q ? `?${q}` : ""}`;
 
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label={t("agentMap.scope")} className="text-ink-2 flex min-w-0 flex-wrap items-center gap-1 text-sm">
-          <Link href={scopeHref(`days=${days}`)} className={cx("hover:text-ink rounded-md px-1.5 py-0.5", map.scope === "workspace" && "text-ink font-medium")}>
-            {t("agentMap.workspace")}
-          </Link>
-          {map.scope !== "workspace" ? <ChevronRightIcon className="size-3.5" aria-hidden="true" /> : null}
-          {map.scope === "project" ? <span className="text-ink font-medium">{rootLabel(map)}</span> : null}
-          {map.scope === "task" ? <span className="text-ink font-medium">{rootLabel(map)}</span> : null}
-        </nav>
+        <RootCrumb map={map} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <label className="relative">
             <span className="sr-only">{t("agentMap.find")}</span>
@@ -243,21 +218,6 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
               }}
             />
           </label>
-          {map.scope !== "task" ? (
-            <div role="group" aria-label={t("agentMap.window")} className="bg-hover flex rounded-full p-0.5">
-              {WINDOWS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={d === days}
-                  onClick={() => router.push(scopeHref(`${project ? `project=${encodeURIComponent(project)}&` : ""}days=${d}`))}
-                  className={cx("h-7 rounded-full px-2.5 text-xs", d === days ? "bg-surface text-ink shadow-card font-medium" : "text-ink-2 hover:text-ink")}
-                >
-                  {t("agentMap.days", { count: d })}
-                </button>
-              ))}
-            </div>
-          ) : null}
           {runIds.length ? (
             <button
               type="button"
@@ -277,7 +237,7 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
 
       <div
         ref={box}
-        className="bg-ground shadow-card relative h-[calc(100dvh-15rem)] min-h-[480px] touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(var(--edge)_1px,transparent_1px)] bg-[size:22px_22px]"
+        className="bg-ground shadow-card relative h-[calc(100dvh-10rem)] min-h-[480px] touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(var(--edge)_1px,transparent_1px)] bg-[size:22px_22px]"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -355,20 +315,27 @@ export function AgentMapView({ initial, task, project, days }: { initial: AgentM
   );
 }
 
-function rootLabel(map: AgentMap): string {
+/** Where the map is: the task (back to its page) and "Agent map". */
+function RootCrumb({ map }: { map: AgentMap }) {
+  const t = useT();
   const n = map.nodes.find((x) => x.id === map.root);
-  if (!n) return "";
-  if (n.kind === "project") return `${n.code} · ${n.name}`;
-  if (n.kind === "task") return `${n.code} · ${n.title}`;
-  return "";
+  return (
+    <nav aria-label={t("agentMap.title")} className="text-ink-2 flex min-w-0 flex-wrap items-center gap-1 text-sm">
+      {n?.kind === "task" ? (
+        <Link href={`/app/work/tasks/${n.code}`} className="hover:text-ink min-w-0 truncate rounded-md px-1.5 py-0.5">
+          <span className="font-mono text-xs">{n.code}</span> · {n.title}
+        </Link>
+      ) : null}
+      <ChevronRightIcon className="size-3.5" aria-hidden="true" />
+      <span className="text-ink font-medium">{t("agentMap.title")}</span>
+    </nav>
+  );
 }
 
 function searchText(n: MapNode): string {
   switch (n.kind) {
     case "task":
       return `${n.code} ${n.title}`.toLocaleLowerCase();
-    case "project":
-      return `${n.code} ${n.name}`.toLocaleLowerCase();
     case "run":
       return n.workflowName.toLocaleLowerCase();
     case "step":
@@ -464,52 +431,6 @@ function CardBody({ n }: { n: MapNode }) {
   const f = useFormat();
   const dir = useDirectory();
   switch (n.kind) {
-    case "workspace":
-      return (
-        <>
-          <Head
-            tile={
-              <span className={cx(kindTile, "bg-selected text-ink")}>
-                <WorkIcon />
-              </span>
-            }
-            title={t("agentMap.workspace")}
-          />
-          <Meta>{t("agentMap.counts", { tasks: n.tasks, runs: n.runs })}</Meta>
-        </>
-      );
-    case "group":
-      return (
-        <>
-          <Head
-            tile={
-              <span className={cx(kindTile, "bg-selected text-ink-2")}>
-                <FolderIcon />
-              </span>
-            }
-            title={t("agentMap.noProject")}
-          />
-          <Meta>{t("agentMap.counts", { tasks: n.tasks, runs: n.runs })}</Meta>
-        </>
-      );
-    case "project":
-      return (
-        <>
-          <Head
-            tile={
-              <span className={cx(kindTile, "bg-accent-wash text-accent-text")}>
-                <FolderIcon />
-              </span>
-            }
-            eyebrow={n.code}
-            title={n.name}
-          />
-          <Meta>
-            {t("agentMap.counts", { tasks: n.tasks, runs: n.runs })}
-            {n.active ? <span className="text-accent-text"> · {t("agentMap.activeCount", { count: n.active })}</span> : null}
-          </Meta>
-        </>
-      );
     case "task":
       return (
         <>
@@ -642,22 +563,6 @@ function CardBody({ n }: { n: MapNode }) {
         </>
       );
   }
-}
-
-function Head({ tile, title, eyebrow }: { tile: React.ReactNode; title: string; eyebrow?: string }) {
-  return (
-    <span className="flex w-full min-w-0 items-center gap-2">
-      {tile}
-      <span className="min-w-0">
-        {eyebrow ? <span className="text-ink-2 block font-mono text-[11px]">{eyebrow}</span> : null}
-        <span className="text-ink block truncate text-[13px] font-medium">{title}</span>
-      </span>
-    </span>
-  );
-}
-
-function Meta({ children }: { children: React.ReactNode }) {
-  return <span className="text-ink-2 truncate text-xs">{children}</span>;
 }
 
 function MiniRun({ status, count }: { status: string; count: number }) {
