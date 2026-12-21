@@ -16,9 +16,9 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(to);
   }
   // A task's address is /app/work/tasks/T-1. Links from before (`?task=T-1` over any page) open it there;
-  // AI › Hỏi đáp's own `?task=` (the task a question is about) is not one of them.
+  // AI › Hỏi đáp's own `?task=` (the task a question is about) and AI › Map's (the task the map is drawn for) are not.
   const task = sp.get("task");
-  if (task && req.nextUrl.pathname.startsWith("/app/") && !req.nextUrl.pathname.startsWith("/app/ai/ask")) {
+  if (task && req.nextUrl.pathname.startsWith("/app/") && !req.nextUrl.pathname.startsWith("/app/ai/ask") && !req.nextUrl.pathname.startsWith("/app/ai/map")) {
     const to = req.nextUrl.clone();
     to.pathname = `/app/work/tasks/${encodeURIComponent(task)}`;
     to.search = "";

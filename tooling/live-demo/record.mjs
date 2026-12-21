@@ -130,7 +130,7 @@ function add(href) {
 }
 
 const SEEDS =
-  "/app/home /app/work /app/work/tasks /app/work/tasks?view=projects /app/work/tasks?scope=assigned /app/work/tasks?scope=owned /app/work/docs?view=files /app/work/docs?view=files&section=recent /app/work/docs?view=files&section=starred /app/ai/workflows?tab=runs /app/ai/workflows?tab=performance /app/work/goals /app/work/calendar /app/work/docs /app/work/whiteboards /app/work/ops /app/chat /app/chat/general /app/chat/browse /app/chat/mentions /app/chat/saved /app/chat/threads /app/chat/unreads /app/ai /app/ai/ask /app/ai/connect /app/ai/progress /app/ai/adoption /app/ai/adoption/how /app/ai/adoption/library /app/ai/adoption/report /app/ai/adoption/usage /app/ai/workflows /app/ai/workflows/new /app/announcements /app/me /app/me/people /app/search /app/time /app/welcome /admin/workspace".split(
+  "/app/home /app/work /app/work/tasks /app/work/tasks?view=projects /app/work/tasks?scope=assigned /app/work/tasks?scope=owned /app/work/docs?view=files /app/work/docs?view=files&section=recent /app/work/docs?view=files&section=starred /app/ai/workflows?tab=runs /app/ai/workflows?tab=performance /app/work/goals /app/work/calendar /app/work/docs /app/work/whiteboards /app/work/ops /app/chat /app/chat/general /app/chat/browse /app/chat/mentions /app/chat/saved /app/chat/threads /app/chat/unreads /app/ai /app/ai/ask /app/ai/connect /app/ai/progress /app/ai/adoption /app/ai/adoption/how /app/ai/adoption/library /app/ai/adoption/report /app/ai/adoption/usage /app/ai/workflows /app/ai/workflows/new /app/ai/map /app/ai/map?days=90 /app/ai/map?days=7 /app/announcements /app/me /app/me/people /app/search /app/time /app/welcome /admin/workspace".split(
     " ",
   );
 

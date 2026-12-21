@@ -3,6 +3,7 @@
  * path comes before a `:param` one that would also match it.
  */
 import { ActivityController } from "./activity.controller.js";
+import { AgentMapController } from "./agent-map.controller.js";
 import { ApprovalsController } from "./approvals.controller.js";
 import { AttentionController } from "./attention.controller.js";
 import { ApprovalsCountController } from "./approvals-count.controller.js";
@@ -36,6 +37,7 @@ export const WORK_CONTROLLERS = [
   AttentionController,
   ProjectsController,
   WorkflowsController,
+  AgentMapController,
   ContentToolsController,
   RelatedController,
   TaskActionsController,

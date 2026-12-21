@@ -10,7 +10,7 @@
 | [Public API](api/README.md) | The REST API for integrations, described in [`openapi.json`](api/openapi.json) (generated, checked in CI) |
 | [MCP for AI agents](integrations/mcp.md) | The `/api/mcp` endpoint, personal API keys, tools, Claude Desktop and Claude Code setup |
 | ["Needs you" for admins](architecture/admin-attention.md) | The one list on Admin › Overview of what is broken or about to break: what each module reports, who sees it, and the rule that unknown is never shown as healthy |
-| [Agent workflows](architecture/agent-workflows.md) | The harness around the AI: inputs, environments (company AI, sandbox, computer), resources, checks, guardrails, outputs; triggers, live activity, performance; the runner protocol and the sandbox layout. [Questions](architecture/agent-questions.md) an AI step asks people |
+| [Agent workflows](architecture/agent-workflows.md) | The harness around the AI: inputs, environments (company AI, sandbox, computer), resources, checks, guardrails, outputs; triggers, live activity, performance; the runner protocol and the sandbox layout. [Questions](architecture/agent-questions.md) an AI step asks people; the [agent map](architecture/agent-map.md) (AI › Map) |
 | [The assistant in the workspace](architecture/ai-workspace-assistant.md) | AI › Ask, `@AI` in channels and task comments: retrieval, tools read with the asker's access, confirm cards for changes |
 | [AI on a task](architecture/task-ai-chat.md) | Hỏi AI về task and the "Liên quan" view without a model; [AI viết](architecture/task-ai-write.md) for a task's title and description |
 | [Audit trail](architecture/audit-log.md) | Admin › Activity log: who did what, when, from where, without private content; how entries are made, coverage, retention |

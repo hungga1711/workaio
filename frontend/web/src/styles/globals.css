@@ -364,6 +364,13 @@
   --animate-rise: rise 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   /* A signal travelling along a pipeline's line (Workflow's hero): set `left` from 0 to 100%; hidden at rest. */
   --animate-travel: travel 3.2s cubic-bezier(0.55, 0, 0.35, 1) infinite;
+  /* A live connector on the agent map (AI › Map): its dashes run toward the work in progress. */
+  --animate-flow: flow 900ms linear infinite;
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -16;
+    }
+  }
   @keyframes travel {
     0% {
       left: 0%;
