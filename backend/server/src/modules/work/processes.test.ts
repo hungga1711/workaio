@@ -78,10 +78,11 @@ describe("the windows compared", () => {
     expect(w.after).toBeNull();
     expect(w.days).toBe(90);
   });
-  it("is as long as the new way has run, at least two weeks and at most a quarter, on both sides", () => {
+  it("is as long as the new way has run, at most a quarter, the same length on both sides", () => {
     expect(windows(day(70), now)).toEqual({ before: [day(40), day(70)], after: [day(70), now], days: 30 });
-    expect(windows(day(97), now).days).toBe(14);
-    expect(windows(day(-200), now).days).toBe(90);
+    expect(windows(day(97), now)).toEqual({ before: [day(94), day(97)], after: [day(97), now], days: 3 });
+    // Older than a quarter: its latest quarter against the quarter before it started.
+    expect(windows(day(-200), now)).toEqual({ before: [day(-290), day(-200)], after: [day(10), now], days: 90 });
   });
 });
 
@@ -123,6 +124,14 @@ describe("process steps and templates", () => {
     expect(s.map((x) => x.key)).toEqual(["draft-reply", "draft-reply-2"]);
     expect(s[0]).not.toHaveProperty("personId");
     expect(s[1]).toMatchObject({ personId: "u2" });
+  });
+  it("keeps a key within 40 characters, suffix included, however long and alike the titles", () => {
+    const long = "AI drafts the reply for the customer and attaches the policy";
+    const s = validSteps([long, long, long].map((title) => ({ key: "", title, who: "ai" as const })));
+    expect(new Set(s.map((x) => x.key)).size).toBe(3);
+    for (const x of s) expect(x.key.length).toBeLessThanOrEqual(40);
+    // Saved again as the editor sends it back: the same keys.
+    expect(validSteps(s).map((x) => x.key)).toEqual(s.map((x) => x.key));
   });
   it("rejects an empty process", () => {
     expect(() => validSteps([])).toThrow();

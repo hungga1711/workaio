@@ -60,8 +60,12 @@ export function ProcessDetail({
   };
   const remove = async () => {
     if (!window.confirm(t("processes.removeConfirm", { name: p.name }))) return;
-    await api(`work/processes/${p.id}`, { method: "DELETE" }).catch(() => null);
-    router.push("/app/ai/processes");
+    try {
+      await api(`work/processes/${p.id}`, { method: "DELETE" });
+      router.push("/app/ai/processes");
+    } catch {
+      toast({ message: t("processes.saveFailed") });
+    }
   };
 
   if (editing)

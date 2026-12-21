@@ -113,13 +113,27 @@ describe("processes", () => {
     await finished(projectId, "Plan the offsite", 40, 1);
     expect((await call(lan, "POST", `/processes/${id}/live`, { live: true })).status).toBe(201);
     await pool.query(`UPDATE work.processes SET live_at = now() - interval '30 days' WHERE id = $1`, [id]);
-    for (let i = 0; i < 6; i++) await finished(projectId, `Ticket ${10 + i}: export slow`, 20 - i, 2);
+    const after: { id: string }[] = [];
+    for (let i = 0; i < 6; i++) after.push(await finished(projectId, `Ticket ${10 + i}: export slow`, 20 - i, 2));
+    // Reopened by dragging the card back on the board ("moved"), not by editing the status.
+    await pool.query(`INSERT INTO work.activity (id, entity_type, entity_id, actor, action, changes, at) VALUES ($1, 'task', $2, 'lan', 'moved', $3, now() - interval '17 days')`, [
+      newId(),
+      after[0]!.id,
+      JSON.stringify({ from: "done", to: "in_progress" }),
+    ]);
+    // A move between two columns of one status is not a reopen.
+    await pool.query(`INSERT INTO work.activity (id, entity_type, entity_id, actor, action, changes, at) VALUES ($1, 'task', $2, 'lan', 'moved', $3, now() - interval '16 days')`, [
+      newId(),
+      after[1]!.id,
+      JSON.stringify({ from: "Done", to: "Shipped", column: "Shipped" }),
+    ]);
 
     const r = (await call(lan, "GET", `/processes/${id}`)).body;
     expect(r.results.days).toBe(30);
     expect(r.results.before).toMatchObject({ done: 7, cycleDays: 6 });
     expect(r.results.before.reopenRate).toBeCloseTo(1 / 7);
-    expect(r.results.after).toMatchObject({ done: 6, cycleDays: 2, reopenRate: 0 });
+    expect(r.results.after).toMatchObject({ done: 6, cycleDays: 2 });
+    expect(r.results.after.reopenRate).toBeCloseTo(1 / 6);
     expect(r.results.verdict).toBe("better");
     expect(r.results.people).toEqual([expect.objectContaining({ userId: lan.id, done: 6 })]);
     expect(r.results.recent.every((t: { title: string }) => t.title.startsWith("Ticket"))).toBe(true);
@@ -139,6 +153,15 @@ describe("processes", () => {
     expect((await call(lan, "GET", `/tasks/${other.code}/process`)).body.process).toBeNull();
     await call(lan, "POST", `/processes/${id}/tasks/${other.code}`);
     expect((await call(lan, "GET", `/tasks/${other.code}/process`)).body.process.id).toBe(id);
+  });
+
+  it("still marks a task when the process's workflow was archived since, without handing it over", async () => {
+    expect((await call(minh, "DELETE", `/workflows/${wfId}`)).status).toBeLessThan(300);
+    const t = (await call(lan, "POST", "/tasks", { title: "Ticket 88: wrong VAT", projectId, assigneeId: lan.id })).body;
+    expect((await call(lan, "GET", `/tasks/${t.code}/process`)).body.process).toMatchObject({ id, workflowId: null });
+    const r = await call(lan, "POST", `/processes/${id}/tasks/${t.code}`);
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ processId: id, workflowId: null });
   });
 
   it("archives it and lets go of its tasks", async () => {

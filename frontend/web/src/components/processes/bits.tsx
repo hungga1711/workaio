@@ -4,7 +4,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { Avatar, useDirectory } from "@/lib/people";
 import { cx } from "@/lib/ui";
 import { ApprovalIcon, BotIcon, MeIcon, SparkleIcon } from "@/components/app/icons";
-import { change, lowerIsBetter, type Measure, type ProcessStep, type Verdict, type Who } from "./model";
+import { change, lowerIsBetter, type Measure, type ProcessStep, type ProcessTemplate, type Verdict, type Who } from "./model";
 
 /** Who does a step, as a tinted tile: AI violet, a person with AI blue, a person grey, an approval orange. */
 export const WHO_TONE: Record<Who, string> = {
@@ -121,4 +121,31 @@ export function Delta({ k, before, after, compact }: { k: keyof Measure; before:
       </span>
     </div>
   );
+}
+
+/**
+ * A department template in the reader's language: its name, description and steps read from the catalogs
+ * (processes.tpl.<key>), the server's English where a text is missing (a template newer than the catalogs).
+ */
+export function useLocalTemplate() {
+  const t = useT();
+  const tx = (path: string, fallback: string) => {
+    const v = t(path as never);
+    return v === path ? fallback : v;
+  };
+  return (tpl: ProcessTemplate): ProcessTemplate => {
+    const base = `processes.tpl.${tpl.key}`;
+    const step = (side: "before" | "after") => (s: ProcessStep) => ({
+      ...s,
+      title: tx(`${base}.${side}.${s.key}`, s.title),
+      ...(s.note ? { note: tx(`${base}.notes.${s.key}`, s.note) } : {}),
+    });
+    return {
+      ...tpl,
+      name: tx(`${base}.name`, tpl.name),
+      description: tx(`${base}.description`, tpl.description),
+      before: tpl.before.map(step("before")),
+      after: tpl.after.map(step("after")),
+    };
+  };
 }

@@ -53,9 +53,11 @@ export interface ProcessRow {
   updated_at: Date;
 }
 
+/** A step's key, as stored and as the API accepts it back. */
+export const KEY_MAX = 40;
 export const PROCESS_LIMITS = { steps: 20, labels: 10, words: 10, projects: 10, title: 120, note: 500 } as const;
-/** The comparison window: as long as the new way has run, between two weeks and a quarter. */
-export const WINDOW_DAYS = { min: 14, max: 90 } as const;
+/** The comparison window: as long as the new way has run, at most a quarter, the same length on both sides. */
+export const WINDOW_DAYS = { max: 90 } as const;
 /** Fewer finished tasks than this on either side and the comparison says it is too early to tell. */
 export const ENOUGH = 5;
 
@@ -242,13 +244,15 @@ export function validSteps(steps: ProcessStep[]): ProcessStep[] {
     const title = s.title.trim().slice(0, PROCESS_LIMITS.title);
     if (!title) throw new Invalid(`step ${i + 1} needs a title`);
     if (!WHO.includes(s.who)) throw new Invalid(`step ${i + 1}: unknown "who"`);
-    let key =
+    // At most KEY_MAX characters with the suffix that keeps it unique (the editor sends keys back on every save).
+    const base =
       (s.key || title)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "")
-        .slice(0, 40) || `step-${i + 1}`;
-    while (seen.has(key)) key = `${key}-${i + 1}`;
+        .slice(0, KEY_MAX) || `step-${i + 1}`;
+    let key = base;
+    for (let n = 2; seen.has(key); n++) key = `${base.slice(0, KEY_MAX - String(n).length - 1)}-${n}`;
     seen.add(key);
     return {
       key,
@@ -333,11 +337,14 @@ export function measure(facts: TaskFact[]): Measure {
   };
 }
 
-/** The two windows compared: since the new way started, and as long before it (two weeks to a quarter). */
+/**
+ * The two windows compared, always of the same length so that counts compare: the time since the new way started
+ * (its latest quarter once it is older) and as long just before it started. Until it starts: the last quarter.
+ */
 export function windows(liveAt: Date | null, now = new Date()): { before: [Date, Date]; after: [Date, Date] | null; days: number } {
   if (!liveAt) return { before: [new Date(now.getTime() - WINDOW_DAYS.max * DAY), now], after: null, days: WINDOW_DAYS.max };
-  const days = Math.min(WINDOW_DAYS.max, Math.max(WINDOW_DAYS.min, Math.round((now.getTime() - liveAt.getTime()) / DAY)));
-  return { before: [new Date(liveAt.getTime() - days * DAY), liveAt], after: [liveAt, now], days };
+  const span = Math.max(0, Math.min(WINDOW_DAYS.max * DAY, now.getTime() - liveAt.getTime()));
+  return { before: [new Date(liveAt.getTime() - span), liveAt], after: [new Date(now.getTime() - span), now], days: Math.max(1, Math.round(span / DAY)) };
 }
 
 export type Verdict = "better" | "worse" | "same" | "early" | "not_live";
@@ -364,15 +371,23 @@ export function verdict(before: Measure, after: Measure | null): Verdict {
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type Candidate = TaskRow & { process_id: string | null; started_at: Date | null; on_time: boolean | null };
+/** A finished task as the figures need it: who may read it, which process it is, and its times. */
+type Candidate = Pick<TaskRow, "id" | "code" | "title" | "labels" | "project_id" | "owner_id" | "assignee_id" | "team_id" | "created_at" | "due_at"> & {
+  completed_at: Date;
+  process_id: string | null;
+  started_at: Date | null;
+  on_time: boolean | null;
+};
+/** Finished tasks read for the figures, newest first: far above a quarter of a company's work. */
+const CANDIDATES_MAX = 50_000;
 
 /** Tasks finished since `since` that the reader may open, with what is needed to tell which process they belong to. */
 async function finishedSince(c: PoolClient, p: Principal, since: Date): Promise<Candidate[]> {
   const r = await c.query<Candidate>(
-    `SELECT ${TASK_COLS}, process_id, started_at,
+    `SELECT id, code, title, labels, project_id, owner_id, assignee_id, team_id, created_at, due_at, completed_at, process_id, started_at,
             CASE WHEN due_at IS NULL THEN NULL
                  ELSE completed_at < date_trunc('day', due_at AT TIME ZONE ${TZ_SQL}) AT TIME ZONE ${TZ_SQL} + interval '1 day' END AS on_time
-       FROM tasks WHERE status = 'done' AND completed_at >= $1 ORDER BY completed_at DESC LIMIT 5000`,
+       FROM tasks WHERE status = 'done' AND completed_at >= $1 ORDER BY completed_at DESC LIMIT ${CANDIDATES_MAX}`,
     [since],
   );
   return r.rows.filter((t) => canReadTask(p, t));
@@ -385,8 +400,11 @@ async function factsOf(c: PoolClient, tasks: Candidate[]): Promise<Map<string, T
   if (!ids.length) return out;
   const [reopened, runs, assists] = await Promise.all([
     c.query<{ id: string }>(
-      `SELECT DISTINCT entity_id AS id FROM activity WHERE entity_type = 'task' AND entity_id = ANY($1) AND action = 'updated'
-          AND changes->'status'->>'from' = 'done' AND changes->'status'->>'to' <> 'done'`,
+      // Back from done: the status edited, or the card moved on the board ("moved" {from, to}; a move between two
+      // columns of one status carries `column` and is not one).
+      `SELECT DISTINCT entity_id AS id FROM activity WHERE entity_type = 'task' AND entity_id = ANY($1) AND (
+         (action = 'updated' AND changes->'status'->>'from' = 'done' AND changes->'status'->>'to' <> 'done')
+         OR (action = 'moved' AND NOT changes ? 'column' AND changes->>'from' = 'done' AND changes->>'to' <> 'done'))`,
       [ids],
     ),
     c.query<{ task_id: string; first_at: Date; tokens: string; sent_back: string }>(
@@ -609,8 +627,10 @@ export async function processForTask(c: PoolClient, p: Principal, taskId: string
   const rows = (await c.query<ProcessRow>("SELECT * FROM processes WHERE NOT archived ORDER BY live_at DESC NULLS LAST, updated_at DESC")).rows;
   const hit = rows.find((x) => belongs(t, x));
   if (!hit) return { process: null };
+  // A workflow archived since the process was saved is not offered.
+  const flow = hit.workflow_id ? (await c.query<{ archived: boolean }>("SELECT archived FROM agent_workflows WHERE id = $1", [hit.workflow_id])).rows[0] : undefined;
   return {
-    process: { id: hit.id, name: hit.name, steps: hit.steps, workflowId: hit.workflow_id, liveAt: hit.live_at, said: t.process_id === hit.id },
+    process: { id: hit.id, name: hit.name, steps: hit.steps, workflowId: flow && !flow.archived ? hit.workflow_id : null, liveAt: hit.live_at, said: t.process_id === hit.id },
   };
 }
 
@@ -621,6 +641,8 @@ export async function applyProcess(c: PoolClient, p: Principal, processId: strin
   requireAny(p, "task.edit", [{ ownerId: t.owner_id, teamId: t.team_id }, ...(t.assignee_id ? [{ ownerId: t.assignee_id, teamId: t.team_id }] : [])]);
   await c.query("UPDATE tasks SET process_id = $2 WHERE id = $1", [t.id, x.id]);
   await activity(c, "task", t.id, "process_set", { processId: x.id });
-  const wf = x.workflow_id && !t.workflow_id ? await setTaskWorkflow(c, p, t.id, x.workflow_id) : null;
+  // A workflow archived since the process was saved is skipped: the task is still marked as the process's work.
+  const flow = x.workflow_id ? (await c.query<{ archived: boolean }>("SELECT archived FROM agent_workflows WHERE id = $1", [x.workflow_id])).rows[0] : undefined;
+  const wf = flow && !flow.archived && !t.workflow_id ? await setTaskWorkflow(c, p, t.id, x.workflow_id!) : null;
   return { processId: x.id, workflowId: wf?.workflowId ?? t.workflow_id, runId: wf?.run?.id ?? null };
 }

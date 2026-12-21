@@ -8,7 +8,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { btn, btnPrimary, btnSm, cx } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
 import { ArrowRightIcon, PlusIcon } from "@/components/app/icons";
-import { Delta, VerdictChip, WhoBadge, WhoStrip } from "./bits";
+import { Delta, useLocalTemplate, VerdictChip, WhoBadge, WhoStrip } from "./bits";
 import { aiPart, departmentFor, type Process, type ProcessTemplate } from "./model";
 
 export interface Department {
@@ -143,8 +143,11 @@ function ProcessCard({ p }: { p: Process }) {
 }
 
 /** Department templates: the work as it is usually done, and the redesign, side by side; one click makes it. */
-function TemplateGrid({ templates, departments }: { templates: ProcessTemplate[]; departments: Department[] }) {
+function TemplateGrid({ templates: raw, departments }: { templates: ProcessTemplate[]; departments: Department[] }) {
   const t = useT();
+  const local = useLocalTemplate();
+  // Shown, and created, in the reader's language.
+  const templates = raw.map(local);
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState(false);

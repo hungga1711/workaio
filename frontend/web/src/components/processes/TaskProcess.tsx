@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
 import { btnPrimary, btnSm, cx } from "@/lib/ui";
+import { useToast } from "@/components/ui/Toast";
 import { WhoStrip } from "./bits";
 import type { ProcessStep } from "./model";
 
@@ -36,6 +37,7 @@ export function TaskProcess({
   const t = useT();
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
   useEffect(() => {
     let stop = false;
     api<{ process: Found | null }>(`work/tasks/${taskId}/process`)
@@ -64,6 +66,8 @@ export function TaskProcess({
       const r = await api<{ workflowId: string | null }>(`work/processes/${found.id}/tasks/${taskId}`, { method: "POST" });
       setFound({ ...found, said: true });
       onApplied(r.workflowId);
+    } catch {
+      toast({ message: t("processes.saveFailed") });
     } finally {
       setBusy(false);
     }

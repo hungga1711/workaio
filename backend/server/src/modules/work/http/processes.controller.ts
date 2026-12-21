@@ -7,6 +7,7 @@ import {
   applyProcess,
   archiveProcess,
   createProcess,
+  KEY_MAX,
   listProcesses,
   oneProcess,
   processForTask,
@@ -21,7 +22,13 @@ import { WorkControllerBase } from "./base.controller.js";
 import { guard } from "./common.js";
 
 const step = z.object({
-  key: z.string().trim().max(40).default(""),
+  // Cut, not refused: a key is the server's own and comes back with every save.
+  key: z
+    .string()
+    .trim()
+    .max(200)
+    .default("")
+    .transform((k) => k.slice(0, KEY_MAX)),
   title: z.string().trim().min(1).max(PROCESS_LIMITS.title),
   who: z.enum(WHO),
   personId: z.string().max(40).optional(),
