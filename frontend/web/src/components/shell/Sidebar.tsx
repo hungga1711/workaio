@@ -205,13 +205,17 @@ export function Sidebar({
       aria-label={t("shell.nav.sidebar")}
     >
       <div className="flex h-12 items-center px-2">
-        {/* The company's name only: everything about me is the avatar's menu, the people and admin too. */}
-        <div className="flex h-8 w-full items-center gap-2 px-1.5 max-lg:justify-center max-lg:px-0">
+        {/* The company's name only (everything about me is the avatar's menu); like any site's logo, it leads Home. */}
+        <Link
+          href="/app/home"
+          aria-label={`${workspace} · ${t("shell.nav.home")}`}
+          className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-md px-1.5 no-underline max-lg:justify-center max-lg:px-0"
+        >
           <WorkspaceLogo name={workspace} color={logoColor} logoUrl={logoUrl} className="size-5 rounded-[5px] text-[11px]" />
           <span className="text-ink min-w-0 flex-1 truncate text-sm font-semibold max-lg:hidden" title={`${workspace} · ${t("shell.nav.members", { count: memberCount })}`}>
             {workspace}
           </span>
-        </div>
+        </Link>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <MainNav item={item} path={path} insightsOnly={insightsOnly} />

@@ -376,7 +376,9 @@ export function TopBar({
         {/* Phones: logo tile, the title, round search and bell. */}
         <div className="group/bar flex h-full items-center gap-2.5 px-4 md:hidden">
           <HistoryNav className="-ml-1.5" />
-          <WorkspaceLogo name={workspace} color={logoColor} logoUrl={logoUrl} className="size-[30px] shrink-0 rounded-[9px] text-[11px]" />
+          <Link href="/app/home" aria-label={`${workspace} · ${t("shell.nav.home")}`} className="shrink-0 rounded-[9px]">
+            <WorkspaceLogo name={workspace} color={logoColor} logoUrl={logoUrl} className="size-[30px] rounded-[9px] text-[11px]" />
+          </Link>
           <span className="flex min-w-0 flex-1">
             <ScreenTitle path={path} />
           </span>
