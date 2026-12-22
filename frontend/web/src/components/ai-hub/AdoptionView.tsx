@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/InfoTip";
 import { numberFormat } from "@/lib/intl";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -30,7 +31,6 @@ import {
   TranslateIcon,
   UsersIcon,
   WhiteboardIcon,
-  InfoIcon,
 } from "@/components/app/icons";
 
 const KINDS = ["code", "writing", "analysis", "translation", "research", "sales", "hr", "design", "planning", "other"] as const;
@@ -220,10 +220,9 @@ function Headline({ data, noteOnly }: { data: ProjectsData | null; noteOnly?: bo
         ))}
       </dl>
       {/* "Without AI" is only "not recorded": AI used where nothing records it (a desktop app, a phone) is unseen. */}
-      <p className={cx("text-ink-2 border-hairline m-0 flex items-start gap-1.5 px-4 py-2 text-xs max-sm:px-3", !noteOnly && "border-t")}>
-        <InfoIcon className="mt-px size-3.5 shrink-0" />
-        <span>
-          {t("aiHub.adoption.projects.recorded")}{" "}
+      <p className={cx("text-ink-2 border-hairline m-0 flex items-center gap-1.5 px-4 py-2 text-xs max-sm:px-3", !noteOnly && "border-t")}>
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {t("aiHub.adoption.projects.recordedShort")} <InfoTip text={t("aiHub.adoption.projects.recorded")} />{" "}
           <Link href="/app/ai/adoption/how" className="text-ink-soft whitespace-nowrap">
             {t("aiHub.adoption.projects.how")}
           </Link>

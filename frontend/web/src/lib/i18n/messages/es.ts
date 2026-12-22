@@ -1446,7 +1446,6 @@ export const es: Catalog = {
   processes: {
     title: "Procesos",
     leadTitle: "Comprar licencias de IA no cambia nada por sí solo. Rediseña el trabajo.",
-    lead: "Anota cómo se hace un trabajo recurrente, decide qué pasos hace la IA, cuáles una persona con IA y dónde decide una persona, y comprueba si se volvió más rápido, mejor o más barato. Cada cifra sale del propio trabajo.",
     loop: { design: "Diseña quién hace cada paso", assign: "Asigna sus tareas a la IA y a personas", measure: "Mide antes y después" },
     new: "Nuevo proceso",
     startWith: "Empieza con el proceso de un departamento",
@@ -1504,7 +1503,6 @@ export const es: Catalog = {
     whoDoesWhat: "Quién hace qué",
     workflow: "La parte de IA se ejecuta como",
     noWorkflow: "Sin flujo de trabajo",
-    tasksAre: "Sus tareas son",
     matchWords: "títulos con {words}",
     matchLabels: "con la etiqueta {labels}",
     matchProjects: "en {projects}",

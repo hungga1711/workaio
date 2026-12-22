@@ -124,6 +124,51 @@ export function Delta({ k, before, after, compact }: { k: keyof Measure; before:
 }
 
 /**
+ * One headline figure as a picture: the value now, how much it moved, and two bars (before, now) on one scale, so
+ * the change reads at a glance instead of from struck-through numbers. Before the new way starts: the value alone.
+ */
+export function Compare({ k, before, after }: { k: keyof Measure; before: Measure; after: Measure | null }) {
+  const t = useT();
+  const f = useFormat();
+  const fig = useFigure();
+  const b = before[k];
+  const a = after ? after[k] : null;
+  const rate = k === "onTimeRate" || k === "reopenRate" || k === "aiShare";
+  const diff = after && a != null && b != null ? (rate ? a - b : change(b, a)) : null;
+  const good = diff == null || Math.abs(diff) < 0.005 ? null : lowerIsBetter.has(k) ? diff < 0 : diff > 0;
+  const top = rate ? 1 : Math.max(b ?? 0, a ?? 0) || 1;
+  const bar = (v: number | null | undefined, tone: string, label: string) => (
+    <span className="grid grid-cols-[3rem_1fr_3.5rem] items-center gap-2 text-xs">
+      <span className="text-ink-2">{label}</span>
+      <span className="bg-progress-track h-1.5 overflow-hidden rounded-full">
+        <span className={cx("block h-full rounded-full", tone)} style={{ width: `${Math.max(2, ((v ?? 0) / top) * 100)}%` }} />
+      </span>
+      <span className="text-ink-2 text-right tabular-nums">{fig(k, v)}</span>
+    </span>
+  );
+  return (
+    <div className="bg-surface shadow-card grid min-w-0 content-start gap-2 rounded-xl px-4 py-3.5">
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-ink-2 truncate text-xs">{t(`processes.measure.${k}`)}</span>
+        {diff != null && good != null ? (
+          <span className={cx("rounded-full px-1.5 text-xs font-medium tabular-nums leading-5", good ? "bg-ok-wash text-ok" : "bg-block-wash text-block")}>
+            {diff > 0 ? "+" : "−"}
+            {rate ? t("processes.points", { n: f.number(Math.abs(diff) * 100, 0) }) : f.percent(Math.abs(diff))}
+          </span>
+        ) : null}
+      </span>
+      <span className="font-display text-ink text-2xl font-semibold tabular-nums tracking-[-0.02em]">{fig(k, after ? a : b)}</span>
+      {after ? (
+        <span className="grid gap-1">
+          {bar(b, "bg-ink-2/35", t("processes.before"))}
+          {bar(a, "bg-accent", t("processes.now"))}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * A department template in the reader's language: its name, description and steps read from the catalogs
  * (processes.tpl.<key>), the server's English where a text is missing (a template newer than the catalogs).
  */

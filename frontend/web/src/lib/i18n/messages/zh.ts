@@ -1403,7 +1403,6 @@ export const zh: Catalog = {
   processes: {
     title: "流程",
     leadTitle: "只买 AI 账号不会改变什么。要重新设计工作。",
-    lead: "写下一项重复工作现在怎么做，决定哪些步骤由 AI 做、哪些由人借助 AI 做、哪里由人来决定，然后看它是否更快、更好或更省钱。每个数字都来自工作本身。",
     loop: { design: "设计每一步由谁做", assign: "把任务交给 AI 和人", measure: "对比前后效果" },
     new: "新建流程",
     startWith: "从部门的流程模板开始",
@@ -1460,7 +1459,6 @@ export const zh: Catalog = {
     whoDoesWhat: "谁做什么",
     workflow: "AI 部分运行于",
     noWorkflow: "无工作流",
-    tasksAre: "其任务为",
     matchWords: "标题含 {words}",
     matchLabels: "标签为 {labels}",
     matchProjects: "在 {projects} 中",

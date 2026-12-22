@@ -56,7 +56,6 @@ export function ProcessesView({
       <section className="bg-surface shadow-card grid gap-4 rounded-xl px-5 py-5 md:grid-cols-[1fr_auto] md:items-center">
         <div className="grid max-w-3xl gap-1.5">
           <h2 className="text-ink m-0 text-base font-semibold">{t("processes.leadTitle")}</h2>
-          <p className="text-ink-2 m-0 text-sm">{t("processes.lead")}</p>
           <ol className="text-ink-soft m-0 mt-1 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-sm">
             <li>
               <span className="text-ink font-medium">1.</span> {t("processes.loop.design")}
