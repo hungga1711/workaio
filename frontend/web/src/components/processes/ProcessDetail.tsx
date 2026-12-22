@@ -9,9 +9,9 @@ import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnPrimary, btnSm, cx, input } from "@/lib/ui";
 import { ArrowDownIcon, ArrowUpIcon, BotIcon, PlusIcon, TrashIcon } from "@/components/app/icons";
 import { useToast } from "@/components/ui/Toast";
-import { Compare, Delta, StepRow, VerdictChip, WHO_ICON, WHO_TONE, useFigure } from "./bits";
+import { Compare, VerdictChip, WHO_ICON, WHO_TONE, WhoStrip, useFigure } from "./bits";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { WHO, type Match, type Process, type ProcessStep } from "./model";
+import { WHO, type Process, type ProcessStep } from "./model";
 import type { Department } from "./ProcessesView";
 
 interface Option {
@@ -47,6 +47,7 @@ export function ProcessDetail({
   const r = p.results;
   const dept = departments.find((d) => d.id === p.departmentId)?.name;
   const wf = workflows.find((w) => w.id === p.workflowId);
+  const dir = useDirectory();
 
   const goLive = async (live: boolean) => {
     setBusy(true);
@@ -86,17 +87,26 @@ export function ProcessDetail({
     );
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <Link href="/app/ai/processes" className="text-ink-2 hover:text-ink text-xs">
             ← {t("processes.all")}
           </Link>
-          <h2 className="font-display text-ink m-0 mt-1 text-xl font-semibold tracking-[-0.02em]">{p.name}</h2>
-          <p className="text-ink-2 m-0 mt-0.5 text-sm">
+          <h2 className="font-display text-ink m-0 mt-1 flex items-center gap-2 text-xl font-semibold tracking-[-0.02em]">
+            {p.name}
+            {p.description ? <InfoTip text={p.description} /> : null}
+          </h2>
+          {/* One line: department, since when, and the verdict (what it means and the sample behind the ⓘ). */}
+          <p className="text-ink-2 m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {[dept, p.liveAt ? t("processes.liveSince", { date: f.shortDate(p.liveAt) }) : t("processes.designing")].filter(Boolean).join(" · ")}
+            <VerdictChip verdict={r.verdict} />
+            <InfoTip
+              text={`${t(`processes.verdictLead.${r.verdict}`)} ${
+                r.after ? t("processes.sample", { before: r.before.done, after: r.after.done, days: r.days }) : t("processes.sampleNow", { count: r.before.done, days: r.days })
+              }.`}
+            />
           </p>
-          {p.description ? <p className="text-ink-soft m-0 mt-2 max-w-3xl text-sm">{p.description}</p> : null}
         </div>
         {p.canEdit ? (
           <div className="flex flex-wrap gap-2">
@@ -119,148 +129,86 @@ export function ProcessDetail({
         ) : null}
       </div>
 
-      {/* What it changed */}
-      <section aria-labelledby="pr-results" className="grid gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 id="pr-results" className="text-ink m-0 text-sm font-semibold">
-            {t("processes.changed")}
-          </h3>
-          <VerdictChip verdict={r.verdict} />
-          {/* What the verdict means and how many tasks it rests on: behind the ⓘ, not a paragraph on the page. */}
-          <InfoTip
-            text={`${t(`processes.verdictLead.${r.verdict}`)} ${
-              r.after ? t("processes.sample", { before: r.before.done, after: r.after.done, days: r.days }) : t("processes.sampleNow", { count: r.before.done, days: r.days })
-            }.`}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Compare k="cycleDays" before={r.before} after={r.after} />
-          <Compare k="onTimeRate" before={r.before} after={r.after} />
-          <Compare k="aiShare" before={r.before} after={r.after} />
-          <Compare k="reopenRate" before={r.before} after={r.after} />
-        </div>
-        <details className="group">
-          <summary className="text-ink-2 hover:text-ink w-fit cursor-pointer list-none text-xs [&::-webkit-details-marker]:hidden">
-            <span className="group-open:hidden">{t("processes.moreFigures")}</span>
-            <span className="hidden group-open:inline">{t("processes.fewerFigures")}</span>
-          </summary>
-          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Delta k="done" before={r.before} after={r.after} />
-            <Delta k="workDays" before={r.before} after={r.after} />
-            <Delta k="sentBackPerTask" before={r.before} after={r.after} />
-            <Delta k="tokensPerTask" before={r.before} after={r.after} />
-          </div>
-        </details>
+      {/* What it changed: four figures, nothing else. */}
+      <section aria-label={t("processes.changed")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Compare k="cycleDays" before={r.before} after={r.after} />
+        <Compare k="onTimeRate" before={r.before} after={r.after} />
+        <Compare k="aiShare" before={r.before} after={r.after} />
+        <Compare k="reopenRate" before={r.before} after={r.after} />
       </section>
 
-      {/* Who does what */}
+      {/* Who does what: the steps now as a row of tiles; before as a strip of icons (titles on hover). */}
       <section aria-labelledby="pr-steps" className="grid gap-3">
-        <h3 id="pr-steps" className="text-ink m-0 text-sm font-semibold">
-          {t("processes.whoDoesWhat")}
-        </h3>
-        <div className={cx("grid gap-3", p.beforeSteps?.length ? "lg:grid-cols-2" : "")}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h3 id="pr-steps" className="text-ink m-0 text-sm font-semibold">
+            {t("processes.whoDoesWhat")}
+          </h3>
           {p.beforeSteps?.length ? (
-            <div className="bg-surface shadow-card rounded-xl px-4 py-3">
-              <p className="text-ink-2 m-0 text-xs font-medium uppercase tracking-[0.08em]">{t("processes.before")}</p>
-              <ol className="divide-divider-soft m-0 list-none divide-y p-0">
-                {p.beforeSteps.map((s, i) => (
-                  <StepRow key={s.key} step={s} index={i} />
-                ))}
-              </ol>
-            </div>
+            <span className="text-ink-2 flex items-center gap-2 text-xs">
+              {t("processes.before")}
+              <WhoStrip steps={p.beforeSteps} label={t("processes.before")} />
+            </span>
           ) : null}
-          <div className="bg-surface shadow-card ring-accent/20 rounded-xl px-4 py-3 ring-1">
-            <p className="text-accent-text m-0 text-xs font-medium uppercase tracking-[0.08em]">{p.beforeSteps?.length ? t("processes.after") : t("processes.now")}</p>
-            <ol className="divide-divider-soft m-0 list-none divide-y p-0">
-              {p.steps.map((s, i) => (
-                <StepRow key={s.key} step={s} index={i} />
-              ))}
-            </ol>
-          </div>
-        </div>
-        {/* What runs the AI part and which tasks count, as chips; the full matching rule sits behind the ⓘ. */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {wf ? (
             <Link
               href={`/app/ai/workflows/${wf.id}`}
-              title={t("processes.workflow")}
-              className={cx("inline-flex h-6 max-w-full items-center gap-1 rounded-full px-2 [&_svg]:size-3.5", WHO_TONE.ai, "hover:underline")}
+              title={`${t("processes.workflow")}: ${wf.name}`}
+              className="text-ink-2 hover:text-ink ml-auto inline-flex items-center gap-1 text-xs [&_svg]:size-3.5"
             >
               <BotIcon aria-hidden="true" />
-              <span className="truncate">{wf.name}</span>
+              {t("processes.openWorkflow")}
             </Link>
-          ) : (
-            <span className="bg-hover text-ink-2 rounded-full px-2 leading-6">{t("processes.noWorkflow")}</span>
-          )}
-          <span className="text-ink-2 ml-2">{t("processes.picksUp")}</span>
-          {[...p.match.words, ...p.match.labels].slice(0, 6).map((w) => (
-            <span key={w} className="bg-hover text-ink-soft rounded-full px-2 leading-6">
-              {w}
-            </span>
-          ))}
-          <InfoTip text={matchText(p.match, projects, t)} />
+          ) : null}
         </div>
+        <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 md:grid-cols-3 xl:grid-cols-5">
+          {p.steps.map((s) => (
+            <li key={s.key} className="bg-surface shadow-card grid content-start gap-2 rounded-xl px-3 py-3" title={t(`processes.who.${s.who}`)}>
+              <span className="flex items-center justify-between gap-2">
+                <span className={cx("grid size-7 place-items-center rounded-lg [&_svg]:size-4", WHO_TONE[s.who])}>{WHO_ICON[s.who]}</span>
+                {s.personId ? <Avatar id={s.personId} size="xs" name={dir.name(s.personId)} /> : null}
+              </span>
+              <span className="text-ink line-clamp-2 text-sm">{s.title}</span>
+              <span className="sr-only">{t(`processes.who.${s.who}`)}</span>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      {r.people?.length ? <People people={r.people} live={!!r.after} /> : null}
+      {r.people?.length ? <People people={r.people} /> : null}
       {r.recent?.length ? <Recent recent={r.recent} /> : null}
     </div>
   );
 }
 
-function matchText(m: Match, projects: Option[], t: ReturnType<typeof useT>): string {
-  const parts = [
-    m.words.length ? t("processes.matchWords", { words: m.words.join(", ") }) : "",
-    m.labels.length ? t("processes.matchLabels", { labels: m.labels.join(", ") }) : "",
-    m.projectIds.length ? t("processes.matchProjects", { projects: m.projectIds.map((id) => projects.find((x) => x.id === id)?.name ?? id).join(", ") }) : "",
-  ].filter(Boolean);
-  return parts.length ? `${parts.join("; ")}. ${t("processes.matchPicked")}` : t("processes.matchNone");
-}
-
-function People({ people, live }: { people: NonNullable<Process["results"]["people"]>; live: boolean }) {
+/** Each person: avatar, name, and how much of their work in this process is done with AI, as a bar. */
+function People({ people }: { people: NonNullable<Process["results"]["people"]> }) {
   const t = useT();
   const dir = useDirectory();
   const fig = useFigure();
   return (
     <section aria-labelledby="pr-people" className="grid gap-3">
       <h3 id="pr-people" className="text-ink m-0 text-sm font-semibold">
-        {live ? t("processes.peopleSince") : t("processes.peopleNow")}
+        {t("processes.people")}
       </h3>
-      {/* Three figures a person can act on; the rest (on time, reopened, tokens) are on the process above. */}
-      <div className="bg-surface shadow-card overflow-x-auto rounded-xl">
-        <table className="w-full min-w-[480px] text-sm">
-          <thead>
-            <tr className="text-ink-2 border-divider border-b text-left text-xs">
-              <th className="px-4 py-2 font-medium">{t("processes.person")}</th>
-              <th className="px-3 py-2 text-right font-medium">{t("processes.measure.done")}</th>
-              <th className="px-3 py-2 text-right font-medium">{t("processes.measure.cycleDays")}</th>
-              <th className="w-[36%] px-4 py-2 font-medium">{t("processes.measure.aiShare")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((x) => (
-              <tr key={x.userId} className="border-divider-soft border-b last:border-0">
-                <td className="px-4 py-2">
-                  <span className="inline-flex items-center gap-2">
-                    <Avatar id={x.userId} size="xs" />
-                    {dir.name(x.userId)}
-                  </span>
-                </td>
-                <td className="text-ink px-3 py-2 text-right tabular-nums">{fig("done", x.done)}</td>
-                <td className="text-ink px-3 py-2 text-right tabular-nums">{fig("cycleDays", x.cycleDays)}</td>
-                <td className="px-4 py-2">
-                  <span className="flex items-center gap-2">
-                    <span className="bg-progress-track h-1.5 flex-1 overflow-hidden rounded-full">
-                      <span className="bg-accent block h-full rounded-full" style={{ width: `${(x.aiShare ?? 0) * 100}%` }} />
-                    </span>
-                    <span className="text-ink-2 w-10 text-right text-xs tabular-nums">{fig("aiShare", x.aiShare)}</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="m-0 grid list-none gap-2 p-0 md:grid-cols-2 xl:grid-cols-3">
+        {people.map((x) => (
+          <li
+            key={x.userId}
+            className="bg-surface shadow-card flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm"
+            title={`${t("processes.measure.done")}: ${fig("done", x.done)} · ${t("processes.measure.cycleDays")}: ${fig("cycleDays", x.cycleDays)}`}
+          >
+            <Avatar id={x.userId} size="sm" />
+            <span className="text-ink min-w-0 flex-1 truncate">{dir.name(x.userId)}</span>
+            <span className="bg-progress-track h-1.5 w-20 overflow-hidden rounded-full" aria-hidden="true">
+              <span className="bg-accent block h-full rounded-full" style={{ width: `${(x.aiShare ?? 0) * 100}%` }} />
+            </span>
+            <span className="text-ink-2 w-16 text-right text-xs tabular-nums">
+              <BotIcon className="mr-0.5 inline size-3" aria-label={t("processes.measure.aiShare")} />
+              {fig("aiShare", x.aiShare)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -269,50 +217,43 @@ function Recent({ recent }: { recent: NonNullable<Process["results"]["recent"]> 
   const t = useT();
   const f = useFormat();
   const dir = useDirectory();
-  // The new way's tasks first; the ones from before only on request, so the list stays short. A process that has not
-  // started has only "before" tasks: those are its tasks now, shown as they are.
+  // The new way's tasks, five at first; everything (the old way's too) on request.
   const after = recent.filter((x) => x.after);
-  const [all, setAll] = useState(after.length === 0);
-  const shown = all ? recent : after;
-  const hidden = recent.length - after.length;
+  const first = (after.length ? after : recent).slice(0, 5);
+  const [all, setAll] = useState(false);
+  const shown = all ? recent : first;
   return (
     <section aria-labelledby="pr-recent" className="grid gap-3">
       <h3 id="pr-recent" className="text-ink m-0 text-sm font-semibold">
         {t("processes.recent")}
       </h3>
       <ul className="divide-divider-soft bg-surface shadow-card m-0 list-none divide-y overflow-hidden rounded-xl p-0">
-        {shown.map((x, i) => (
-          <li
-            key={x.id}
-            className={cx(
-              "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm",
-              // Where the old way's tasks begin, a labelled rule instead of a "Before" pill on every row.
-              after.length > 0 && !x.after && shown[i - 1]?.after ? "border-t-divider border-t-4" : "",
-            )}
-          >
-            <span className="text-ink-2 font-mono text-xs">{x.code}</span>
+        {shown.map((x) => (
+          <li key={x.id} className={cx("flex min-h-11 items-center gap-3 px-4 py-2 text-sm", x.after ? "" : "bg-panel/60")}>
+            {x.assigneeId ? <Avatar id={x.assigneeId} size="xs" name={dir.name(x.assigneeId)} /> : <span className="size-5" />}
             <Link href={`/app/work/tasks/${x.code}`} className="text-ink min-w-0 flex-1 truncate hover:underline">
               {x.title}
             </Link>
+            {x.reopened ? <span className="bg-warn size-1.5 rounded-full" title={t("processes.reopened")} aria-label={t("processes.reopened")} /> : null}
             {x.ai ? (
               <Link
                 href={`/app/work/tasks/${x.code}/map`}
-                className={cx("inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs [&_svg]:size-3", WHO_TONE.ai)}
-                title={t("agentMap.onMapHint")}
+                className={cx("grid size-6 place-items-center rounded-md [&_svg]:size-3.5", WHO_TONE.ai)}
+                title={`${t("processes.withAi")} · ${t("agentMap.onMapHint")}`}
+                aria-label={t("processes.withAi")}
               >
                 <BotIcon aria-hidden="true" />
-                {t("processes.withAi")}
               </Link>
-            ) : null}
-            {x.reopened ? <span className="bg-warn-wash text-warn rounded-full px-2 text-xs leading-6">{t("processes.reopened")}</span> : null}
-            <span className="text-ink-2 text-xs tabular-nums">{t("processes.daysValue", { n: f.number(x.cycleDays, 1) })}</span>
-            {x.assigneeId ? <Avatar id={x.assigneeId} size="xs" name={dir.name(x.assigneeId)} /> : null}
+            ) : (
+              <span className="size-6" />
+            )}
+            <span className="text-ink-2 w-12 text-right text-xs tabular-nums">{t("processes.daysValue", { n: f.number(x.cycleDays, 1) })}</span>
           </li>
         ))}
       </ul>
-      {after.length > 0 && hidden > 0 ? (
-        <button type="button" className={cx(btn, btnSm, "w-fit")} onClick={() => setAll((v) => !v)} aria-expanded={all}>
-          {all ? t("processes.hideBefore") : t("processes.showBefore", { count: hidden })}
+      {recent.length > first.length ? (
+        <button type="button" className={cx(btnGhost, btnSm, "text-ink-2 w-fit")} onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          {all ? t("processes.showLess") : t("processes.showAll", { count: recent.length })}
         </button>
       ) : null}
     </section>

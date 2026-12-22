@@ -106,7 +106,8 @@ export function Delta({ k, before, after, compact }: { k: keyof Measure; before:
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         {after ? (
           <>
-            <span className="text-ink-2 text-sm tabular-nums line-through decoration-1">{fig(k, b)}</span>
+            {/* On a card the chip says how it moved; the struck-through old value is for the full tile. */}
+            {compact ? null : <span className="text-ink-2 text-sm tabular-nums line-through decoration-1">{fig(k, b)}</span>}
             <span className="text-ink text-lg font-semibold tabular-nums">{fig(k, a)}</span>
           </>
         ) : (
@@ -124,8 +125,8 @@ export function Delta({ k, before, after, compact }: { k: keyof Measure; before:
 }
 
 /**
- * One headline figure as a picture: the value now, how much it moved, and two bars (before, now) on one scale, so
- * the change reads at a glance instead of from struck-through numbers. Before the new way starts: the value alone.
+ * One headline figure: the value now, large, the value before struck through beside it, and how much it moved as a
+ * green or red chip. Before the new way starts: the value alone.
  */
 export function Compare({ k, before, after }: { k: keyof Measure; before: Measure; after: Measure | null }) {
   const t = useT();
@@ -136,16 +137,6 @@ export function Compare({ k, before, after }: { k: keyof Measure; before: Measur
   const rate = k === "onTimeRate" || k === "reopenRate" || k === "aiShare";
   const diff = after && a != null && b != null ? (rate ? a - b : change(b, a)) : null;
   const good = diff == null || Math.abs(diff) < 0.005 ? null : lowerIsBetter.has(k) ? diff < 0 : diff > 0;
-  const top = rate ? 1 : Math.max(b ?? 0, a ?? 0) || 1;
-  const bar = (v: number | null | undefined, tone: string, label: string) => (
-    <span className="grid grid-cols-[3rem_1fr_3.5rem] items-center gap-2 text-xs">
-      <span className="text-ink-2">{label}</span>
-      <span className="bg-progress-track h-1.5 overflow-hidden rounded-full">
-        <span className={cx("block h-full rounded-full", tone)} style={{ width: `${Math.max(2, ((v ?? 0) / top) * 100)}%` }} />
-      </span>
-      <span className="text-ink-2 text-right tabular-nums">{fig(k, v)}</span>
-    </span>
-  );
   return (
     <div className="bg-surface shadow-card grid min-w-0 content-start gap-2 rounded-xl px-4 py-3.5">
       <span className="flex items-center justify-between gap-2">
@@ -157,13 +148,14 @@ export function Compare({ k, before, after }: { k: keyof Measure; before: Measur
           </span>
         ) : null}
       </span>
-      <span className="font-display text-ink text-2xl font-semibold tabular-nums tracking-[-0.02em]">{fig(k, after ? a : b)}</span>
-      {after ? (
-        <span className="grid gap-1">
-          {bar(b, "bg-ink-2/35", t("processes.before"))}
-          {bar(a, "bg-accent", t("processes.now"))}
-        </span>
-      ) : null}
+      <span className="flex items-baseline gap-2">
+        <span className="font-display text-ink text-2xl font-semibold tabular-nums tracking-[-0.02em]">{fig(k, after ? a : b)}</span>
+        {after ? (
+          <span className="text-ink-2 text-sm tabular-nums line-through decoration-1" title={t("processes.before")}>
+            {fig(k, b)}
+          </span>
+        ) : null}
+      </span>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ArrowRightIcon, BotIcon, CheckIcon, ClockIcon, PlusIcon } from "@/components/app/icons";
 import { KpiStrip } from "@/components/ui/KpiStrip";
 import { Delta, useLocalTemplate, VerdictChip, WhoBadge, WhoStrip } from "./bits";
-import { aiPart, change, departmentFor, type Process, type ProcessTemplate } from "./model";
+import { change, departmentFor, type Process, type ProcessTemplate } from "./model";
 
 export interface Department {
   id: string;
@@ -53,30 +53,14 @@ export function ProcessesView({
 
   return (
     <div className="grid gap-6">
-      <section className="bg-surface shadow-card grid gap-4 rounded-xl px-5 py-5 md:grid-cols-[1fr_auto] md:items-center">
-        <div className="grid max-w-3xl gap-1.5">
-          <h2 className="text-ink m-0 text-base font-semibold">{t("processes.leadTitle")}</h2>
-          <ol className="text-ink-soft m-0 mt-1 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-sm">
-            <li>
-              <span className="text-ink font-medium">1.</span> {t("processes.loop.design")}
-            </li>
-            <li>
-              <span className="text-ink font-medium">2.</span> {t("processes.loop.assign")}
-            </li>
-            <li>
-              <span className="text-ink font-medium">3.</span> {t("processes.loop.measure")}
-            </li>
-          </ol>
+      {canCreate ? (
+        <div className="-mb-2 flex justify-end">
+          <button type="button" className={btnPrimary} onClick={() => setPicking(true)}>
+            <PlusIcon aria-hidden="true" />
+            {t("processes.new")}
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {canCreate ? (
-            <button type="button" className={btnPrimary} onClick={() => setPicking(true)}>
-              <PlusIcon aria-hidden="true" />
-              {t("processes.new")}
-            </button>
-          ) : null}
-        </div>
-      </section>
+      ) : null}
 
       {processes.length === 0 ? (
         <section className="grid gap-3">
@@ -133,7 +117,6 @@ export function ProcessesView({
 
 function ProcessCard({ p, dept }: { p: Process; dept: string }) {
   const t = useT();
-  const f = useFormat();
   const r = p.results;
   return (
     <Link
@@ -144,9 +127,6 @@ function ProcessCard({ p, dept }: { p: Process; dept: string }) {
         <span className="min-w-0 flex-1">
           <span className="text-ink-2 block truncate text-[11px] font-medium uppercase tracking-[0.08em]">{dept}</span>
           <span className="text-ink block truncate text-[15px] font-semibold">{p.name}</span>
-          <span className="text-ink-2 block text-xs">
-            {p.liveAt ? t("processes.liveSince", { date: f.shortDate(p.liveAt) }) : t("processes.designing")} · {t("processes.aiPart", { pct: f.percent(aiPart(p.steps)) })}
-          </span>
         </span>
         <VerdictChip verdict={r.verdict} />
       </span>
@@ -166,9 +146,6 @@ function ProcessCard({ p, dept }: { p: Process; dept: string }) {
         <Delta compact k="cycleDays" before={r.before} after={r.after} />
         <Delta compact k="onTimeRate" before={r.before} after={r.after} />
         <Delta compact k="aiShare" before={r.before} after={r.after} />
-      </span>
-      <span className="text-ink-2 text-xs">
-        {r.after ? t("processes.sample", { before: r.before.done, after: r.after.done, days: r.days }) : t("processes.sampleNow", { count: r.before.done, days: r.days })}
       </span>
     </Link>
   );
@@ -217,8 +194,9 @@ function TemplateGrid({ templates: raw, departments }: { templates: ProcessTempl
         {templates.map((tpl) => (
           <li key={tpl.key} className="bg-surface shadow-card ring-hairline grid gap-2.5 rounded-xl px-4 py-3.5 ring-1">
             <span className="text-ink-2 text-xs font-medium uppercase tracking-[0.08em]">{t(`processes.dept.${tpl.department as "support"}`)}</span>
-            <span className="text-ink text-sm font-semibold">{tpl.name}</span>
-            <span className="text-ink-2 text-xs">{tpl.description}</span>
+            <span className="text-ink text-sm font-semibold" title={tpl.description}>
+              {tpl.name}
+            </span>
             <span className="flex items-center gap-2">
               <span className="text-ink-2 w-12 shrink-0 text-xs">{t("processes.before")}</span>
               <WhoStrip steps={tpl.before} label={t("processes.before")} />
@@ -235,7 +213,6 @@ function TemplateGrid({ templates: raw, departments }: { templates: ProcessTempl
         ))}
         <li className="ring-hairline grid content-center justify-items-start gap-2 rounded-xl border border-dashed px-4 py-3.5">
           <span className="text-ink text-sm font-semibold">{t("processes.blank")}</span>
-          <span className="text-ink-2 text-xs">{t("processes.blankHint")}</span>
           <span className="flex flex-wrap gap-1.5">
             {(["ai", "together", "person", "approval"] as const).map((w) => (
               <WhoBadge key={w} who={w} />
