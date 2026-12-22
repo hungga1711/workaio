@@ -50,11 +50,11 @@ export function TaskDependencies({ taskId, projectId, initial }: { taskId: strin
   };
   const rows = (list: DepRow[], kind: "waitingOn" | "blocking") =>
     list.map((r) => (
-      <li key={r.linkId} className="group flex items-center gap-2 text-sm">
+      <li key={r.linkId} className="group flex min-w-0 items-center gap-2 text-sm">
         <Link href={taskHref(r)} className={cx("text-ink min-w-0 flex-1 truncate no-underline hover:underline", r.status === "done" && "text-ink-2 line-through")}>
           {r.title}
         </Link>
-        <span className="text-ink-2 text-xs tabular-nums">{r.code}</span>
+        <span className="text-ink-2 shrink-0 text-xs tabular-nums">{r.code}</span>
         <button
           type="button"
           className="text-ink-2 hover:text-ink grid size-6 place-items-center opacity-60 group-hover:opacity-100"
@@ -66,9 +66,9 @@ export function TaskDependencies({ taskId, projectId, initial }: { taskId: strin
       </li>
     ));
   return (
-    <section className="grid gap-2" aria-label={t("work.deps.title")}>
+    <section className="grid min-w-0 grid-cols-1 gap-2" aria-label={t("work.deps.title")}>
       <p className="text-ink-2 m-0 text-xs font-medium">{t("work.deps.waitingOn")}</p>
-      {waitingOn.length ? <ul className="m-0 grid list-none gap-1 p-0">{rows(waitingOn, "waitingOn")}</ul> : null}
+      {waitingOn.length ? <ul className="m-0 grid list-none grid-cols-1 gap-1 p-0">{rows(waitingOn, "waitingOn")}</ul> : null}
       <Picker
         align="right"
         label={t("work.deps.add")}
@@ -81,7 +81,7 @@ export function TaskDependencies({ taskId, projectId, initial }: { taskId: strin
       {blocking.length ? (
         <>
           <p className="text-ink-2 m-0 mt-2 text-xs font-medium">{t("work.deps.blocking")}</p>
-          <ul className="m-0 grid list-none gap-1 p-0">{rows(blocking, "blocking")}</ul>
+          <ul className="m-0 grid list-none grid-cols-1 gap-1 p-0">{rows(blocking, "blocking")}</ul>
         </>
       ) : null}
       {msg ? (

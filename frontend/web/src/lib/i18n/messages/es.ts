@@ -1448,7 +1448,6 @@ export const es: Catalog = {
     leadTitle: "Comprar licencias de IA no cambia nada por sí solo. Rediseña el trabajo.",
     lead: "Anota cómo se hace un trabajo recurrente, decide qué pasos hace la IA, cuáles una persona con IA y dónde decide una persona, y comprueba si se volvió más rápido, mejor o más barato. Cada cifra sale del propio trabajo.",
     loop: { design: "Diseña quién hace cada paso", assign: "Asigna sus tareas a la IA y a personas", measure: "Mide antes y después" },
-    summary: "{live} en marcha · {better} mejor que antes",
     new: "Nuevo proceso",
     startWith: "Empieza con el proceso de un departamento",
     noDepartment: "Sin departamento",

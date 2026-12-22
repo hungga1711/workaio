@@ -1362,6 +1362,18 @@ export const vi: Catalog = {
     },
   },
   processes: {
+    kpi: {
+      label: "Tổng quan quy trình",
+      live: "Đang chạy cách mới",
+      of: "trên {total}",
+      better: "Tốt hơn trước",
+      faster: "Thời gian hoàn thành",
+      quicker: "nhanh hơn",
+      slower: "chậm hơn",
+      ai: "Phần việc AI làm",
+    },
+    yours: "Quy trình của bạn ({count})",
+    more: "Thiết kế lại việc khác",
     tpl: {
       "support-reply": {
         name: "Trả lời ticket của khách hàng",
@@ -1467,7 +1479,6 @@ export const vi: Catalog = {
     leadTitle: "Chỉ mua tài khoản AI thì chưa đủ. Hãy thiết kế lại cách làm việc.",
     lead: "Ghi lại một việc lặp lại đang được làm thế nào, quyết định bước nào AI làm, bước nào người làm cùng AI và chỗ nào người quyết định, rồi xem việc có nhanh hơn, tốt hơn hay rẻ hơn không. Mọi con số đều lấy từ chính công việc.",
     loop: { design: "Thiết kế ai làm từng bước", assign: "Giao task cho AI và người", measure: "Đo trước và sau" },
-    summary: "{live} đang chạy · {better} tốt hơn trước",
     new: "Quy trình mới",
     startWith: "Bắt đầu từ quy trình mẫu của một phòng ban",
     noDepartment: "Chưa thuộc phòng ban",

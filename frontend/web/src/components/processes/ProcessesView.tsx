@@ -7,9 +7,10 @@ import { api } from "@/lib/client";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { btn, btnPrimary, btnSm, cx } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
-import { ArrowRightIcon, PlusIcon } from "@/components/app/icons";
+import { ArrowRightIcon, BotIcon, CheckIcon, ClockIcon, PlusIcon } from "@/components/app/icons";
+import { KpiStrip } from "@/components/ui/KpiStrip";
 import { Delta, useLocalTemplate, VerdictChip, WhoBadge, WhoStrip } from "./bits";
-import { aiPart, departmentFor, type Process, type ProcessTemplate } from "./model";
+import { aiPart, change, departmentFor, type Process, type ProcessTemplate } from "./model";
 
 export interface Department {
   id: string;
@@ -35,10 +36,20 @@ export function ProcessesView({
   const t = useT();
   const [picking, setPicking] = useState(false);
   const deptName = (id: string | null) => (id ? (departments.find((d) => d.id === id)?.name ?? t("processes.noDepartment")) : t("processes.noDepartment"));
-  const groups = new Map<string, Process[]>();
-  for (const p of processes) groups.set(deptName(p.departmentId), [...(groups.get(deptName(p.departmentId)) ?? []), p]);
+  const f = useFormat();
   const live = processes.filter((p) => p.liveAt);
   const better = live.filter((p) => p.results.verdict === "better").length;
+  // Across the processes that have a before and an after: the average change in time to done, and how much of the
+  // work AI does now.
+  const mean = (xs: (number | null)[]) => {
+    const ok = xs.filter((x): x is number => x != null);
+    return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
+  };
+  const faster = mean(live.map((p) => change(p.results.before.cycleDays, p.results.after?.cycleDays)));
+  const aiNow = mean(live.map((p) => (p.results.after ?? p.results.before).aiShare));
+  // Templates not used yet: the next jobs to redesign, under the company's own.
+  const used = new Set(processes.map((p) => p.template).filter(Boolean));
+  const unused = templates.filter((tpl) => !used.has(tpl.key));
 
   return (
     <div className="grid gap-6">
@@ -59,7 +70,6 @@ export function ProcessesView({
           </ol>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {live.length ? <span className="text-ink-2 text-sm">{t("processes.summary", { live: live.length, better })}</span> : null}
           {canCreate ? (
             <button type="button" className={btnPrimary} onClick={() => setPicking(true)}>
               <PlusIcon aria-hidden="true" />
@@ -75,18 +85,40 @@ export function ProcessesView({
           <TemplateGrid templates={templates} departments={departments} />
         </section>
       ) : (
-        [...groups].map(([dept, list]) => (
-          <section key={dept} className="grid gap-3">
-            <h2 className="text-ink-2 m-0 text-xs font-medium uppercase tracking-[0.08em]">{dept}</h2>
-            <ul className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
-              {list.map((p) => (
+        <>
+          <KpiStrip
+            label={t("processes.kpi.label")}
+            keepZeros
+            items={[
+              { label: t("processes.kpi.live"), value: live.length, unit: t("processes.kpi.of", { total: processes.length }), icon: <CheckIcon />, hue: "blue" },
+              { label: t("processes.kpi.better"), value: better, icon: <CheckIcon />, hue: "green" },
+              {
+                label: t("processes.kpi.faster"),
+                value: faster == null ? null : f.percent(Math.abs(faster)),
+                unit: faster == null ? undefined : faster <= 0 ? t("processes.kpi.quicker") : t("processes.kpi.slower"),
+                icon: <ClockIcon />,
+                hue: "orange",
+              },
+              { label: t("processes.kpi.ai"), value: aiNow == null ? null : f.percent(aiNow), icon: <BotIcon />, hue: "violet" },
+            ]}
+          />
+          <section className="grid gap-3">
+            <h2 className="text-ink m-0 text-sm font-semibold">{t("processes.yours", { count: processes.length })}</h2>
+            <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3">
+              {processes.map((p) => (
                 <li key={p.id}>
-                  <ProcessCard p={p} />
+                  <ProcessCard p={p} dept={deptName(p.departmentId)} />
                 </li>
               ))}
             </ul>
           </section>
-        ))
+          {canCreate && unused.length ? (
+            <section className="grid gap-3">
+              <h2 className="text-ink m-0 text-sm font-semibold">{t("processes.more")}</h2>
+              <TemplateGrid templates={unused} departments={departments} />
+            </section>
+          ) : null}
+        </>
       )}
 
       {picking ? (
@@ -100,7 +132,7 @@ export function ProcessesView({
   );
 }
 
-function ProcessCard({ p }: { p: Process }) {
+function ProcessCard({ p, dept }: { p: Process; dept: string }) {
   const t = useT();
   const f = useFormat();
   const r = p.results;
@@ -111,6 +143,7 @@ function ProcessCard({ p }: { p: Process }) {
     >
       <span className="flex min-w-0 items-start gap-3">
         <span className="min-w-0 flex-1">
+          <span className="text-ink-2 block truncate text-[11px] font-medium uppercase tracking-[0.08em]">{dept}</span>
           <span className="text-ink block truncate text-[15px] font-semibold">{p.name}</span>
           <span className="text-ink-2 block text-xs">
             {p.liveAt ? t("processes.liveSince", { date: f.shortDate(p.liveAt) }) : t("processes.designing")} · {t("processes.aiPart", { pct: f.percent(aiPart(p.steps)) })}
@@ -181,7 +214,7 @@ function TemplateGrid({ templates: raw, departments }: { templates: ProcessTempl
   return (
     <div className="grid gap-3">
       {error ? <p className="text-block m-0 text-sm">{t("processes.createFailed")}</p> : null}
-      <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
+      <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3">
         {templates.map((tpl) => (
           <li key={tpl.key} className="bg-surface shadow-card ring-hairline grid gap-2.5 rounded-xl px-4 py-3.5 ring-1">
             <span className="text-ink-2 text-xs font-medium uppercase tracking-[0.08em]">{t(`processes.dept.${tpl.department as "support"}`)}</span>

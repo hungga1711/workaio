@@ -1362,6 +1362,18 @@ export const en = {
     },
   },
   processes: {
+    kpi: {
+      label: "Processes at a glance",
+      live: "Running the new way",
+      of: "of {total}",
+      better: "Better than before",
+      faster: "Time to done",
+      quicker: "faster",
+      slower: "slower",
+      ai: "Work done by AI",
+    },
+    yours: "Your processes ({count})",
+    more: "Redesign another job",
     tpl: {
       "support-reply": {
         name: "Answer a customer ticket",
@@ -1467,7 +1479,6 @@ export const en = {
     leadTitle: "AI seats alone change nothing. Redesign the work.",
     lead: "Write down how a recurring job is done, decide which steps AI does, which a person does with AI and where a person decides, then see whether it got faster, better or cheaper. Every number comes from the work itself.",
     loop: { design: "Design who does each step", assign: "Hand its tasks to AI and people", measure: "Measure before and after" },
-    summary: "{live} live · {better} better than before",
     new: "New process",
     startWith: "Start with a department's process",
     noDepartment: "No department",
