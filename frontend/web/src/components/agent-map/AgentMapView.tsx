@@ -7,14 +7,14 @@ import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
 import { btn, btnGhost, btnSm, cx, input } from "@/lib/ui";
 import { BotIcon, ChevronRightIcon, CollapseIcon, ExpandIcon, MinusIcon, PlusIcon, RefreshIcon, SearchIcon } from "@/components/app/icons";
-import { Card, EDGE, Legend, Minimap, nodeState, Summary } from "./Card";
+import { Card, EDGE, Legend, Minimap, nodeState } from "./Card";
 import { curve, layout, merge, isLive, type AgentMap, type MapNode } from "./model";
 
 const NodeDetail = dynamic(() => import("./NodeDetail"), { ssr: false });
 
 const ZOOM = { min: 0.25, max: 1.6 } as const;
 /** The smallest zoom the map opens at: cards stay legible; Fit goes below it. */
-const READABLE = 0.7;
+const READABLE = 0.9;
 
 /**
  * A task's agent map (Tasks › a task › Agent map): the task on the left; to its right its subtasks, the tasks it waits
@@ -243,11 +243,9 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
         </div>
       </div>
 
-      <Summary nodes={map.nodes} />
-
       <div
         ref={box}
-        className="bg-lane ring-hairline relative h-[calc(100dvh-15rem)] min-h-[480px] touch-none select-none overflow-hidden rounded-2xl bg-[radial-gradient(color-mix(in_oklab,var(--ink-2)_28%,transparent)_1.2px,transparent_1.4px)] bg-[size:20px_20px] shadow-[inset_0_1px_3px_rgb(0_0_0/0.06)] ring-1"
+        className="bg-lane ring-hairline relative h-[calc(100dvh-10.5rem)] min-h-[480px] touch-none select-none overflow-hidden rounded-2xl bg-[radial-gradient(color-mix(in_oklab,var(--ink-2)_28%,transparent)_1.2px,transparent_1.4px)] bg-[size:20px_20px] shadow-[inset_0_1px_3px_rgb(0_0_0/0.06)] ring-1"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

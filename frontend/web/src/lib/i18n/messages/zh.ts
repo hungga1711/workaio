@@ -1402,17 +1402,6 @@ export const zh: Catalog = {
   },
   agentMap: {
     minimap: "缩略图：整张地图，点击跳转",
-    sum: {
-      runs: "Agent 运行",
-      active_other: "{count} 个进行中",
-      failed_other: "{count} 个失败",
-      steps: "已完成步骤",
-      worked: "AI 工作时长",
-      waited: "等待人工",
-      questions: "提问",
-      open: "有未回答",
-      tokens: "Token",
-    },
     open: "展开",
     onMap: "在地图中查看",
     onMapHint: "以地图查看此任务的每次运行、步骤、问题和回答",

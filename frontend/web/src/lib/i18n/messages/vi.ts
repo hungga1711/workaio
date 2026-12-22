@@ -1363,17 +1363,6 @@ export const vi: Catalog = {
   },
   agentMap: {
     minimap: "Bản đồ thu nhỏ: toàn bộ bản đồ; nhấp để tới đó",
-    sum: {
-      runs: "Lượt agent chạy",
-      active_other: "{count} đang chạy",
-      failed_other: "{count} lỗi",
-      steps: "Bước đã xong",
-      worked: "Thời gian AI làm",
-      waited: "Thời gian chờ người",
-      questions: "Câu agent hỏi",
-      open: "còn câu chưa trả lời",
-      tokens: "Token",
-    },
     open: "Mở",
     onMap: "Xem trên bản đồ",
     onMapHint: "Mọi lượt chạy, bước, câu hỏi và trả lời của task này dưới dạng bản đồ",
