@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { lit, runSql } from "../scripts/seed-demo-ai.mjs";
 import { CHANNELS, DECISIONS, DEPENDENCIES, EXTRA_CHAT, EXTRA_MEETINGS, PROJECTS, STATUS, UNREAD, UPDATES, company } from "./company.mjs";
-import { ASK, BOARDS, FILES, FOLDERS, HOLIDAYS, OWNED, OWNER_TASKS, RUNNERS, RUNS, SAVED, TOPIC_LABELS } from "./company-more.mjs";
+import { ASK, BOARDS, FILES, FOLDERS, HOLIDAYS, OWNED, OWNER_TASKS, RUN_ASKS, RUNNERS, RUNS, SAVED, TOPIC_LABELS } from "./company-more.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const GW = process.env.GATEWAY_URL;
@@ -299,9 +299,45 @@ for (const [template, title, who, ago, status, outputs, minutes] of RUNS) {
     };
   });
   const over = status === "done" || status === "failed";
+  const runId = ulid(hoursAgo(ago));
+  // What the agent did in each step it finished (the map's and the pipeline's activity feed), and, where the run
+  // names them, the questions one step asked the people on the task with their answers.
+  // Written after the run itself (they reference it).
+  const later = [];
+  const ask = RUN_ASKS[template];
+  steps.forEach((s, i) => {
+    if (s.kind !== "ai" || s.state !== "done") return;
+    const at0 = Date.parse(s.startedAt);
+    const span = Math.max(4000, Date.parse(s.finishedAt) - at0);
+    const line = (k, kind, text, tool = null, detail = null) =>
+      `INSERT INTO work.task_agent_run_events (run_id, step, at, kind, tool, text, detail) VALUES (${[runId, i, new Date(at0 + span * k), kind, tool, text, detail].map(lit).join(", ")});`;
+    const first =
+      String(s.output ?? "")
+        .split("\n")
+        .find((x) => x.trim()) ?? "";
+    later.push(
+      line(0, "start", `${s.title}: started`),
+      line(0.1, "tool", "Read the task, its description and comments", "read_task"),
+      line(0.25, "result", "1 task, 3 comments", "read_task"),
+      line(0.35, "tool", `Searched the company's docs for "${t.title.split(" ").slice(0, 4).join(" ")}"`, "search_docs"),
+      line(0.5, "result", "4 pages found", "search_docs"),
+      ...(i > 0 ? [line(0.6, "tool", `Read the result of step ${i}`, "previous_step"), line(0.65, "result", "1 result", "previous_step")] : []),
+      line(0.8, "say", first.replace(/^[#*\s-]+/, "").slice(0, 300) || "Writing the result."),
+      line(1, "note", `${s.title}: done`),
+    );
+    if (ask && s.key === ask.step) {
+      const answeredAt = new Date(at0 + span * 0.45);
+      s.history = [...(s.history ?? []), { at: answeredAt.toISOString(), kind: "answered", by: id[ask.by] }];
+      s.waitedMs = Math.round(span * 0.15);
+      later.push(
+        `INSERT INTO work.task_agent_run_questions (id, run_id, task_id, step_index, round, questions, answers, outcome, asked_at, answered_by, answered_at, closed_at) VALUES (${[ulid(new Date(at0 + span * 0.3)), runId, t.id, i, 1].map(lit).join(", ")}, ${json(ask.questions)}, ${json(ask.answers)}, 'answered', ${lit(new Date(at0 + span * 0.3))}, ${lit(id[ask.by])}, ${lit(answeredAt)}, ${lit(answeredAt)});`,
+      );
+    }
+  });
   sql.push(
-    `INSERT INTO work.task_agent_runs (id, task_id, workflow_id, workflow_name, runner, status, current_step, steps, error, started_by, config, usage, created_at, updated_at, finished_at) VALUES (${[ulid(hoursAgo(ago)), t.id, w.id, w.name, w.runner, status, Math.min(stop, w.steps.length - 1)].map(lit).join(", ")}, ${json(steps)}, ${lit(status === "failed" ? "The computer went to sleep." : null)}, ${lit(id[who])}, ${json(w.config)}, ${json({ inputTokens: Math.round(tokens * 0.8), outputTokens: Math.round(tokens * 0.2) })}, ${lit(hoursAgo(ago))}, ${lit(new Date(clock))}, ${over ? lit(new Date(clock)) : "NULL"});`,
+    `INSERT INTO work.task_agent_runs (id, task_id, workflow_id, workflow_name, runner, status, current_step, steps, error, started_by, config, usage, created_at, updated_at, finished_at) VALUES (${[runId, t.id, w.id, w.name, w.runner, status, Math.min(stop, w.steps.length - 1)].map(lit).join(", ")}, ${json(steps)}, ${lit(status === "failed" ? "The computer went to sleep." : null)}, ${lit(id[who])}, ${json(w.config)}, ${json({ inputTokens: Math.round(tokens * 0.8), outputTokens: Math.round(tokens * 0.2) })}, ${lit(hoursAgo(ago))}, ${lit(new Date(clock))}, ${over ? lit(new Date(clock)) : "NULL"});`,
     `UPDATE work.tasks SET workflow_id = ${lit(w.id)} WHERE id = ${lit(t.id)};`,
+    ...later,
   );
 }
 RUNNERS.forEach(([who, device, agent, os]) =>

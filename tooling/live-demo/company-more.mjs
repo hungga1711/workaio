@@ -782,3 +782,48 @@ export const RUNNERS = [
   ["noah", "noah-thinkpad", "codex", "Linux"],
   ["owner", "alex-macbook", "claude", "macOS"],
 ];
+
+/**
+ * Questions an AI step of a run asked the people on its task before it went on (task_agent_run_questions), by the
+ * run's workflow template: the step that asked, who answered, the questions and the answers. The agent map and the
+ * pipeline show them as the run's conversation.
+ */
+export const RUN_ASKS = {
+  "launch-content": {
+    step: "draft",
+    by: "trinh",
+    questions: [
+      { id: "q1", text: "Open with Marta by name, or keep the customer anonymous?", kind: "choice", options: ["Use her name", "Keep it anonymous"], required: true },
+      { id: "q2", text: "The beta ran five weeks with 30 companies. Can the post say how many invoices they sent?", kind: "text" },
+    ],
+    answers: { q1: "Use her name", q2: "Yes: 4,100 invoices. Marta agreed to be named." },
+  },
+  "support-reply": {
+    step: "draft",
+    by: "sam",
+    questions: [
+      {
+        id: "q1",
+        text: "The customer asks for a refund after 40 days. The policy says 30. Offer a credit instead?",
+        kind: "choice",
+        options: ["Offer a credit", "Refund anyway", "Say no"],
+        required: true,
+      },
+    ],
+    answers: { q1: "Offer a credit" },
+  },
+  "fix-bug": {
+    step: "fix",
+    by: "quang",
+    questions: [
+      {
+        id: "q1",
+        text: "The crash also happens on Android 11. Fix both, or keep this change to Android 12?",
+        kind: "choice",
+        options: ["Fix both", "Android 12 only"],
+        required: true,
+      },
+    ],
+    answers: { q1: "Fix both" },
+  },
+};

@@ -59,15 +59,15 @@ export function CheckInPill({ attendance }: { attendance: ShellAttendance }) {
       type="button"
       className={cx(
         "inline-flex min-h-[34px] shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition-colors disabled:opacity-60 md:max-lg:px-3",
-        error ? "bg-block-wash text-block" : out ? "bg-ok-wash text-ok hover:bg-ok/15 ring-ok/25 ring-1 ring-inset" : "bg-accent text-on-brand shadow-card hover:bg-accent/90",
+        error ? "bg-block-wash text-block" : out ? "bg-ok-wash text-ok hover:bg-ok/15 ring-ok/25 ring-1 ring-inset" : "bg-surface text-ink shadow-button hover:bg-hover",
       )}
       disabled={busy}
       onClick={() => void go()}
       title={today ? t("shell.top.checkedInAt", { time: time(today.checkIn) }) : error ? t("shell.top.checkError") : out ? t("shell.top.checkOut") : t("shell.top.checkIn")}
     >
       <span aria-hidden="true" className="relative grid size-2 place-items-center">
-        {!out && !error ? <span className="bg-on-brand/70 absolute inline-flex size-full rounded-full motion-safe:animate-ping" /> : null}
-        <span className={cx("relative inline-flex size-2 rounded-full", out ? "bg-ok" : error ? "bg-block" : "bg-on-brand")} />
+        {!out && !error ? <span className="bg-accent/60 absolute inline-flex size-full rounded-full motion-safe:animate-ping" /> : null}
+        <span className={cx("relative inline-flex size-2 rounded-full", out ? "bg-ok" : error ? "bg-block" : "bg-accent")} />
       </span>
       {/* Tablets (768–1023): the dot alone, so the search and the page title keep their room; the label stays for readers. */}
       <span className="md:max-lg:sr-only">{error ? t("shell.top.checkError") : out ? t("shell.top.checkOut") : t("shell.top.checkIn")}</span>

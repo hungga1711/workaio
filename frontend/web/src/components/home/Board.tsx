@@ -168,6 +168,7 @@ export function HomeBoard({
   const meetingsTile =
     meetingsFull && next ? (
       <Tile
+        key="home-today"
         id="home-today"
         icon={<CalendarIcon />}
         tone="tangerine"
@@ -206,6 +207,7 @@ export function HomeBoard({
       </Tile>
     ) : (
       <Quiet
+        key="home-today"
         id="home-today"
         icon={<CalendarIcon />}
         tone="tangerine"
@@ -219,6 +221,7 @@ export function HomeBoard({
 
   const tasksTile = tasksFull ? (
     <Tile
+      key="home-tasks"
       id="home-tasks"
       icon={<CheckCircleIcon />}
       tone="sky"
@@ -252,6 +255,7 @@ export function HomeBoard({
     </Tile>
   ) : (
     <Quiet
+      key="home-tasks"
       id="home-tasks"
       icon={<CheckCircleIcon />}
       tone="sky"
@@ -265,6 +269,7 @@ export function HomeBoard({
 
   const mentionsTile = mentionsFull ? (
     <Tile
+      key="home-mentions"
       id="home-mentions"
       icon={<AtIcon />}
       tone="violet"
@@ -295,6 +300,7 @@ export function HomeBoard({
     </Tile>
   ) : (
     <Quiet
+      key="home-mentions"
       id="home-mentions"
       icon={<AtIcon />}
       tone="violet"

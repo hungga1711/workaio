@@ -37,6 +37,7 @@ export const SearchIcon = svg(
   </>,
 );
 export const PlusIcon = svg(<path d="M12 5v14M5 12h14" />);
+export const MinusIcon = svg(<path d="M5 12h14" />);
 export const ShareIcon = svg(
   <>
     <path d="M12 15V4M8 8l4-4 4 4" />

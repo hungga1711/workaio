@@ -10,9 +10,9 @@ const btnBase =
   "inline-flex items-center justify-center gap-1.5 min-h-8 px-3.5 rounded-full border text-sm font-medium no-underline whitespace-nowrap select-none transition-[background-color,box-shadow,color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0 max-md:min-h-9";
 /** Default (secondary): white with the field edge and a hairline shade, ink text; it reads as a button on a
  * white card as well as on the grey canvas, where a grey fill looked like a disabled block ("Từ chối", "Chấm công vào"). */
-export const btn = `${btnBase} border-transparent bg-surface text-ink shadow-[0_0_0_1px_var(--hairline)] hover:bg-hover hover:shadow-[0_0_0_1px_var(--edge)] active:bg-selected`;
-/** Primary: the brand blue with a white label ("Tạo mới", "Duyệt"). */
-export const btnPrimary = `${btnBase} border-transparent bg-brand text-on-brand hover:bg-ink-soft active:bg-ink`;
+export const btn = `${btnBase} border-transparent bg-surface text-ink shadow-button hover:bg-hover hover:shadow-[0_0_0_1px_var(--edge),0_1px_2px_rgb(15_23_42/0.06)] active:bg-selected`;
+/** Primary: slate with a white label ("Tạo mới", "Duyệt"), a top highlight and a shade under it. */
+export const btnPrimary = `${btnBase} border-transparent bg-brand text-on-brand shadow-primary hover:bg-brand/90 active:bg-brand`;
 /** Destructive confirm (suspend, cancel a series, deactivate): solid red with a white label. */
 export const btnDanger = `${btnBase} border-transparent bg-danger-fill text-white hover:bg-danger-fill/90`;
 /** Subtle (transparent until hovered). */
@@ -120,14 +120,14 @@ export const progressFill = "block h-full origin-left rounded-full bg-progress a
  */
 export const navItem =
   "relative flex min-h-8 items-center gap-2.5 rounded-md px-2 text-sm no-underline transition-colors duration-100 [&>svg]:size-4 [&>svg]:shrink-0 max-md:min-h-10";
-/** The selected row: a soft ink fill, the label and icon in ink. No ring: on the grey rail a ringed white pill read as a button. */
-export const navActive = "bg-ink/[0.07] text-ink font-medium";
+/** The selected row: a soft ink fill, the label in ink, the icon in the accent. No ring: on the rail a ringed pill read as a button. */
+export const navActive = "bg-ink/[0.09] text-ink font-medium";
 export const navIdle = "text-ink-soft hover:bg-ink/[0.04] hover:text-ink";
 /** A nav row's icon: the accent when selected, a muted ink otherwise. */
-export const navIcon = (active: boolean) => (active ? "size-4 shrink-0 text-ink" : "size-4 shrink-0 text-ink-2");
+export const navIcon = (active: boolean) => (active ? "size-4 shrink-0 text-accent" : "size-4 shrink-0 text-ink-2");
 
 /* Sign-in, setup and account recovery. */
 /** The one card those screens sit in. */
 export const authCard = "bg-surface w-full max-w-[400px] rounded-2xl px-6 py-7 shadow-card sm:px-8";
 /** Their full-width primary button. */
-export const authCta = `${btnBase} min-h-10 w-full border-transparent bg-brand text-on-brand hover:bg-ink-soft`;
+export const authCta = `${btnBase} min-h-10 w-full border-transparent bg-brand text-on-brand shadow-primary hover:bg-brand/90`;
