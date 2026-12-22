@@ -1,29 +1,29 @@
 ---
 # gstack: design-md-format=spec
 name: workspace
-description: Near-white canvas under white hairline-ring cards, Geist + Inter Tight, ink #171717 with neutral greys, one blue (#2563EB) accent, red only for late/blocked/destructive, round buttons, a 6/10/14/18px radius scale; logo: a soft blue-to-violet w that is also a cat's mouth, on a white tile.
+description: A deep indigo sidebar beside a cool grey canvas under white cards with a soft shade, Geist + Inter Tight, slate ink #0F172A, one indigo (#4F46E5) brand and accent, red only for late/blocked/destructive, round buttons, a 6/10/14/18px radius scale; logo: a soft blue-to-violet w that is also a cat's mouth, on a white tile.
 colors:
-  ground: "#FAFAFA"
-  panel: "#FAFAFA"
-  frame: "#FAFAFA"
+  ground: "#F3F5FA"
+  panel: "#F3F5FA"
+  frame: "#161A3A"
   surface: "#FFFFFF"
-  ink: "#171717"
-  ink-soft: "#4D4D4D"
-  ink-2: "#666666"
-  hairline: "#EBEBEB"
-  divider: "#EBEBEB"
-  divider-soft: "#F2F2F2"
-  edge: "#E0E0E0"
-  hover: "#F5F5F5"
-  selected: "#F2F2F2"
-  brand: "#171717"
+  ink: "#0F172A"
+  ink-soft: "#334155"
+  ink-2: "#5A6478"
+  hairline: "#E3E7EF"
+  divider: "#E3E7EF"
+  divider-soft: "#EEF1F6"
+  edge: "#D5DBE6"
+  hover: "#F1F4F9"
+  selected: "#E9EDF5"
+  brand: "#4F46E5"
   on-brand: "#FFFFFF"
-  accent: "#2563EB"
-  accent-text: "#1D4ED8"
-  accent-wash: "#EFF4FF"
-  lane: "#F2F2F2"
-  progress: "#2563EB"
-  progress-track: "#F2F2F2"
+  accent: "#4F46E5"
+  accent-text: "#4338CA"
+  accent-wash: "#EEF0FF"
+  lane: "#E9EDF5"
+  progress: "#4F46E5"
+  progress-track: "#E6E9F2"
   ok: "#157A3A"
   ok-wash: "#E3F4EA"
   warn: "#A14A07"
@@ -32,12 +32,12 @@ colors:
   block-wash: "#FDECEC"
   violet-text: "#5B4BC4"
   violet-wash: "#EFEDFB"
-  dark-ground: "#0A0A0A"
-  dark-surface: "#171717"
+  dark-ground: "#0B0D14"
+  dark-surface: "#151923"
   dark-ink: "#FAFAFA"
   dark-ink-2: "#A3A3A3"
-  dark-hairline: "#2A2A2A"
-  dark-accent: "#60A5FA"
+  dark-hairline: "#262B38"
+  dark-accent: "#818CF8"
 typography:
   display:
     fontFamily: Inter Tight
@@ -150,8 +150,9 @@ anything here.
 ## Product and mode
 
 Self-hosted, single-workspace work management (tasks, docs, chat, requests, attendance) with an optional AI layer.
-English first; Vietnamese, Chinese and Spanish are full locales. Every feature works without AI. It is a tool people
-use all day: dense, calm, fast. Colour carries meaning; decoration does not.
+English first; Vietnamese, Chinese and Spanish are full locales. New features may assume a connected AI ([ADR-0028](docs/adr/0028-ai-first.md)). It is a tool people
+use all day: dense, calm, fast, and it should look like a finished product, not a grey wireframe: the indigo rail and
+brand give it colour, cards have depth, and colour still carries meaning on the canvas.
 
 ## Colour
 
@@ -160,25 +161,27 @@ Tokens are semantic CSS variables on `:root` (light) and `[data-theme="dark"]` (
 
 | Utility | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `bg-ground` / `bg-panel` / `bg-frame` | `#FAFAFA` | `#0A0A0A` / `#171717` | sign-in ground, the content canvas, the sidebar |
-| `bg-surface` | `#FFFFFF` | `#171717` | cards, popovers, dialogs, bars |
-| `text-ink` / `text-ink-soft` / `text-ink-2` | `#171717` / `#4D4D4D` / `#666666` | `#FAFAFA` / `#D4D4D4` / `#A3A3A3` | text, secondary labels, meta |
-| `border-hairline` / `border-divider` / `border-edge` | `#EBEBEB` / `#EBEBEB` / `#E0E0E0` | `#2A2A2A` / `#262626` / `#333333` | card rings, rules, form fields |
-| `bg-hover` / `bg-selected` | `#F5F5F5` / `#F2F2F2` | `#212121` / `#2A2A2A` | hover fill, selected fill |
-| `bg-brand` / `text-on-brand` | `#171717` / `#FFFFFF` | `#FAFAFA` / `#171717` | primary buttons, toggles |
-| `bg-accent` / `text-accent-text` / `bg-accent-wash` (= `signal`) | `#2563EB` / `#1D4ED8` / `#EFF4FF` | `#60A5FA` / `#93C5FD` / `#172036` | links in context, progress, "needs you", counts |
+| `bg-ground` / `bg-panel` | `#F3F5FA` | `#0B0D14` / `#0F121A` | sign-in ground, the content canvas |
+| `bg-frame` + `tone-nav` | `#161A3A` | `#10132B` | the sidebar and admin nav: a deep indigo rail; `tone-nav` re-points ink, hover, nav-active… inside it |
+| `bg-surface` | `#FFFFFF` | `#151923` | cards, popovers, dialogs, bars |
+| `text-ink` / `text-ink-soft` / `text-ink-2` | `#0F172A` / `#334155` / `#5A6478` | `#FAFAFA` / `#D4D4D4` / `#A3A3A3` | text, secondary labels, meta (slate) |
+| `border-hairline` / `border-divider` / `border-edge` | `#E3E7EF` / `#E3E7EF` / `#D5DBE6` | `#262B38` / `#232836` / `#313748` | card rings, rules, form fields |
+| `bg-hover` / `bg-selected` | `#F1F4F9` / `#E9EDF5` | `#1C2130` / `#242A3B` | hover fill, selected fill |
+| `bg-brand` / `text-on-brand` | `#4F46E5` / `#FFFFFF` | `#5B5BF0` / `#FFFFFF` | primary buttons (with `shadow-primary`), toggles |
+| `bg-accent` / `text-accent-text` / `bg-accent-wash` (= `signal`) | `#4F46E5` / `#4338CA` / `#EEF0FF` | `#818CF8` / `#A5B4FC` / `#1E2046` | links in context, progress, "needs you", counts |
 | `text-ok` / `bg-ok-wash`, `bg-ok-fill` | `#157A3A` / `#E3F4EA`, `#22A06B` | `#86EFAC` / `#10261D` | done, on track |
 | `text-warn` / `bg-warn-wash`, `bg-warn-fill` | `#A14A07` / `#FFF4E5`, `#E5732D` | `#FBBF24` / `#2B2210` | at risk, waiting |
 | `text-block` / `bg-block-wash`, `bg-danger-fill` | `#C81E1E` / `#FDECEC`, `#C81E1E` | `#F87171` / `#2C1414` | late, blocked, destructive only |
 | `sky` / `violet` / `rose` / `tangerine` (`-text`, `-wash`) | | | icon tiles and kind marks (AI is violet) |
 | `art-0`…`art-7` (`-text`, `-wash`) | | | identity: departments, avatars, project tiles; never status |
-| `bg-lane` | `#F2F2F2` | `#1F1F1F` | kanban lanes |
-| `bg-progress` / `bg-progress-track` | accent / `#F2F2F2` | | progress bars |
+| `bg-lane` | `#E9EDF5` | `#131722` | kanban lanes |
+| `bg-progress` / `bg-progress-track` | accent / `#E6E9F2` | | progress bars |
 | `bg-term`, `text-term-ink` | `#161616`, `#EDEDED` | | terminal blocks (dark in both themes) |
 
 Rules:
 
-- Red is only lateness, blocking or destruction. Green is done. Amber is "at risk" or "waiting". Blue is the accent.
+- Red is only lateness, blocking or destruction. Green is done. Amber is "at risk" or "waiting". Indigo is the brand
+  and the accent; blue (`sky`) is a kind colour (tasks on the agent map), not the accent.
 - Text on a wash uses that wash's `-text` or semantic token; every text pair passes WCAG AA (4.5:1).
 - Status is shown as text, or a tinted pill (`TaskStatusPill`), never as a dot or ring icon next to the word.
 - The focus ring is a 2px `ink` outline 2px off the element (inset `ink-2` inside rows).
@@ -218,11 +221,11 @@ itself, since a tone mark borrowed from another font is lost or misplaced.
 | `rounded-full` | pill | buttons, icon buttons, avatars, badges, toggles |
 
 - No other radii, except proportional corners on tiles of 20px or less (2–5px) and inheriting children.
-- Cards are a 1px ring (`shadow-card`), no drop shadow at rest; on hover a card may lift (`shadow-lift`). Overlays
+- Cards are a 1px slate ring with a soft shade under them (`shadow-card`); on hover a card may lift (`shadow-lift`). Overlays
   carry depth: `shadow-popover` for menus, pickers, dialogs and the palette; `shadow-drawer` for drawers;
   `shadow-hero` for the one hero card on a page.
-- Buttons: 32px tall (28px `btnSm`, 36px on phones), round, 14px medium. Default `btn` is white with a hairline ring;
-  `btnPrimary` is `brand`; `btnGhost` is transparent until hovered; `btnDanger` is solid red for destructive confirms.
+- Buttons: 32px tall (28px `btnSm`, 36px on phones), round, 14px medium. Default `btn` is white with a ring and a 1px shade
+  (`shadow-button`); `btnPrimary` is `brand` with a top highlight and an indigo shade (`shadow-primary`); `btnGhost` is transparent until hovered; `btnDanger` is solid red for destructive confirms.
   Icon buttons are 32px circles (28px in dense rows).
 
 ## Layout
@@ -272,6 +275,7 @@ Errors say what went wrong and what to do. No exclamation marks, no emoji in UI 
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-22 | Slate and indigo replace the white-and-grey look, which read as unfinished: a deep indigo sidebar (`tone-nav`), indigo primary buttons and accent, slate text, a cool grey canvas, cards with a soft shade. Supersedes 2026-11-01's palette; Home keeps plain cards (no glow or gradient). |
 | 2026-11-11 | No eyebrow over a title: the short rule with a small-caps line (the date, the section's group) is gone from every page head. Small-caps labels remain only inside cards ("Do now"). A tabs row starts 20px under the top bar on every page. |
 | 2026-11-11 | Home: the greeting with the week in one sentence, then the ask bar (only with a company AI) as the first thing on the page, then "Do now" beside today's ring, then the tiles. Plain white cards: no glow, dot grid or gradient on Home; red only on the late label. On AI › Ask the composer sits under the greeting while the thread is empty. A run's pipeline is a track of round nodes with the stage's facts in a side column. |
 | 2026-11-08 | One design file: this document replaces the earlier stacked "refresh" sections. 12px minimum text, the 6/10/14/18 radius scale, 32px buttons. |
@@ -281,7 +285,6 @@ Errors say what went wrong and what to do. No exclamation marks, no emoji in UI 
 | 2026-11-06 | Ask AI on a task is a button by the title that opens a side panel, not a tab beside comments. |
 | 2026-11-05 | Home: under the hero, a bento of tiles; empty tiles collapse into a quiet strip. |
 | 2026-11-04 | Logo: the soft "w" cat mouth with a triangle nose, blue to violet on a white tile (`lib/brand-mark.ts`). |
-| 2026-11-01 | The landing page's palette app-wide: ink `#171717`, neutral greys, hairline-ring cards, blue `#2563EB`. |
 | 2026-10-16 | One title per screen; `Tabs` for navigation and `Segmented` for filters; one `Avatar`; unread is a count. |
 | 2026-10-13 | Performance: fonts self-hosted as subsets; heavy editors, dialogs and tabs load on demand. |
 | 2026-10-08 | Tailwind CSS v4 with `@theme` tokens. |

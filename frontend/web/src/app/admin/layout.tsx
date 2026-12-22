@@ -96,7 +96,7 @@ async function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           so moving between the app and Quản trị does not make the page jump. */}
           {/* The app's frame: a flush sidebar a step off white, a hairline, the white content. */}
           <div className="bg-panel min-h-dvh md:flex">
-            <aside className="bg-frame md:border-hairline min-w-0 md:sticky md:top-0 md:h-dvh md:w-14 md:shrink-0 md:self-start md:overflow-y-auto md:border-r lg:w-[232px]">
+            <aside className="md:tone-nav bg-frame md:border-hairline min-w-0 md:sticky md:top-0 md:h-dvh md:w-14 md:shrink-0 md:self-start md:overflow-y-auto md:border-r lg:w-[232px]">
               <div className="flex h-12 items-center gap-1 px-2">
                 <Link
                   href="/admin/workspace"
@@ -151,7 +151,7 @@ async function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 function AdminFrameSkeleton() {
   return (
     <div className="bg-panel min-h-dvh md:flex">
-      <div className="md:bg-frame md:border-hairline md:h-dvh md:w-14 md:shrink-0 md:border-r lg:w-[232px]" aria-hidden="true">
+      <div className="md:tone-nav md:bg-frame md:border-hairline md:h-dvh md:w-14 md:shrink-0 md:border-r lg:w-[232px]" aria-hidden="true">
         <div className="grid gap-1.5 px-2 pb-3 pt-2">
           <span className={cx(skeleton, "h-8 w-full")} />
           {[0, 1, 2, 3, 4, 5].map((i) => (

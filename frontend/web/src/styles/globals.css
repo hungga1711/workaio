@@ -8,42 +8,42 @@
 @import "tailwindcss";
 
 :root {
-  /* The landing page's palette (website/src/app/global.css, light): Geist greys, ink #171717, hairlines
-     #ebebeb, blue #2563EB; every surface is a 1px ring, never a drop shadow. Blue: links in context, progress and
-     "needs you"; red only for late/blocked/destructive. */
-  --ground: #fafafa;
+  /* Slate and indigo (DESIGN.md, 2026-12-22): cool slate neutrals, an indigo brand between the logo's blue and
+     violet, a deep indigo sidebar (`tone-nav`), white cards with a soft shade on a cool grey canvas. Indigo: primary
+     buttons, links in context, progress and "needs you"; red only for late/blocked/destructive. */
+  --ground: #f3f5fa;
   --surface: #ffffff;
   /* The content canvas: a cool light grey under white cards, so each block of a screen reads as
      a block at a glance instead of text on one white sheet. Bars, the sidebar and full-bleed screens stay white. */
-  --panel: #fafafa;
+  --panel: #f3f5fa;
   /* The sidebar is white like the top bar, so the grey canvas alone marks where content is. `ground` is the grey of
      the sign-in screens. */
-  --frame: #fafafa;
-  --panel-edge: rgb(0 0 0 / 0.06); /* the panel's 1px border */
-  --ink: #171717; /* softer than black */
-  --ink-soft: #4d4d4d;
-  --ink-2: #666666;
-  --hairline: #ebebeb;
-  --divider: #ebebeb;
-  --divider-soft: #f2f2f2;
-  --edge: #e0e0e0; /* form fields and outline controls: a visible edge (enterprise forms read as forms) */
-  --hover: #f5f5f5;
-  --selected: #f2f2f2;
-  --brand: #171717; /* primary fills: near-black */
+  --frame: #f3f5fa;
+  --panel-edge: rgb(15 23 42 / 0.07); /* the panel's 1px border */
+  --ink: #0f172a; /* slate, softer than black */
+  --ink-soft: #334155;
+  --ink-2: #5a6478; /* 5.9:1 on white, 5.5:1 on the canvas */
+  --hairline: #e3e7ef;
+  --divider: #e3e7ef;
+  --divider-soft: #eef1f6;
+  --edge: #d5dbe6; /* form fields and outline controls: a visible edge (enterprise forms read as forms) */
+  --hover: #f1f4f9;
+  --selected: #e9edf5;
+  --brand: #4f46e5; /* primary fills: indigo, between the logo's blue and violet (white label 6.3:1) */
   --on-brand: #ffffff;
-  --brand-text: #1d4ed8;
-  --brand-wash: #eff4ff;
-  --accent: #2563eb;
-  --accent-text: #1d4ed8;
-  --accent-wash: #eff4ff;
+  --brand-text: #4338ca;
+  --brand-wash: #eef0ff;
+  --accent: #4f46e5;
+  --accent-text: #4338ca;
+  --accent-wash: #eef0ff;
   /* The selected nav row (sidebar, admin nav): a step deeper than accent-wash so it reads on the grey ground; its
      icon and label are accent-text (5.6:1 on it). */
   --nav-active: #ffffff;
   /* Kanban lanes: a step darker than the canvas (cards inside are white with a hairline). */
-  --lane: #f2f2f2;
-  --signal: #2563eb;
-  --signal-text: #1d4ed8;
-  --signal-wash: #eff4ff;
+  --lane: #e9edf5;
+  --signal: #4f46e5;
+  --signal-text: #4338ca;
+  --signal-wash: #eef0ff;
   --block: #c81e1e;
   --block-wash: #fdecec;
   --ok: #157a3a; /* 4.7:1 on ok-wash (#15803d fell to 4.4:1 there, WCAG AA fails for chip text) */
@@ -60,8 +60,8 @@
   --ok-fill: #22a06b;
   --warn-fill: #e5732d;
   /* Progress is the accent blue on a neutral track (2563EB on F0F0EE: 4.5:1, WCAG 1.4.11). */
-  --progress: #2563eb;
-  --progress-track: #f2f2f2;
+  --progress: #4f46e5;
+  --progress-track: #e6e9f2;
   --tangerine: #e5732d;
   --tangerine-text: #a14a07;
   --tangerine-wash: #fff4e5;
@@ -103,30 +103,30 @@
   --art-7: #8b5e3c; /* cinnamon */
   --art-7-text: #7a5636;
   --art-7-wash: #f3ebe3;
-  /* Elevation: cards are a hairline, no shadow. The frame is white, so a white popup over it needs real depth to
-     read as a layer: `popover` (menus, pickers, dialogs, the palette) carries a 1px ring and a deep, wide shadow;
-     `soft` (floating bars, toasts in cards) is a step lighter; `drawer` throws its shadow to the left. */
-  --shadow-panel: 0 0 0 1px #ebebeb;
-  --shadow-raised: 0 0 0 1px #ebebeb;
-  --shadow-soft: 0 0 0 1px #ebebeb, 0 8px 24px -12px rgb(0 0 0 / 0.18);
+  /* Elevation: cards are a slate ring with a soft shade under them; `popover` (menus, pickers, dialogs, the palette)
+     carries a deep, wide shadow; `soft` (floating bars, toasts in cards) is a step lighter; `drawer` throws its shadow
+     to the left. */
+  --shadow-panel: 0 0 0 1px rgb(15 23 42 / 0.07), 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-raised: 0 0 0 1px rgb(15 23 42 / 0.07), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-soft: 0 0 0 1px rgb(15 23 42 / 0.07), 0 8px 24px -12px rgb(15 23 42 / 0.22);
   /* Menus and pickers float over white pages: a darker ring and a real shadow (on #ebebeb alone a
      picker's list read as part of the page). */
   --shadow-popover: 0 0 0 1px rgb(0 0 0 / 0.09), 0 2px 4px rgb(0 0 0 / 0.04), 0 12px 32px -8px rgb(0 0 0 / 0.18), 0 28px 56px -20px rgb(0 0 0 / 0.16);
-  --shadow-drawer: 0 0 0 1px #ebebeb, -16px 0 48px -16px rgb(0 0 0 / 0.16);
+  --shadow-drawer: 0 0 0 1px rgb(15 23 42 / 0.07), -16px 0 48px -16px rgb(15 23 42 / 0.22);
   /* A raised card (enterprise elevation): a 1px shade under it and a faint outline, the way work tools lift a card. */
-  --shadow-card: 0 0 0 1px #ebebeb;
-  --shadow-float: 0 0 0 1px #ebebeb, 0 20px 40px -12px rgb(0 0 0 / 0.2); /* cards laid over screenshots */
+  --shadow-card: 0 0 0 1px rgb(15 23 42 / 0.06), 0 1px 2px rgb(15 23 42 / 0.05), 0 6px 16px -10px rgb(15 23 42 / 0.12);
+  --shadow-float: 0 0 0 1px rgb(15 23 42 / 0.07), 0 20px 40px -12px rgb(0 0 0 / 0.2); /* cards laid over screenshots */
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6b72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* native <select> arrow, ink-2 */
   /* Buttons: a 1px lift under white buttons; the primary gets a faint top highlight. */
-  --shadow-button: none;
-  --shadow-primary: none;
+  --shadow-button: 0 0 0 1px rgb(15 23 42 / 0.09), 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(49 46 129 / 0.3), 0 4px 12px -4px rgb(79 70 229 / 0.5);
   /* Home (the landing page's depth translated to the app): a card lifts on hover to a
      darker ring and a long soft shadow; the hero sits a step higher at rest. `dot` is the dot-grid texture, `spot` the
      pointer's light inside a card and `spot-ring` its brighter edge (utility `spot`). */
-  --shadow-lift: 0 0 0 1px #e0e0e0, 0 1px 2px rgb(0 0 0 / 0.04), 0 24px 48px -24px rgb(0 0 0 / 0.16);
-  --shadow-hero: 0 0 0 1px #ebebeb, 0 1px 2px rgb(0 0 0 / 0.03), 0 32px 64px -40px rgb(0 0 0 / 0.14);
+  --shadow-lift: 0 0 0 1px rgb(79 70 229 / 0.22), 0 1px 2px rgb(15 23 42 / 0.05), 0 24px 48px -24px rgb(15 23 42 / 0.24);
+  --shadow-hero: 0 0 0 1px rgb(15 23 42 / 0.06), 0 1px 2px rgb(0 0 0 / 0.03), 0 32px 64px -40px rgb(0 0 0 / 0.14);
   --dot: rgb(0 0 0 / 0.08);
-  --spot: rgb(37 99 235 / 0.05);
+  --spot: rgb(79 70 229 / 0.06);
   --spot-ring: rgb(0 0 0 / 0.16);
   --glow-mix: 24%;
   /* A terminal (Workflow › runner setup): a dark code block in both themes, its prompt and flags quieter. */
@@ -141,32 +141,32 @@
 :root[data-theme="dark"],
 [data-theme="dark"] {
   /* shadcn neutral dark: the whole app when chosen (lib/theme.ts), or a subtree that opts in (the call stage). */
-  --ground: #0a0a0a;
-  --surface: #171717;
-  --panel: #171717;
-  --frame: #171717;
+  --ground: #0b0d14;
+  --surface: #151923;
+  --panel: #0f121a;
+  --frame: #0f121a;
   --panel-edge: rgb(255 255 255 / 0.06);
   --ink: #fafafa;
   --ink-soft: #d4d4d4;
   --ink-2: #a3a3a3;
-  --hairline: #2a2a2a;
-  --divider: #262626;
-  --divider-soft: #212121;
-  --edge: #333333;
-  --hover: #212121;
-  --selected: #2a2a2a;
-  --brand: #fafafa;
-  --on-brand: #171717;
-  --brand-text: #fafafa;
-  --brand-wash: #212121;
-  --accent: #60a5fa;
-  --accent-text: #93c5fd;
-  --accent-wash: #172036;
-  --nav-active: #1c2a47;
-  --lane: #1f1f1f;
-  --signal: #60a5fa;
-  --signal-text: #93c5fd;
-  --signal-wash: #172036;
+  --hairline: #262b38;
+  --divider: #232836;
+  --divider-soft: #1c202b;
+  --edge: #313748;
+  --hover: #1c2130;
+  --selected: #242a3b;
+  --brand: #5b5bf0; /* indigo; white label 5:1 */
+  --on-brand: #ffffff;
+  --brand-text: #a5b4fc;
+  --brand-wash: #1e2046;
+  --accent: #818cf8;
+  --accent-text: #a5b4fc;
+  --accent-wash: #1e2046;
+  --nav-active: #252a5a;
+  --lane: #131722;
+  --signal: #818cf8;
+  --signal-text: #a5b4fc;
+  --signal-wash: #1e2046;
   --block: #f87171;
   --block-wash: #2c1414;
   --logo-tile: #1c1c21;
@@ -179,8 +179,8 @@
   --warn: #fbbf24;
   --warn-wash: #2b2210;
   --tint-3: #2a1b22;
-  --progress: #60a5fa;
-  --progress-track: #2a2a2a;
+  --progress: #818cf8;
+  --progress-track: #262b38;
   --tangerine: #fb923c;
   --tangerine-text: #fdba74;
   --tangerine-wash: #2c1d10;
@@ -198,7 +198,7 @@
   --shadow-soft: 0 0 0 1px rgb(255 255 255 / 0.08), 0 10px 20px -4px rgb(0 0 0 / 0.55), 0 4px 8px -4px rgb(0 0 0 / 0.4);
   --shadow-popover: 0 0 0 1px rgb(255 255 255 / 0.1), 0 4px 10px -2px rgb(0 0 0 / 0.5), 0 20px 48px -8px rgb(0 0 0 / 0.75);
   --shadow-drawer: 0 0 0 1px rgb(255 255 255 / 0.08), -8px 0 24px -4px rgb(0 0 0 / 0.5), -24px 0 64px -8px rgb(0 0 0 / 0.7);
-  --shadow-card: 0 0 0 1px var(--hairline);
+  --shadow-card: 0 0 0 1px var(--hairline), 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -12px rgb(0 0 0 / 0.6);
   --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 20px 25px -5px rgb(0 0 0 / 0.6);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   /* Identity hues in the dark: the fills a step lighter, light text, washes as deep tints (avatars, project tiles). */
@@ -229,10 +229,10 @@
   --ok-fill: #22a06b;
   --warn-fill: #e5732d;
   --mark-blue: #7da2ff;
-  --shadow-lift: 0 0 0 1px #333333, inset 0 1px 0 rgb(255 255 255 / 0.04), 0 24px 48px -24px rgb(0 0 0 / 0.9);
-  --shadow-hero: 0 0 0 1px #2a2a2a, inset 0 1px 0 rgb(255 255 255 / 0.04), 0 40px 80px -40px rgb(0 0 0 / 0.9);
+  --shadow-lift: 0 0 0 1px rgb(129 140 248 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.04), 0 24px 48px -24px rgb(0 0 0 / 0.9);
+  --shadow-hero: 0 0 0 1px #262b38, inset 0 1px 0 rgb(255 255 255 / 0.04), 0 40px 80px -40px rgb(0 0 0 / 0.9);
   --dot: rgb(255 255 255 / 0.07);
-  --spot: rgb(96 165 250 / 0.07);
+  --spot: rgb(129 140 248 / 0.08);
   --spot-ring: rgb(255 255 255 / 0.22);
   --glow-mix: 16%;
   --term: #0b0b0b;
@@ -240,7 +240,39 @@
   --term-2: #8a8a8a;
   --term-key: #93c5fd;
   --term-ring: #2a2a2a;
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 4px 14px -4px rgb(91 91 240 / 0.6);
+  --shadow-button: 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4);
   color-scheme: dark;
+}
+
+/* The sidebar (and the admin nav) is a deep indigo rail in both themes: the frame gives the app its colour, the
+   canvas stays light for work. The scope re-points the neutral tokens, so the rail's rows, counts and avatars keep
+   using ink/ink-2/hover/nav-active as everywhere else. Dialogs opened from it portal out to <body>. */
+@utility tone-nav {
+  --frame: #161a3a;
+  --surface: #1f2450;
+  --ink: #f2f3ff;
+  --ink-soft: #cdd1f0;
+  --ink-2: #a2a8d4;
+  --hairline: rgb(255 255 255 / 0.09);
+  --divider: rgb(255 255 255 / 0.09);
+  --divider-soft: rgb(255 255 255 / 0.06);
+  --edge: rgb(255 255 255 / 0.16);
+  --hover: rgb(255 255 255 / 0.07);
+  --selected: rgb(255 255 255 / 0.11);
+  --accent: #a5b4fc;
+  --accent-text: #c7d2fe;
+  --accent-wash: rgb(129 140 248 / 0.2);
+  --signal: #5b5bf0; /* white count label 5:1 */
+  --signal-text: #c7d2fe;
+  --signal-wash: rgb(129 140 248 / 0.2);
+  --nav-active: rgb(255 255 255 / 0.12);
+  --shadow-popover: 0 0 0 1px rgb(255 255 255 / 0.1), 0 20px 48px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+  :root[data-theme="dark"] & {
+    --frame: #10132b;
+    --surface: #1a1e42;
+  }
 }
 
 @theme inline {

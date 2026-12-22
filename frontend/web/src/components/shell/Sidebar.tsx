@@ -201,7 +201,7 @@ export function Sidebar({
   return (
     <aside
       // Flush to the window, a step off white, one hairline from the content (no floating panels).
-      className="bg-frame border-hairline hidden w-14 shrink-0 flex-col border-r md:sticky md:top-0 md:flex md:h-dvh md:self-start lg:w-[232px] print:!hidden"
+      className="tone-nav bg-frame border-hairline hidden w-14 shrink-0 flex-col border-r md:sticky md:top-0 md:flex md:h-dvh md:self-start lg:w-[232px] print:!hidden"
       aria-label={t("shell.nav.sidebar")}
     >
       <div className="flex h-12 items-center px-2">
