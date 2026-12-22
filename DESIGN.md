@@ -1,11 +1,11 @@
 ---
 # gstack: design-md-format=spec
 name: workspace
-description: A deep indigo sidebar beside a cool grey canvas under white cards with a soft shade, Geist + Inter Tight, slate ink #0F172A, one indigo (#4F46E5) brand and accent, red only for late/blocked/destructive, round buttons, a 6/10/14/18px radius scale; logo: a soft blue-to-violet w that is also a cat's mouth, on a white tile.
+description: A dark charcoal sidebar beside a cool grey canvas under white cards with a soft shade, Geist + Inter Tight, slate ink #0F172A and slate primary buttons, one indigo (#4F46E5) accent, red only for late/blocked/destructive, round buttons, a 6/10/14/18px radius scale; logo: a soft blue-to-violet w that is also a cat's mouth, on a white tile.
 colors:
   ground: "#F3F5FA"
   panel: "#F3F5FA"
-  frame: "#161A3A"
+  frame: "#15171C"
   surface: "#FFFFFF"
   ink: "#0F172A"
   ink-soft: "#334155"
@@ -16,7 +16,7 @@ colors:
   edge: "#D5DBE6"
   hover: "#F1F4F9"
   selected: "#E9EDF5"
-  brand: "#4F46E5"
+  brand: "#0F172A"
   on-brand: "#FFFFFF"
   accent: "#4F46E5"
   accent-text: "#4338CA"
@@ -151,8 +151,8 @@ anything here.
 
 Self-hosted, single-workspace work management (tasks, docs, chat, requests, attendance) with an optional AI layer.
 English first; Vietnamese, Chinese and Spanish are full locales. New features may assume a connected AI ([ADR-0028](docs/adr/0028-ai-first.md)). It is a tool people
-use all day: dense, calm, fast, and it should look like a finished product, not a grey wireframe: the indigo rail and
-brand give it colour, cards have depth, and colour still carries meaning on the canvas.
+use all day: dense, calm, fast, and it should look like a finished product, not a grey wireframe: a dark rail, slate
+text and cards with depth, and one colour (indigo) for what needs attention.
 
 ## Colour
 
@@ -162,12 +162,12 @@ Tokens are semantic CSS variables on `:root` (light) and `[data-theme="dark"]` (
 | Utility | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `bg-ground` / `bg-panel` | `#F3F5FA` | `#0B0D14` / `#0F121A` | sign-in ground, the content canvas |
-| `bg-frame` + `tone-nav` | `#161A3A` | `#10132B` | the sidebar and admin nav: a deep indigo rail; `tone-nav` re-points ink, hover, nav-active… inside it |
+| `bg-frame` + `tone-nav` | `#15171C` | `#0D0F13` | the sidebar and admin nav: a dark charcoal rail; `tone-nav` re-points ink, hover, nav-active… inside it |
 | `bg-surface` | `#FFFFFF` | `#151923` | cards, popovers, dialogs, bars |
 | `text-ink` / `text-ink-soft` / `text-ink-2` | `#0F172A` / `#334155` / `#5A6478` | `#FAFAFA` / `#D4D4D4` / `#A3A3A3` | text, secondary labels, meta (slate) |
 | `border-hairline` / `border-divider` / `border-edge` | `#E3E7EF` / `#E3E7EF` / `#D5DBE6` | `#262B38` / `#232836` / `#313748` | card rings, rules, form fields |
 | `bg-hover` / `bg-selected` | `#F1F4F9` / `#E9EDF5` | `#1C2130` / `#242A3B` | hover fill, selected fill |
-| `bg-brand` / `text-on-brand` | `#4F46E5` / `#FFFFFF` | `#5B5BF0` / `#FFFFFF` | primary buttons (with `shadow-primary`), toggles |
+| `bg-brand` / `text-on-brand` | `#0F172A` / `#FFFFFF` | `#F1F5F9` / `#0F172A` | primary buttons (with `shadow-primary`), toggles |
 | `bg-accent` / `text-accent-text` / `bg-accent-wash` (= `signal`) | `#4F46E5` / `#4338CA` / `#EEF0FF` | `#818CF8` / `#A5B4FC` / `#1E2046` | links in context, progress, "needs you", counts |
 | `text-ok` / `bg-ok-wash`, `bg-ok-fill` | `#157A3A` / `#E3F4EA`, `#22A06B` | `#86EFAC` / `#10261D` | done, on track |
 | `text-warn` / `bg-warn-wash`, `bg-warn-fill` | `#A14A07` / `#FFF4E5`, `#E5732D` | `#FBBF24` / `#2B2210` | at risk, waiting |
@@ -180,8 +180,8 @@ Tokens are semantic CSS variables on `:root` (light) and `[data-theme="dark"]` (
 
 Rules:
 
-- Red is only lateness, blocking or destruction. Green is done. Amber is "at risk" or "waiting". Indigo is the brand
-  and the accent; blue (`sky`) is a kind colour (tasks on the agent map), not the accent.
+- Red is only lateness, blocking or destruction. Green is done. Amber is "at risk" or "waiting". Indigo is the one
+  accent; blue (`sky`) is a kind colour (tasks on the agent map), not the accent.
 - Text on a wash uses that wash's `-text` or semantic token; every text pair passes WCAG AA (4.5:1).
 - Status is shown as text, or a tinted pill (`TaskStatusPill`), never as a dot or ring icon next to the word.
 - The focus ring is a 2px `ink` outline 2px off the element (inset `ink-2` inside rows).
@@ -225,7 +225,7 @@ itself, since a tone mark borrowed from another font is lost or misplaced.
   carry depth: `shadow-popover` for menus, pickers, dialogs and the palette; `shadow-drawer` for drawers;
   `shadow-hero` for the one hero card on a page.
 - Buttons: 32px tall (28px `btnSm`, 36px on phones), round, 14px medium. Default `btn` is white with a ring and a 1px shade
-  (`shadow-button`); `btnPrimary` is `brand` with a top highlight and an indigo shade (`shadow-primary`); `btnGhost` is transparent until hovered; `btnDanger` is solid red for destructive confirms.
+  (`shadow-button`); `btnPrimary` is slate `brand` with a top highlight and a shade (`shadow-primary`); `btnGhost` is transparent until hovered; `btnDanger` is solid red for destructive confirms.
   Icon buttons are 32px circles (28px in dense rows).
 
 ## Layout
@@ -275,7 +275,7 @@ Errors say what went wrong and what to do. No exclamation marks, no emoji in UI 
 
 | Date | Decision |
 | --- | --- |
-| 2026-12-22 | Slate and indigo replace the white-and-grey look, which read as unfinished: a deep indigo sidebar (`tone-nav`), indigo primary buttons and accent, slate text, a cool grey canvas, cards with a soft shade. Supersedes 2026-11-01's palette; Home keeps plain cards (no glow or gradient). |
+| 2026-12-22 | Slate replaces the white-and-grey look, which read as unfinished: a dark charcoal sidebar (`tone-nav`), slate primary buttons, one indigo accent, slate text, a cool grey canvas, cards with a soft shade. Supersedes 2026-11-01's palette; Home keeps plain cards (no glow or gradient). |
 | 2026-11-11 | No eyebrow over a title: the short rule with a small-caps line (the date, the section's group) is gone from every page head. Small-caps labels remain only inside cards ("Do now"). A tabs row starts 20px under the top bar on every page. |
 | 2026-11-11 | Home: the greeting with the week in one sentence, then the ask bar (only with a company AI) as the first thing on the page, then "Do now" beside today's ring, then the tiles. Plain white cards: no glow, dot grid or gradient on Home; red only on the late label. On AI › Ask the composer sits under the greeting while the thread is empty. A run's pipeline is a track of round nodes with the stage's facts in a side column. |
 | 2026-11-08 | One design file: this document replaces the earlier stacked "refresh" sections. 12px minimum text, the 6/10/14/18 radius scale, 32px buttons. |

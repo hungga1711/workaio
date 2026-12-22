@@ -1409,10 +1409,6 @@ export const en = {
       done: "Done",
       failed: "Failed",
       blocks: "Waits on",
-      task: "Task",
-      run: "Agent run",
-      ask: "Questions",
-      link: "Linked work",
     },
     f: {
       status: "Status",

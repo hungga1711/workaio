@@ -1491,10 +1491,6 @@ export const es: Catalog = {
       done: "Hecho",
       failed: "Falló",
       blocks: "Depende de",
-      task: "Tarea",
-      run: "Ejecución",
-      ask: "Preguntas",
-      link: "Trabajo vinculado",
     },
     f: {
       status: "Estado",

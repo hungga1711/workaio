@@ -11,7 +11,7 @@ const btnBase =
 /** Default (secondary): white with the field edge and a hairline shade, ink text; it reads as a button on a
  * white card as well as on the grey canvas, where a grey fill looked like a disabled block ("Từ chối", "Chấm công vào"). */
 export const btn = `${btnBase} border-transparent bg-surface text-ink shadow-button hover:bg-hover hover:shadow-[0_0_0_1px_var(--edge),0_1px_2px_rgb(15_23_42/0.06)] active:bg-selected`;
-/** Primary: the brand indigo with a white label ("Tạo mới", "Duyệt"), a top highlight and a coloured shade under it. */
+/** Primary: slate with a white label ("Tạo mới", "Duyệt"), a top highlight and a shade under it. */
 export const btnPrimary = `${btnBase} border-transparent bg-brand text-on-brand shadow-primary hover:bg-brand/90 active:bg-brand`;
 /** Destructive confirm (suspend, cancel a series, deactivate): solid red with a white label. */
 export const btnDanger = `${btnBase} border-transparent bg-danger-fill text-white hover:bg-danger-fill/90`;

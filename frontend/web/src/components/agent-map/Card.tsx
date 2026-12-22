@@ -4,16 +4,17 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { Avatar, useDirectory } from "@/lib/people";
 import { cx } from "@/lib/ui";
 import { BotIcon, CheckIcon, ClockIcon, HelpIcon, LinkIcon, MinusIcon, PlusIcon, WorkIcon } from "@/components/app/icons";
-import { DOT, type Tone } from "@/components/ui/Bento";
+import { TONE, type Tone } from "@/components/ui/Bento";
 import { STEP_ICON, STEP_TONE } from "@/components/workflows/bits";
 import { duration } from "@/components/workflows/Graph";
 import type { MapNode, Placed } from "./model";
 
 /*
- * How the agent map looks: each kind of card has its colour (a task blue, an agent run violet, a step its kind's
- * colour as on the workflow pages, a question round orange, linked work rose), shown as a rail down its left edge and a
- * solid icon tile; its state rings the card (working blue with a halo, waiting for people orange, failed red, done
- * green) and colours the connector that leads to it.
+ * How the agent map looks: quiet by default, colour only where something needs a look. Each kind of card has a soft
+ * icon tile in its colour (a task blue, an agent run violet, a step its kind's colour as on the workflow pages, a
+ * question round orange, linked work rose). Cards that are working, waiting for people or failed get a coloured ring
+ * with a halo and a coloured, moving connector; done and not-started cards stay white with grey connectors, their
+ * state in the pill.
  */
 
 export type State = "running" | "waiting" | "failed" | "done" | "pending";
@@ -64,7 +65,7 @@ const RING: Record<State, string> = {
   running: "ring-2 ring-accent shadow-[0_0_0_5px_var(--accent-wash),var(--shadow-lift)]",
   waiting: "ring-2 ring-warn-fill/70 shadow-[0_0_0_5px_var(--warn-wash),var(--shadow-lift)]",
   failed: "ring-2 ring-block/70 shadow-[0_0_0_5px_var(--block-wash),var(--shadow-lift)]",
-  done: "ring-1 ring-ok-fill/35 shadow-lift",
+  done: "ring-1 ring-hairline shadow-card",
   pending: "ring-1 ring-hairline shadow-card",
 };
 /** The connector into a card, by the card's state. */
@@ -72,7 +73,7 @@ export const EDGE: Record<State, { stroke: string; dash?: string; flow?: boolean
   running: { stroke: "stroke-accent", dash: "6 8", flow: true },
   waiting: { stroke: "stroke-warn-fill", dash: "6 8", flow: true },
   failed: { stroke: "stroke-block" },
-  done: { stroke: "stroke-ok-fill/60" },
+  done: { stroke: "stroke-ink-2/45" },
   pending: { stroke: "stroke-ink-2/30", dash: "3 5" },
 };
 /** The same state as a fill (the minimap, the legend, the status dot). */
@@ -80,8 +81,8 @@ export const FILL: Record<State, string> = {
   running: "fill-accent",
   waiting: "fill-warn-fill",
   failed: "fill-block",
-  done: "fill-ok-fill",
-  pending: "fill-ink-2/30",
+  done: "fill-ink-2/45",
+  pending: "fill-ink-2/20",
 };
 const DOT_STATE: Record<State, string> = {
   running: "bg-accent",
@@ -122,7 +123,6 @@ export function Card({
   const t = useT();
   const n = p.node;
   const state = nodeState(n);
-  const tone = nodeTone(n);
   const canOpen = n.kind === "task" && n.more && !opened;
   return (
     <div className="group absolute" style={{ left: p.x, top: p.y, width: p.w, height: p.h }}>
@@ -133,13 +133,12 @@ export function Card({
         onClick={onSelect}
         aria-pressed={selected}
         className={cx(
-          "bg-surface relative flex size-full min-w-0 flex-col items-stretch justify-center gap-1.5 overflow-hidden rounded-[14px] py-2.5 pl-4 pr-3 text-left transition-[box-shadow,transform] duration-200 motion-safe:hover:-translate-y-0.5",
+          "bg-surface relative flex size-full min-w-0 flex-col items-stretch justify-center gap-1.5 overflow-hidden rounded-[14px] py-2.5 pl-3.5 pr-3 text-left transition-[box-shadow,transform] duration-200 motion-safe:hover:-translate-y-0.5",
           RING[state],
           selected && "!ring-accent !ring-[3px]",
           match && !selected && "!ring-warn-fill !ring-[3px]",
         )}
       >
-        <span aria-hidden="true" className={cx("absolute inset-y-0 left-0 w-1.5", DOT[tone])} />
         <CardBody n={n} state={state} />
       </button>
       {p.children.length ? (
@@ -150,7 +149,7 @@ export function Card({
           aria-expanded={!collapsed}
           className={cx(
             "absolute -right-3 top-1/2 z-[2] grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-full px-1 text-[11px] font-semibold tabular-nums shadow-[var(--shadow-card)] ring-2 ring-[var(--surface)]",
-            collapsed ? cx(DOT[tone], "text-on-brand") : "bg-surface text-ink-2 hover:text-ink",
+            collapsed ? "bg-ink text-surface" : "bg-surface text-ink-2 hover:text-ink",
           )}
         >
           {collapsed ? p.children.length : <MinusIcon className="size-3" aria-hidden="true" />}
@@ -175,14 +174,7 @@ export function Card({
 /** The kind's solid icon tile. */
 function Tile({ tone, children, size = "md" }: { tone: Tone; children: React.ReactNode; size?: "sm" | "md" }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cx(
-        "text-on-brand grid shrink-0 place-items-center rounded-lg shadow-[inset_0_-1px_0_rgb(0_0_0/0.15)]",
-        DOT[tone],
-        size === "sm" ? "size-6 [&_svg]:size-3.5" : "size-8 [&_svg]:size-4",
-      )}
-    >
+    <span aria-hidden="true" className={cx("grid shrink-0 place-items-center rounded-lg", TONE[tone], size === "sm" ? "size-6 [&_svg]:size-3.5" : "size-8 [&_svg]:size-4")}>
       {children}
     </span>
   );
@@ -380,21 +372,8 @@ export function Minimap({
 export function Legend() {
   const t = useT();
   const states: State[] = ["running", "waiting", "done", "failed"];
-  const kinds: { tone: Tone; label: string }[] = [
-    { tone: "sky", label: t("agentMap.legend.task") },
-    { tone: "violet", label: t("agentMap.legend.run") },
-    { tone: "tangerine", label: t("agentMap.legend.ask") },
-    { tone: "rose", label: t("agentMap.legend.link") },
-  ];
   return (
     <div className="bg-surface/90 shadow-card ring-hairline text-ink-2 absolute left-3 top-3 hidden flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-[11px] ring-1 backdrop-blur md:flex">
-      {kinds.map((k) => (
-        <span key={k.label} className="inline-flex items-center gap-1.5">
-          <span className={cx("size-2.5 rounded-[3px]", DOT[k.tone])} />
-          {k.label}
-        </span>
-      ))}
-      <span className="bg-hairline h-3 w-px" />
       {states.map((s) => (
         <span key={s} className="inline-flex items-center gap-1.5">
           <span className={cx("size-2 rounded-full", DOT_STATE[s])} />

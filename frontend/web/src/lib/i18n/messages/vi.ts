@@ -1400,7 +1400,7 @@ export const vi: Catalog = {
     log: "Log",
     state: { pending: "Chưa chạy", running: "Đang làm", done: "Xong", failed: "Lỗi", waiting: "Chờ người", skipped: "Bỏ qua" },
     outcome: { open: "Đang chờ trả lời", answered: "Đã trả lời", skipped: "AI tự quyết", cancelled: "Đã hủy" },
-    legend: { working: "Đang làm", waiting: "Chờ người", done: "Xong", failed: "Lỗi", blocks: "Phụ thuộc", task: "Task", run: "Lượt agent", ask: "Hỏi đáp", link: "Liên kết" },
+    legend: { working: "Đang làm", waiting: "Chờ người", done: "Xong", failed: "Lỗi", blocks: "Phụ thuộc" },
     f: {
       status: "Trạng thái",
       assignee: "Người nhận",

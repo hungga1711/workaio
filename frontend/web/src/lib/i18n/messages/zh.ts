@@ -1439,7 +1439,7 @@ export const zh: Catalog = {
     log: "日志",
     state: { pending: "未开始", running: "进行中", done: "完成", failed: "失败", waiting: "等待人工", skipped: "已跳过" },
     outcome: { open: "等待回答", answered: "已回答", skipped: "由 AI 决定", cancelled: "已取消" },
-    legend: { working: "进行中", waiting: "等待人工", done: "完成", failed: "失败", blocks: "依赖", task: "任务", run: "Agent 运行", ask: "问答", link: "关联工作" },
+    legend: { working: "进行中", waiting: "等待人工", done: "完成", failed: "失败", blocks: "依赖" },
     f: {
       status: "状态",
       assignee: "负责人",
