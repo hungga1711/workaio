@@ -510,7 +510,8 @@ async function leave() {
       leavePolicy: { autoGrant: true, typeCode: "annual", defaultDays: 25, prorate: false, seniority: false, carryOverMax: 5 },
     }),
   );
-  await api("owner", "POST", "/api/employee/leave/balances/bulk", { type: "annual", year, entitledDays: 25, onlyMissing: false });
+  // Next year's too: seeded in late December, leave a week or two ahead falls in January.
+  for (const y of [year, year + 1]) await api("owner", "POST", "/api/employee/leave/balances/bulk", { type: "annual", year: y, entitledDays: 25, onlyMissing: false });
   for (let [ref, type, from, to, status, reason] of LEAVE) {
     const who = at(ref);
     [from, to] = [workday(from), workday(to)];
