@@ -6,7 +6,7 @@ assistants via the browser extension), the safety net and topics, the prompt lib
 computers, the AI visibility/retention policy, and the company's AI provider and MCP connections. AI is optional: with
 no connection configured these tables simply stay empty.
 
-Schema `ai` of the `workspace` database; the server connects as `workspace_ai`. Baseline:
+Schema `ai` of the `workaio` database; the server connects as `workspace_ai`. Baseline:
 `backend/server/migrations/ai/001_baseline.sql`; later files `002`–`020` in the same folder (two files share the
 number `008`: `008_demo_data.sql` and `008_prompt_library_original.sql`; the runner applies them by name).
 
@@ -143,7 +143,7 @@ Kept apart from `ai_conversations` so no oversight or AI Insights query reads th
 
 ### `ai_content_views`
 Who opened the full text of someone's AI conversation. No longer written since 2026-11-11 (migration 013,
-[ADR 0027](../adr/0027-nobody-reads-prompts.md)): nobody but the person reads their prompts. The person's data export
+[why](../architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts)): nobody but the person reads their prompts. The person's data export
 still lists old rows, and erasing a conversation deletes its rows.
 `id`, `viewer_id`, `user_id`, `conversation_id`, `at`. PK `id`; no FK. Indexes `ai_content_views_user_idx (user_id,
 at DESC)`, `ai_content_views_conv_idx (conversation_id)`, `ai_content_views_at_idx (at)`. Pruned daily by

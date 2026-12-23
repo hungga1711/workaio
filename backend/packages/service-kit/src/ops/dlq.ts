@@ -19,7 +19,7 @@ export const DLQ_SCHEMAS = [...EVENT_SCHEMAS, "search"] as const;
 
 /** The database as the owner role (same variable as `migrate`). */
 function opsDatabaseUrl(): string {
-  return process.env.MIGRATE_DATABASE_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workspace";
+  return process.env.MIGRATE_DATABASE_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workaio";
 }
 
 export interface DlqSummary {

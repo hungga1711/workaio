@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { io as ioClient, type Socket } from "socket.io-client";
-import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { resetTestDatabase } from "../test-db.js";
 import { sendScheduled } from "../../src/modules/chat/scheduled.js";
@@ -60,9 +60,9 @@ let secret: string;
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
   // Members chat knows about (normally from identity.member.joined events).
-  const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dchat");
+  const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
   await owner.connect();
   for (const u of ["minh", "lan", "huy"]) await owner.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [u]);
   await owner.end();
@@ -278,7 +278,7 @@ describe("chat", () => {
     expect((await call(server.url, minh, "GET", "/scheduled")).body.scheduled).toHaveLength(2);
     await call(server.url, minh, "DELETE", `/scheduled/${other.id}`);
     // Its time comes.
-    const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dchat");
+    const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
     await owner.connect();
     await owner.query("UPDATE scheduled_messages SET send_at = now() - interval '1 minute' WHERE id = $1", [s.id]);
     await owner.end();

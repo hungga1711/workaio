@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { INestApplication } from "@nestjs/common";
-import { moduleUrl, PRINCIPAL_HEADER, signInternalToken } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { moduleUrl, PRINCIPAL_HEADER, signInternalToken } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { DEFAULT_ROLES } from "../../src/modules/identity/catalog.js";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "../../src/modules/ai/providers.js";

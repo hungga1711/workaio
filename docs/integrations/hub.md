@@ -103,7 +103,7 @@ An integration is one file. You write no frontend, no SQL and no HTTP plumbing.
    `providers.test.ts` runs the same contract over every registered provider; you add no test code.
 
 ```bash
-pnpm --filter @workspace/server exec vitest run src/modules/work/integrations
+pnpm --filter @workaio/server exec vitest run src/modules/work/integrations
 ```
 
 ### The card

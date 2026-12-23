@@ -1,6 +1,5 @@
 "use client";
 
-import { useFeature } from "@/lib/features-context";
 import { topicLabel, sourceLabel, sensitiveLabel } from "@/lib/ai-labels";
 import Link from "next/link";
 import { useFormat, useT } from "@/lib/i18n/client";
@@ -48,10 +47,8 @@ export function PersonView({
   // AI use is part of a person's picture only while the company records it (Admin › AI, extension monitoring).
   const monitoring = useAiMonitoring();
   const name = profile.displayName || person?.displayName || dir.name(userId);
-  // The team view is AI › Tiến độ: without the AI destination (left out at deploy time) the way back is the task list.
-  const hasAi = useFeature("ai");
-  const back =
-    hasAi && (access === "manager" || access === "everyone") ? { href: "/app/ai/progress", label: t("work.page.team") } : { href: "/app/work", label: t("shell.nav.tasks") };
+  // Managers come here from Home (who needs a hand, the team tile); everyone else from the task list.
+  const back = access === "manager" || access === "everyone" ? { href: "/app/home", label: t("shell.nav.home") } : { href: "/app/work", label: t("shell.nav.tasks") };
   const open = person?.tasks.filter((x) => x.status !== "done") ?? [];
   const topics = (ai?.conversations ?? []).reduce<Record<string, number>>((acc, c) => ((acc[c.topic] = (acc[c.topic] ?? 0) + c.prompts), acc), {});
   const sources = (ai?.conversations ?? []).reduce<Record<string, number>>((acc, c) => ((acc[c.source] = (acc[c.source] ?? 0) + c.prompts), acc), {});

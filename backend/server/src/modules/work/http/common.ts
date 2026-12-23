@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
-import { requirePrincipal } from "@workspace/service-kit";
+import { requirePrincipal } from "@workaio/service-kit";
 import type { Request } from "express";
 import { z } from "zod";
-import { isoDateTime, taskPriority, taskStatus } from "@workspace/contracts";
+import { isoDateTime, taskPriority, taskStatus } from "@workaio/contracts";
 import { Conflict, Forbidden, Invalid, NotFound } from "../errors.js";
 
 export const POOL = Symbol("POOL");
@@ -32,7 +32,7 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// The task enums are part of the public API (@workspace/contracts), shared with the MCP tools and OpenAPI.
+// The task enums are part of the public API (@workaio/contracts), shared with the MCP tools and OpenAPI.
 export const statusEnum = taskStatus;
 /** The statuses a board column can stand for (cancelled has no column). */
 export const columnStatusEnum = z.enum(["todo", "in_progress", "review", "done"]);

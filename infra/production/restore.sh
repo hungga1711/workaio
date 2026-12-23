@@ -21,6 +21,9 @@ if [ ! -f .env ] && [ -f "$src/env" ]; then
   echo "restore: .env from the backup"
   (umask 077 && cp "$src/env" .env)
 fi
+# The application's database: `workaio`, or what .env names (`workspace` on installations made before 1.2).
+db=${PG_DATABASE:-$(sed -n 's/^PG_DATABASE=//p' .env 2> /dev/null | tail -n 1)}
+db=${db:-workaio}
 if [ "$yes" != --yes ]; then
   printf 'Restore %s into compose project in %s? [y/N] ' "$src" "$(pwd)"
   read -r answer
@@ -36,7 +39,7 @@ echo "restore: starting postgres"
 dc up -d postgres
 # Over TCP: on an empty volume the socket already answers while the init scripts run on a temporary server.
 i=0
-until dc exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d workspace -q 2> /dev/null; do
+until dc exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d "$db" -q 2> /dev/null; do
   i=$((i + 1))
   [ $i -lt 60 ] || {
     echo "restore: postgres did not start" >&2
@@ -44,14 +47,14 @@ until dc exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d workspace -q 2>
   }
   sleep 2
 done
-tables=$(dc exec -T postgres psql -U postgres -d workspace -tAc "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+tables=$(dc exec -T postgres psql -U postgres -d "$db" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
 if [ "$tables" != 0 ]; then
   echo "restore: the database already has $tables tables; restore only into empty volumes (docker compose down -v first)" >&2
   exit 1
 fi
 
 echo "restore: database"
-dc exec -T postgres pg_restore -U postgres -d workspace --exit-on-error < "$src/db.dump"
+dc exec -T postgres pg_restore -U postgres -d "$db" --exit-on-error < "$src/db.dump"
 
 if [ -f "$src/files.tgz" ]; then
   if grep -q '^storage: local' "$src/manifest.txt" 2> /dev/null; then

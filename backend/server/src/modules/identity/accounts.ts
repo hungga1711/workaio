@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
-import { emailLayout, type Mailer } from "@workspace/service-kit";
+import { emailLayout, type Mailer } from "@workaio/service-kit";
 
 export type TokenPurpose = "reset" | "activate";
 const TTL: Record<TokenPurpose, number> = { reset: 60 * 60_000, activate: 7 * 24 * 3600_000 };
@@ -117,5 +117,5 @@ export async function sendAddedEmail(mailer: Mailer, appUrl: string, input: { to
   await mailer.send({ to: input.to, subject: m.addedSubject(input.workspace), html, text });
 }
 
-/** The password rule lives in @workspace/shared: platform checks it too, when `/setup` creates the first account. */
-export { passwordProblem } from "@workspace/shared";
+/** The password rule lives in @workaio/shared: platform checks it too, when `/setup` creates the first account. */
+export { passwordProblem } from "@workaio/shared";

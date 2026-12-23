@@ -17,7 +17,6 @@ import { WorkspaceLogo } from "@/components/shell/WorkspaceHeader";
 import { StatusScreen } from "@/components/ui/StatusScreen";
 import { btnGhost, btnPrimary, btnSm, cx, skeleton } from "@/lib/ui";
 import { PageSkeleton } from "@/components/ui/PageSkeleton";
-import { DemoBanner } from "@/components/shell/DemoBanner";
 import { MotionProvider } from "@/components/app/MotionProvider";
 import { FeaturesProvider } from "@/lib/features-context";
 
@@ -174,7 +173,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <I18nScope area="admin">
       {/* Dialogs (Modal) are motion `m` elements: without the features they keep their initial opacity 0. */}
       <MotionProvider>
-        <DemoBanner />
         {/* The frame waits on members and the workspace: show its outline at once instead of a blank page. */}
         <Suspense fallback={<AdminFrameSkeleton />}>
           <AdminLayoutInner>{children}</AdminLayoutInner>

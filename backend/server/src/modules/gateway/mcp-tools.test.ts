@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Principal } from "@workspace/shared";
-import { PUBLIC_API } from "@workspace/contracts";
+import type { Principal } from "@workaio/shared";
+import { PUBLIC_API } from "@workaio/contracts";
 import { summarizeInsights, TOOL_FEATURE, TOOL_NEEDS, TOOLS, toolsFor, type Call, type ToolContext } from "./mcp-tools.js";
 import { callTool } from "./mcp.js";
 

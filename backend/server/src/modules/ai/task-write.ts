@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, HttpException, Inject, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { assertAllowed, kv, logger, parse, requirePrincipal } from "@workspace/service-kit";
+import { assertAllowed, kv, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { guardAi } from "./budgets.js";
 import { detectLang, type Lang } from "./local-model.js";

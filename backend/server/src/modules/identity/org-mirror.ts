@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { asKnown, type EventEnvelope } from "@workspace/contracts";
+import { asKnown, type EventEnvelope } from "@workaio/contracts";
 
 export const ORG_TOPICS = ["workspace.employee.profile"];
 

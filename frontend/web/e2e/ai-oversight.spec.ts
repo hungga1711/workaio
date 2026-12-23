@@ -147,8 +147,8 @@ test("AI oversight: company assistant + ChatGPT per person and department, polic
   expect(ask.toolCalls).toContain("team_ai_usage");
   expect(ask.answer).toContain("Phan Lan");
 
-  // The person page joins work and AI (an old Đội ngũ link to a person lands there).
-  await owner.goto(`/app/work?tab=team&u=${lanId}`);
+  // The person page joins work and AI.
+  await owner.goto(`/app/work/people/${lanId}`);
   await expect(owner.getByRole("heading", { level: 1, name: "Phan Lan" })).toBeVisible();
   await expect(owner.getByText("Hoàn thiện API hoá đơn")).toBeVisible();
   await expect(owner.getByText("“Còn phần xuất hoá đơn điện tử”")).toBeVisible();

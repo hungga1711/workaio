@@ -1,8 +1,8 @@
 import { Body, Controller, ForbiddenException, Get, HttpException, Inject, NotFoundException, Param, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { agentOnBehalfOf, appendToOutbox, authorize, newId, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, logger, parse, requirePrincipal, ServiceCallError } from "@workspace/service-kit";
+import { agentOnBehalfOf, appendToOutbox, authorize, newId, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, logger, parse, requirePrincipal, ServiceCallError } from "@workaio/service-kit";
 import { meteredGenerate, parseJson, replyLanguage, runAgent, SYSTEM_RULES, untrusted, type Deps } from "./runtime.js";
 import { requestLocale } from "./locale.js";
 import { briefSystem, briefUser, EXTRACT_SYSTEM, extractUser, threadUser } from "./prompts.js";

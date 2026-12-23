@@ -43,7 +43,7 @@ export const topicOf = (t: EventType): string => `workspace.${EVENTS[t].aggregat
 
 export class UnknownEventTypeError extends Error {
   constructor(readonly eventType: string) {
-    super(`event type ${eventType} is not registered in @workspace/contracts (backend/packages/contracts/src/events)`);
+    super(`event type ${eventType} is not registered in @workaio/contracts (backend/packages/contracts/src/events)`);
     this.name = "UnknownEventTypeError";
   }
 }

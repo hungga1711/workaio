@@ -1,4 +1,4 @@
-import { authorize, type Principal } from "@workspace/shared";
+import { authorize, type Principal } from "@workaio/shared";
 
 /**
  * Who sees and changes what in the prompt library, kept apart from SQL so the rules are tested alone.

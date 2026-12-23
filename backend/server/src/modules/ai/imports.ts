@@ -2,8 +2,8 @@ import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundExc
 import type { Request } from "express";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { newId, withTransaction } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { newId, withTransaction } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { bumpHourlyStats } from "./hourly-stats.js";
 import { detectSensitive, titleFrom } from "./insight.js";

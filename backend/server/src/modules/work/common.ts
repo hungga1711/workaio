@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
-import { appendToOutbox, authorize, getRequestContext, newId, type Principal, type Resource } from "@workspace/shared";
+import { appendToOutbox, authorize, getRequestContext, newId, type Principal, type Resource } from "@workaio/shared";
 import { Forbidden } from "./errors.js";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
 
 export async function emit<T extends EventType>(c: PoolClient, eventType: T, aggregateType: string, aggregateId: string, payload: EventPayloadInput<T>) {
   const { actorId } = getRequestContext();

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/client";
@@ -131,8 +132,11 @@ export function WorkflowsView({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <header className="flex flex-wrap items-start gap-x-5 gap-y-3">
         <div className="min-w-0 flex-1 basis-64">
-          <h2 className="text-ink m-0 text-xl font-semibold tracking-[-0.02em]">{t("workflows.title")}</h2>
-          <p className="text-ink-2 m-0 mt-0.5 max-w-2xl text-[13px]">{k("lead")}</p>
+          {/* What a workflow is sits behind the ⓘ; the cards below show it. */}
+          <h2 className="text-ink m-0 flex items-center gap-1.5 text-xl font-semibold tracking-[-0.02em]">
+            {t("workflows.title")}
+            <InfoTip text={k("lead")} />
+          </h2>
           {showRunners ? (
             <Link href="/app/ai/connect" className="text-ink-2 hover:text-ink mt-1.5 inline-flex items-center gap-1.5 text-xs no-underline [&_svg]:size-3.5">
               <TerminalIcon />
@@ -172,9 +176,10 @@ export function WorkflowsView({
       </header>
 
       {aiOn ? null : (
-        <p className="text-ink-2 m-0 -mt-2 flex max-w-3xl items-start gap-2 text-xs">
-          <InfoIcon className="size-4 shrink-0" />
-          {t("workflows.noAi")}
+        <p className="text-ink-2 m-0 -mt-3 flex items-center gap-1.5 text-xs">
+          <span className="bg-warn size-1.5 rounded-full" aria-hidden="true" />
+          {t("workflows.noAiShort")}
+          <InfoTip text={t("workflows.noAi")} />
         </p>
       )}
 
@@ -227,7 +232,7 @@ export function WorkflowsView({
       {/* What waits on me comes first, whatever the tab: each question or approval opens its conversation in chat. */}
       {mine.length ? (
         <section aria-labelledby="wf-wait-h" className="bg-warn-wash ring-warn/20 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-4 py-3 ring-1 ring-inset">
-          <span className="bg-warn grid size-7 shrink-0 place-items-center rounded-lg text-[13px] font-semibold tabular-nums text-white">{mine.length}</span>
+          <span className="bg-warn-fill grid size-7 shrink-0 place-items-center rounded-lg text-[13px] font-semibold tabular-nums text-white">{mine.length}</span>
           <h2 id="wf-wait-h" className="text-ink m-0 min-w-0 flex-1 basis-40 text-sm font-medium">
             {t("workflows.waitingBar", { count: mine.length })}
           </h2>

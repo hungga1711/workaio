@@ -1,9 +1,9 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from "@nestjs/common";
-import { parse, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
-import { isoDateTime } from "@workspace/contracts";
+import { isoDateTime } from "@workaio/contracts";
 import { NotFound } from "../errors.js";
 import { buildTemplate, templateName, TEMPLATES } from "../whiteboard-templates.js";
 import { boardDetail, boardLinks, boardTextFor, createBoard, deleteBoard, getBoard, listBoards, saveScene, tasksFromStickies, updateBoard } from "../whiteboards.js";

@@ -2,8 +2,8 @@ import { Body, Controller, Get, HttpCode, HttpException, Inject, NotFoundExcepti
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, kv, logger, PRINCIPAL_HEADER, requirePrincipal, serviceFetch, signInternalToken } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, kv, logger, PRINCIPAL_HEADER, requirePrincipal, serviceFetch, signInternalToken } from "@workaio/service-kit";
 import { openDm, postMessage } from "./domain.js";
 import type { Realtime } from "./realtime.js";
 

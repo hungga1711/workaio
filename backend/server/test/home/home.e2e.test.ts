@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { EventBus, migrate, signInternalToken, PRINCIPAL_HEADER, startConsumer, startOutboxRelay, S3Storage, type EventConsumer, type OutboxRelay } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workspace/shared";
-import type { EventEnvelope } from "@workspace/contracts";
+import { EventBus, migrate, signInternalToken, PRINCIPAL_HEADER, startConsumer, startOutboxRelay, S3Storage, type EventConsumer, type OutboxRelay } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workaio/shared";
+import type { EventEnvelope } from "@workaio/contracts";
 import { createHomeApp } from "../../src/modules/home/app.js";
 import { HOME_TOPICS, project } from "../../src/modules/home/projector.js";
 import { sendInstantPushes, sendMorningPushes } from "../../src/modules/home/push.js";
@@ -59,20 +59,20 @@ beforeAll(async () => {
     ["work", "../../migrations/work"],
     ["chat", "../../migrations/chat"],
   ] as const) {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL(dir, import.meta.url)), db);
+    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
   }
   // Chat only adds workspace members to conversations; register the test users as known members.
-  const chatDb = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dchat");
+  const chatDb = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
   await chatDb.connect();
   for (const id of ["minh", "lan"]) await chatDb.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
   await chatDb.end();
-  homePool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workspace_test", max: 10 });
+  homePool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 10 });
   // A workspace set up in Vietnamese: people who never picked a language get its texts (the default is English).
   await homePool.query("INSERT INTO workspace_settings (timezone, version, locale) VALUES ('Asia/Ho_Chi_Minh', 0, 'vi') ON CONFLICT (singleton) DO UPDATE SET locale = 'vi'");
   home = await createHomeApp({ pool: homePool, ai: null, internalSecret: SECRET });
   await home.listen(0);
   urls.home = (await home.getUrl()).replace("[::1]", "127.0.0.1");
-  const workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 10 });
+  const workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 10 });
   work = await createWorkApp({
     pool: workPool,
     storage: new S3Storage({

@@ -17,7 +17,6 @@ import { StatusProvider } from "@/lib/status";
 import { CallListener } from "@/components/call/CallListener";
 import { AskLauncher } from "@/components/ai/panel/AskLauncher";
 import { Suspense } from "react";
-import { DemoBanner } from "@/components/shell/DemoBanner";
 import { freshSession } from "@/lib/session";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/core";
@@ -123,7 +122,6 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
                   <Suspense>
                     <TopProgress />
                   </Suspense>
-                  <DemoBanner />
                   <div className="bg-panel flex min-h-dvh print:block">
                     <Sidebar
                       workspace={workspace.config.branding.displayName}
@@ -132,7 +130,6 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
                       channels={chat.channels}
                       memberCount={members.total}
                       user={user}
-                      insightsOnly={Boolean(workspace.features?.insightsOnly)}
                     />
                     {/* The content: white and flush, a hairline from the sidebar; no floating panel. */}
                     {/* ScreenTitleProvider: pages hand the top bar an entity's name and their phone switcher (one title per screen). */}
@@ -152,7 +149,7 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
                       </div>
                     </ScreenTitleProvider>
                   </div>
-                  <BottomTabs mentions={chat.channels.some((c) => c.mentions > 0)} insightsOnly={Boolean(workspace.features?.insightsOnly)} />
+                  <BottomTabs mentions={chat.channels.some((c) => c.mentions > 0)} />
                   <CallListener me={session.userId} />
                   {/* Ask AI beside any screen (⌘J); loads on first use. */}
                   <AskLauncher />

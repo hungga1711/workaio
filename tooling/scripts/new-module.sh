@@ -10,7 +10,7 @@ mkdir -p "$d/src/modules/$m" "$d/migrations/$m" "$d/test/$m"
 [ -f "$d/src/modules/$m/start.ts" ] || cat > "$d/src/modules/$m/start.ts" <<TS
 import type { RequestListener } from "node:http";
 import { join } from "node:path";
-import { migrate, type ModuleContext } from "@workspace/service-kit";
+import { migrate, type ModuleContext } from "@workaio/service-kit";
 
 /** $m (schema \`$m\`): migrate, build the Nest app, start its events and jobs, return its HTTP handler. */
 export async function start$m(ctx: ModuleContext): Promise<RequestListener> {

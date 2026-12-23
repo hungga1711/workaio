@@ -81,7 +81,7 @@ const GOTO: { label: MessageKey; href: string; words: string; admin?: boolean }[
   { label: "shell.nav.messages", href: "/app/chat", words: "tin nhan hop thu inbox chat direct messages" },
   { label: "shell.nav.unreadMessages", href: "/app/chat/unreads", words: "chua doc unread tin nhan moi" },
   { label: "shell.nav.tasks", href: "/app/work/tasks", words: "viec task du an project kanban" },
-  { label: "shell.nav.aiHub", href: "/app/ai/progress", words: "ai tien do hoi dap ap dung goi y insights progress ask adoption" },
+  { label: "shell.nav.aiHub", href: "/app/ai/processes", words: "ai quy trinh processes hoi dap ap dung goi y insights ask adoption workflow" },
   { label: "shell.nav.docs", href: "/app/work/docs", words: "tai lieu docs tep files drive" },
   { label: "shell.nav.whiteboards", href: "/app/work/whiteboards", words: "bang trang whiteboard so do ve sticky giay nho" },
   { label: "shell.nav.calendar", href: "/app/work/calendar", words: "lich calendar cuoc hop" },

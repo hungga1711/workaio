@@ -1,5 +1,5 @@
-import { type ObjectStorage } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { type ObjectStorage } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, EncodedFileType, RoomServiceClient, S3Upload, TrackSource } from "livekit-server-sdk";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { PoolClient } from "pg";

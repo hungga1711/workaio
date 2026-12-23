@@ -17,8 +17,8 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
-import { parse, requirePrincipal } from "@workspace/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { redact, titleFrom } from "./insight.js";
 import { keywordsOf } from "./monitor-intake.js";

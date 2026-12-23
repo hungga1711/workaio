@@ -1,9 +1,9 @@
 import pg from "pg";
 
 // Dev-only credentials from infra/local (postgres/init.sql).
-const OWNER_URL = process.env.WORKSPACE_OWNER_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workspace";
-const APP_URL = process.env.WORKSPACE_APP_URL ?? "postgres://workspace_app:app_pw@localhost:5432/workspace";
-export const SUPER_URL = process.env.WORKSPACE_SUPER_URL ?? "postgres://postgres:postgres@localhost:5432/workspace";
+const OWNER_URL = process.env.WORKSPACE_OWNER_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workaio";
+const APP_URL = process.env.WORKSPACE_APP_URL ?? "postgres://workspace_app:app_pw@localhost:5432/workaio";
+export const SUPER_URL = process.env.WORKSPACE_SUPER_URL ?? "postgres://postgres:postgres@localhost:5432/workaio";
 
 /** Fixture schema: one plain table plus the outbox (the columns appendToOutbox writes). */
 export async function resetSchema(): Promise<void> {

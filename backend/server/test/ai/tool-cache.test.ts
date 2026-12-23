@@ -12,8 +12,8 @@ import {
   type EventConsumer,
   type OutboxRelay,
   type ServiceClient,
-} from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+} from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { DEFAULT_ROLES } from "../../src/modules/identity/catalog.js";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { afterCall, cachedRead, clearOnChanges, markTools, setToolCache } from "../../src/modules/ai/tool-cache.js";
@@ -61,9 +61,9 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 4 });
+  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 4 });
   const ai = { request: async () => ({ text: "unused" }) } as unknown as ServiceClient;
   // Never used here (no files); the app needs one.
   const storage = new S3Storage({

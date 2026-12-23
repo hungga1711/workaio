@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
-import { migrate, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { migrate, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import { LocalProvider } from "../../src/modules/ai/providers.js";
 
@@ -44,7 +44,7 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 const q = <R>(sql: string, args: unknown[] = []) => withTransaction(pool, async (c) => (await c.query(sql, args)).rows as R[]);
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
   // Employee module stand-in: the directory the oversight audience is built from.
   employees = createServer((_req, res) => {
     res.setHeader("content-type", "application/json");

@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { appendToOutbox, authorize, newId, settingsChanges, type Principal } from "@workspace/shared";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
+import { appendToOutbox, authorize, newId, settingsChanges, type Principal } from "@workaio/shared";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
 import { trail } from "./audit/trail.js";
 
 export const POOL = Symbol("POOL");

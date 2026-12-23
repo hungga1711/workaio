@@ -13,8 +13,8 @@ import {
   appMailer,
   startConsumer,
   type ModuleContext,
-} from "@workspace/service-kit";
-import type { Principal } from "@workspace/shared";
+} from "@workaio/service-kit";
+import type { Principal } from "@workaio/shared";
 import { sendDigests, type MeLoader, type TeamLoader, type TeamSummary } from "./digest.js";
 import { sendDueReminders, sendPersonalReminders } from "./reminders.js";
 import { createHomeApp, depsFromEnv } from "./app.js";

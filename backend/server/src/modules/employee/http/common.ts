@@ -1,7 +1,7 @@
-import { appendToOutbox, authorize, getRequestContext, newId, type Principal } from "@workspace/shared";
+import { appendToOutbox, authorize, getRequestContext, newId, type Principal } from "@workaio/shared";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
 
 export const POOL = Symbol("POOL");
 

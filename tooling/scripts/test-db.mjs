@@ -1,4 +1,4 @@
-// The test installation: its own database (`workspace_test`), never the development one. An installation holds one
+// The test installation: its own database (`workaio_test`), never the development one. An installation holds one
 // workspace (ADR 0005), so a suite that needs a fresh one empties this database first (resetTestDatabase) and goes
 // through first-run setup again; the server refuses to start on a database with more than one.
 //   node tooling/scripts/test-db.mjs           create the database if missing and migrate it
@@ -18,7 +18,7 @@ const MODULES = ["identity", "platform", "chat", "work", "home", "employee", "ai
 // would refuse every token signed after a reset rotated them).
 const SERVER_TABLES = new Set(["identity.auth_keys"]);
 
-export const TEST_DATABASE = process.env.TEST_DATABASE ?? "workspace_test";
+export const TEST_DATABASE = process.env.TEST_DATABASE ?? "workaio_test";
 const url = (role, password) => `postgres://${role}:${password}@localhost:5432/${TEST_DATABASE}`;
 
 // A superuser on the test database itself (owner of the schemas it creates; empties every module's tables).
@@ -37,9 +37,9 @@ export function testDatabaseEnv() {
   return env;
 }
 
-/** Creates (or with `reset`, recreates) the test database with the grants infra/local/postgres/init.sql gives `workspace`, then migrates it. */
+/** Creates (or with `reset`, recreates) the test database with the grants infra/local/postgres/init.sql gives `workaio`, then migrates it. */
 export async function ensureTestDatabase({ reset = false } = {}) {
-  if (!/^workspace_[a-z0-9_]+$/.test(TEST_DATABASE) || TEST_DATABASE === "workspace") throw new Error(`refusing to use ${TEST_DATABASE} as the test database`);
+  if (!/^workaio_[a-z0-9_]+$/.test(TEST_DATABASE)) throw new Error(`refusing to use ${TEST_DATABASE} as the test database`);
   const admin = new pg.Client(process.env.PG_ADMIN_URL ?? "postgres://postgres:postgres@localhost:5432/postgres");
   await admin.connect();
   let fresh = false;

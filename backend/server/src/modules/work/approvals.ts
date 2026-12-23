@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { TZ_SQL } from "./settings.js";
-import { authorize, newId, type Principal } from "@workspace/shared";
+import { authorize, newId, type Principal } from "@workaio/shared";
 import { emit, requireAny } from "./common.js";
 import { nextCode } from "./codes.js";
 import { Conflict, Forbidden, Invalid, NotFound } from "./errors.js";

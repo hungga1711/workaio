@@ -140,7 +140,7 @@ components:
     height: 6px
 ---
 
-# workspace design system
+# Workaio design system
 
 This file is the one source of truth for how the web app looks. The tokens live in
 `frontend/web/src/styles/globals.css` and must match the tables below; shared class sets live in
@@ -150,7 +150,7 @@ anything here.
 ## Product and mode
 
 Self-hosted, single-workspace work management (tasks, docs, chat, requests, attendance) with an optional AI layer.
-English first; Vietnamese, Chinese and Spanish are full locales. New features may assume a connected AI ([ADR-0028](docs/adr/0028-ai-first.md)). It is a tool people
+English first; Vietnamese, Chinese and Spanish are full locales. New features may assume a connected AI ([why](docs/architecture/decisions.md#ai-integrated-first)). It is a tool people
 use all day: dense, calm, fast, and it should look like a finished product, not a grey wireframe: a dark rail, slate
 text and cards with depth, and one colour (indigo) for what needs attention.
 

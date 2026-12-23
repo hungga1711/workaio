@@ -2,8 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import type { Request } from "express";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import { withTransaction } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { withTransaction } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { ACCOUNTS, activationLink, type AccountsDeps } from "./accounts.controller.js";
 import { issueToken, passwordProblem } from "./accounts.js";
 import { audit, emit } from "./repo.js";

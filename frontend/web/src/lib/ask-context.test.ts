@@ -19,7 +19,7 @@ describe("the ask panel's context", () => {
     expect(refFromPath("/app/work/meetings/H-012-3", "", "Weekly")).toMatchObject({ kind: "meeting", id: "H-012-3" });
     expect(refFromPath("/app/work/people/u-lan", "", "Lan")).toEqual({ kind: "person", id: "u-lan", label: "Lan" });
     expect(refFromPath("/app/me/people", "?u=u-lan", "Lan")).toMatchObject({ kind: "person", id: "u-lan" });
-    expect(refFromPath("/app/ai/progress", "", "AI")).toEqual({ kind: "report", id: "progress", label: "AI" });
+    expect(refFromPath("/app/ai/adoption", "", "AI")).toEqual({ kind: "report", id: "adoption", label: "AI" });
     expect(refFromPath(`/app/chat/${ID}`, "", "#launch")).toEqual({ kind: "channel", id: ID, label: "#launch" });
     expect(refFromPath(`/app/chat/${ID}`, `?thread=${ID}`, "#launch")).toMatchObject({ thread: ID });
     expect(refFromPath(`/app/chat/m/${ID}`, "", "")).toEqual({ kind: "message", id: ID, label: ID });

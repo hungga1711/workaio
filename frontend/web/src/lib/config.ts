@@ -8,6 +8,4 @@ export const config = {
   publicGatewayUrl: process.env.PUBLIC_API_URL || process.env.APP_URL || "http://localhost:3000",
   // Development default; the Docker image refuses to start the web app without SESSION_SECRET (web-config.mjs).
   sessionSecret: process.env.SESSION_SECRET ?? "dev-session-secret-change-me-32-bytes!!",
-  /** The public demo (infra/demo): banner and quick sign-in buttons. The gateway enforces the locks on its own. */
-  demoMode: process.env.DEMO_MODE === "1",
 };

@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { INestApplication } from "@nestjs/common";
-import { kv, migrate, PRINCIPAL_HEADER, ServiceClient, verifyInternalToken } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
-import { http, passwordLogin } from "@workspace/testkit";
+import { kv, migrate, PRINCIPAL_HEADER, ServiceClient, verifyInternalToken } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
+import { http, passwordLogin } from "@workaio/testkit";
 import { createGateway, keyForbiddenPath } from "../../src/modules/gateway/gateway.js";
 import { createIdentityApp, depsFromEnv as identityDeps } from "../../src/modules/identity/app.js";
 import { createPlatformApp, depsFromEnv as platformDeps } from "../../src/modules/platform/app.js";
@@ -54,7 +54,7 @@ function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 beforeAll(async () => {
-  const owner = "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test";
+  const owner = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
   await migrate(owner, fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
   await migrate(owner, fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
   identityApp = await createIdentityApp(identityDeps());

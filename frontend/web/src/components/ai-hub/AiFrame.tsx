@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageToolbarSlot } from "@/components/ui/PageToolbar";
 import { Tabs } from "@/components/ui/Tabs";
 
-export type AiSection = "progress" | "ask" | "adoption" | "workflows" | "connect";
+export type AiSection = "processes" | "ask" | "adoption" | "workflows" | "connect";
 
 /** Which AI section a path is in (/app/ai/ask…, /app/ai/adoption/report…). */
 export const sectionOf = (path: string): AiSection =>
@@ -19,10 +19,10 @@ export const sectionOf = (path: string): AiSection =>
         ? "workflows"
         : path.startsWith("/app/ai/connect")
           ? "connect"
-          : "progress";
+          : "processes";
 
 /**
- * AI's frame: one page header with the three sections (Tiến độ · Hỏi đáp · Áp dụng AI), in the layout so it stays put
+ * AI's frame: one page header with its sections (Processes · Ask · AI adoption · Workflows · Connect), in the layout so it stays put
  * while a section loads. Hỏi đáp is a full-height chat (the shell gives it the whole window), so there the tab row is
  * drawn as a strip above the chat instead of in the page column.
  */

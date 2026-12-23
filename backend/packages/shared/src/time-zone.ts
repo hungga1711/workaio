@@ -1,4 +1,4 @@
-import type { EventEnvelope } from "@workspace/contracts";
+import type { EventEnvelope } from "@workaio/contracts";
 import type { PoolClient } from "pg";
 
 /** The product default until the admin picks another (Admin › Cài đặt), and for workspaces older than the projection. */

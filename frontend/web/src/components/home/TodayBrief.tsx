@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
 import { cx } from "@/lib/ui";
-import { BotIcon, ChartIcon, ClockIcon, ShieldIcon, SparkleIcon } from "@/components/app/icons";
+import { BotIcon, ClockIcon, ShieldIcon, SparkleIcon } from "@/components/app/icons";
 import { IconTile, Tile, tileRow, type Tone } from "@/components/ui/Bento";
 import { Avatar } from "@/lib/people";
 import { LoadFailed } from "@/components/ui/LoadFailed";
-import { AI_MIN_GROUP, aiComparison, type AiDone, type AiWeek, type TodayItem } from "./model";
+import { AI_MIN_GROUP, type AiWeek, type TodayItem } from "./model";
 
 /**
  * The boss's "Today": at most three things to act on, ranked in model.ts (todayItems): the most stuck
@@ -100,10 +100,10 @@ export async function TodayBrief({ items }: { items: TodayItem[] }) {
 }
 
 /**
- * AI this week, for the people I follow: who used AI (the ai module's one definition, usesAi) and who has not yet,
- * and tasks finished with AI against without. The on-time comparison shows only when both groups are big enough.
+ * AI this week, for the people I follow: who used AI (the ai module's one definition, usesAi) and who has not yet.
+ * Whether work got faster is AI › Processes' answer, one link away.
  */
-export async function AiThisWeek({ ai, withAi }: { ai: AiWeek | null; withAi: { assisted: AiDone; other: AiDone } | null }) {
+export async function AiThisWeek({ ai }: { ai: AiWeek | null }) {
   const t = await getT();
   const link = { href: "/app/ai/adoption", label: t("home.aiWeek.open") };
   if (!ai)
@@ -114,7 +114,6 @@ export async function AiThisWeek({ ai, withAi }: { ai: AiWeek | null; withAi: { 
     );
   // Counts for groups under AI_MIN_GROUP people would point at individuals: the tile stays out then.
   if (ai.totals.people < AI_MIN_GROUP) return null;
-  const cmp = aiComparison(withAi);
   const notYet = Math.max(0, ai.totals.people - ai.totals.active);
   return (
     <Tile id="home-ai-week" icon={<SparkleIcon />} tone="violet" title={t("home.aiWeek.title")} link={link}>
@@ -133,17 +132,11 @@ export async function AiThisWeek({ ai, withAi }: { ai: AiWeek | null; withAi: { 
             </Link>
           </li>
         ) : null}
-        {cmp ? (
-          <li className="flex items-center gap-2">
-            <ChartIcon className="text-ink-2 size-3.5 shrink-0" />
-            {t("home.aiWeek.finished", { withAi: cmp.withAi, without: cmp.without })}
-          </li>
-        ) : null}
-        {cmp?.rates && cmp.rates.withAi !== null && cmp.rates.without !== null ? (
-          <li className="text-ink-2">{t("home.aiWeek.onTime", { withAi: cmp.rates.withAi, without: cmp.rates.without })}</li>
-        ) : cmp ? (
-          <li className="text-ink-2">{t("home.aiWeek.fewTasks")}</li>
-        ) : null}
+        <li>
+          <Link href="/app/ai/processes" className="text-ink-2 no-underline hover:underline">
+            {t("aiHub.score.effect.processes")}
+          </Link>
+        </li>
       </ul>
     </Tile>
   );

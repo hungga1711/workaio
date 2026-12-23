@@ -4,7 +4,7 @@ Owner: `backend/server/src/modules/home`. A per-user read model built from other
 "while you were away" activity), the notification inbox, Web Push, email digest, reminders and user
 preferences.
 
-Schema `home` of the `workspace` database; the server connects as `workspace_home`. Baseline:
+Schema `home` of the `workaio` database; the server connects as `workspace_home`. Baseline:
 `backend/server/migrations/home/001_baseline.sql`; later files in the same folder.
 
 Background jobs find their work, and the daily retention job deletes old rows, through the SQL functions listed at

@@ -3,11 +3,11 @@
 How domain events move between workspace modules: from a database transaction, through each module's outbox relay,
 to idempotent consumers in the same server process. Everything here is taken from the code; the file
 references are the source of truth if this page drifts. Decision record:
-[ADR-0021](../adr/0021-one-server-no-valkey.md) (which replaced the Valkey Streams of
-[ADR-0012](../adr/0012-valkey-streams-events.md)).
+[why](../architecture/decisions.md#one-server-process) (which replaced the Valkey Streams of
+[why](../architecture/decisions.md#one-server-process)).
 
 - Full list of event types, topics, payloads, producers and consumers: [catalog.md](catalog.md) (generated from
-  the registry in `@workspace/contracts`)
+  the registry in `@workaio/contracts`)
 - Socket.IO realtime (chat module to browser, not domain events): [realtime.md](realtime.md)
 
 ## TL;DR
@@ -20,15 +20,15 @@ module handler ──BEGIN──► business rows + appendToOutbox() (INSERT out
 ```
 
 - **Transactional outbox, no dual writes.** An event exists only if the business transaction commits.
-- **No broker.** Every module runs in one process ([ADR-0021](../adr/0021-one-server-no-valkey.md)); the relay hands
+- **No broker.** Every module runs in one process ([why](../architecture/decisions.md#one-server-process)); the relay hands
   rows to the consumer groups through the process's `EventBus`, and marks them published once every group has
   handled or dead-lettered them.
 - **One topic per aggregate type** (`workspace.work.task`, `workspace.identity.member`, ...), not per event type.
 - **At-least-once delivery, effectively-once database effects** via `processed_events` dedupe in the consumer's transaction.
 - **No ordering between topics.** A group's events are handled one after another; projections that care are
   version-gated anyway.
-- **No workspace id in events.** An installation has one workspace ([ADR-0023](../adr/0023-one-workspace-data-model.md)); consumers run each event inside `runWithContext` (actor, request id) + `withTransaction`.
-- **Every event type and payload is registered** in `@workspace/contracts`; producers cannot publish anything
+- **No workspace id in events.** An installation has one workspace ([why](../architecture/decisions.md#one-workspace)); consumers run each event inside `runWithContext` (actor, request id) + `withTransaction`.
+- **Every event type and payload is registered** in `@workaio/contracts`; producers cannot publish anything
   else and consumers validate before handling. **Every consumer group is registered** too (`CONSUMER_GROUPS`), and
   the server refuses to start if one has no handler.
 - **The outbox is the durable copy**, kept `EVENT_RETENTION_DAYS` (default 3) after delivery and the source for
@@ -69,7 +69,7 @@ module handler ──BEGIN──► business rows + appendToOutbox() (INSERT out
 | `occurredAt` | ISO datetime | When it happened (consumers order and display by it) |
 | `requestId` | optional, `/^[\w-]{8,64}$/` | Request that caused the event. Always set by `appendToOutbox` (throws `MissingRequestIdError` otherwise) |
 | `payload` | object | Checked against the event's schema in the registry, on write and on read |
-| `origin` | optional `{ ip?, userAgent?, via? }` | Where the request came from (signed by the gateway, copied by `appendToOutbox` from the request context); the audit trail stores it ([ADR-0025](../adr/0025-audit-trail.md)) |
+| `origin` | optional `{ ip?, userAgent?, via? }` | Where the request came from (signed by the gateway, copied by `appendToOutbox` from the request context); the audit trail stores it ([why](../architecture/decisions.md#one-audit-trail)) |
 
 The outbox row's `payload` holds the whole envelope; that JSON is what each group receives (entry id = the row id).
 

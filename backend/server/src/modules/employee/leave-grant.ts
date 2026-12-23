@@ -1,5 +1,5 @@
-import { logger } from "@workspace/service-kit";
-import { currentRequestId, newId, runWithContext, withTransaction, workspaceTimeZone } from "@workspace/shared";
+import { logger } from "@workaio/service-kit";
+import { currentRequestId, newId, runWithContext, withTransaction, workspaceTimeZone } from "@workaio/shared";
 import type { Pool, PoolClient } from "pg";
 import { localDay } from "./days.js";
 import { employeeSettings } from "./settings.js";

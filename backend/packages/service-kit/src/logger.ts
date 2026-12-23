@@ -1,5 +1,5 @@
 import { pino } from "pino";
-import { currentRequestId, maybeRequestContext } from "@workspace/shared";
+import { currentRequestId, maybeRequestContext } from "@workaio/shared";
 
 /** Structured logger: every line carries request and actor when bound. */
 export const logger = pino({

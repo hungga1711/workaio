@@ -1,5 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from "express";
-import { ServiceCallError, type ServiceClient } from "@workspace/service-kit";
+import { ServiceCallError, type ServiceClient } from "@workaio/service-kit";
 
 /**
  * OAuth 2.1 at the edge, so a remote MCP client (Claude, ChatGPT, Cursor, VS Code) connects with just the URL:
@@ -152,7 +152,7 @@ export function mountOAuth(app: express.Express, cfg: OAuthEdgeConfig) {
 
 /** The principal an OAuth access token acts as, from identity, with what the activity log needs. */
 export interface OAuthResolution {
-  principal: import("@workspace/shared").Principal;
+  principal: import("@workaio/shared").Principal;
   grantId: string;
   clientName: string;
   expiresAt: string;

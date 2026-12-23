@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import type { Fetcher } from "../../src/modules/work/task-sync/types.js";
 import { resetTestDatabase } from "../test-db.js";
@@ -45,9 +45,9 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 });
+  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
   app = await createWorkApp({
     pool,
     storage,

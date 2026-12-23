@@ -2,8 +2,8 @@ import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, No
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { appendToOutbox, newId, recordAudit, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, logger, parse, requirePrincipal } from "@workspace/service-kit";
+import { appendToOutbox, newId, recordAudit, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { redact } from "./insight.js";
 import { companyTopics } from "./topics.js";

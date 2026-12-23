@@ -1,4 +1,4 @@
-import type { Grant, Scope } from "@workspace/shared";
+import type { Grant, Scope } from "@workaio/shared";
 
 /** Every permission the platform knows. Roles may only grant these. */
 export const PERMISSIONS = [

@@ -14,7 +14,7 @@ Server: `backend/server/src/modules/chat/realtime.ts` (chat, presence, calls), `
 - **Best effort.** No event log, no persistence. Clients recover gaps by re-fetching after
   their last `seq` when the server says `ready` again (`useRealtime.ts`, `onReconnect`).
 - **Rooms are joined server-side from the database, never from client input.**
-- **One process holds every connection** ([ADR-0021](../adr/0021-one-server-no-valkey.md)), so Socket.IO's
+- **One process holds every connection** ([why](../architecture/decisions.md#one-server-process)), so Socket.IO's
   in-memory adapter is the whole fan-out. Membership changes and disconnects use
   `io.in(room).socketsJoin/socketsLeave/disconnectSockets`.
 
@@ -48,7 +48,7 @@ Offboarding: on `identity.member.disabled.v1` (event, group `chat-onboarding`) c
 | User | `u:{userId}`  | On connect; all of a user's sockets (multi-device) |
 | Channel | `c:{channelId}`  | On connect, from `channel_members`; on `rooms:sync`; server-side `joinChannel` when a channel/DM is created or members are added (`backend/server/src/modules/chat/http/channels.controller.ts`); `leaveChannel` on removal |
 | Document | `d:{docId}` (`collab.ts`) | After `doc:join` and a work module check that the caller can edit (`GET /docs/:id/collab`, `collab.ts`) |
-| Whiteboard | `w:{boardId}` (`whiteboard-collab.ts`) | After `wb:join` and a work module check that the caller can open the board (`GET internal/whiteboards/:id/access` → `{view, edit}`); viewers join to watch ([ADR-0024](../adr/0024-whiteboards.md)) |
+| Whiteboard | `w:{boardId}` (`whiteboard-collab.ts`) | After `wb:join` and a work module check that the caller can open the board (`GET internal/whiteboards/:id/access` → `{view, edit}`); viewers join to watch ([why](../architecture/decisions.md#whiteboards-with-excalidraw)) |
 
 Presence: in-memory key `presence:{userId}` (`service-kit/src/kv.ts`) with 90 s TTL, refreshed by `heartbeat` (client
 every 30 s, `lib/realtime.ts`); deleted when the user's last socket disconnects.

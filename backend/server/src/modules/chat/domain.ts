@@ -1,7 +1,7 @@
 import type { LinkPreview } from "./unfurl.js";
 import type { Pool, PoolClient } from "pg";
-import { appendToOutbox, getRequestContext, newId, withTransaction, type Principal } from "@workspace/shared";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
+import { appendToOutbox, getRequestContext, newId, withTransaction, type Principal } from "@workaio/shared";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
 
 export class NotFound extends Error {
   override name = "NotFound";

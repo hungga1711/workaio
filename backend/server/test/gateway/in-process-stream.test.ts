@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import express from "express";
-import { clearInProcess, serveInProcess, serviceFetch } from "@workspace/service-kit";
+import { clearInProcess, serveInProcess, serviceFetch } from "@workaio/service-kit";
 
 /**
  * Module calls inside the one process (in-process.ts) for a response that streams: Server-Sent Events (Hỏi đáp's

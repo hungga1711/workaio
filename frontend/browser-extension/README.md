@@ -47,7 +47,7 @@ The notice, the options page, the safety-net panel and the feedback chip follow 
 (`_locales/en`, `vi`, `zh_CN`, `es`; English is the default).
 
 - Install for everyone: Chrome/Edge enterprise policy `ExtensionInstallForcelist` (Google Admin console,
-  Intune; see [enterprise-install.md](../../docs/extension/enterprise-install.md)), or load `frontend/browser-extension` unpacked for a pilot. `pnpm --filter @workspace/web ext:zip` builds
+  Intune; see [enterprise-install.md](../../docs/extension/enterprise-install.md)), or load `frontend/browser-extension` unpacked for a pilot. `pnpm --filter @workaio/web ext:zip` builds
   `frontend/web/public/downloads/workspace-ai.zip` for the download link in AI › Kết nối and Của tôi › AI; CI and the Docker image
   build it from this folder, so the zip is never committed. Its version is `manifest.json` › `version`, kept equal to
   the Workaio release.
@@ -107,7 +107,7 @@ Insights off: the extension drops what it queued, shows "not recording" and asks
 
 ## Test
 
-`pnpm --filter @workspace/web test:ext` loads this folder unpacked in headless Chromium against stand-in chat pages
+`pnpm --filter @workaio/web test:ext` loads this folder unpacked in headless Chromium against stand-in chat pages
 served at every host in the registry and a fake events endpoint (`frontend/web/e2e-extension/`): a prompt is recorded
 on Enter and on the send button on every host, block mode stops a card number on every site, and a capture made while
 a batch is being sent is not lost.

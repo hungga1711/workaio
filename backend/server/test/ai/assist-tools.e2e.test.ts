@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { moduleUrl, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { moduleUrl, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { DEFAULT_ROLES } from "../../src/modules/identity/catalog.js";
 import { toolTitle, workspaceTools } from "../../src/modules/ai/workspace-tools.js";
 import { Trace, type Step } from "../../src/modules/ai/progress.js";

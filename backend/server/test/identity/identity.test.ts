@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
-import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createIdentityApp, depsFromEnv } from "../../src/modules/identity/app.js";
 import { resetTestDatabase } from "../test-db.js";
 
@@ -41,7 +41,7 @@ let deps: ReturnType<typeof depsFromEnv>;
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
   deps = depsFromEnv();
   app = await createIdentityApp(deps);
   await app.listen(0);

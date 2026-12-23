@@ -8,7 +8,7 @@ async function proxy(page: Page, method: string, path: string, body?: unknown) {
 }
 
 /**
- * Following up without Tiến độ: Home's week card leads to AI › Tiến độ, what the manager handed out is Việc › Việc
+ * Following up without Tiến độ: Home's team figures open Việc › Đội của tôi, what the manager handed out is Việc › Việc
  * tôi giao.
  */
 test("a manager follows what they assigned", async ({ page }) => {
@@ -25,18 +25,22 @@ test("a manager follows what they assigned", async ({ page }) => {
   await proxy(page, "POST", "work/tasks", { title: "Landing page ra mắt", projectId: project.id, assigneeId: lan.userId, dueAt: "2024-01-02T09:00:00+07:00" });
   await proxy(page, "POST", "work/tasks", { title: "Bảng giá mới", projectId: project.id, assigneeId: lan.userId });
 
-  // Home's team tile counts the late work (its big figure) and links to AI › Tiến độ.
+  // Home's team tile counts the late work (its big figure) and links to the task list.
   await page.goto("/app/home");
   const team = page.getByRole("region", { name: /^(Đội của bạn|Công ty)$/ });
-  await expect(team.getByRole("link", { name: "1", exact: true })).toHaveAttribute("href", "/app/ai/progress");
+  await expect(team.getByRole("link", { name: "1", exact: true })).toHaveAttribute("href", "/app/work/tasks?scope=team&only=late");
+
+  // The figure opens Việc › Đội của tôi narrowed to the late work: Lan's overdue task, not the one without a date.
+  await team.getByRole("link", { name: "1", exact: true }).click();
+  await page.waitForURL(/scope=team&only=late/);
+  await expect(page.getByRole("link", { name: /Landing page ra mắt/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Bảng giá mới/ })).toHaveCount(0);
+  await page.goto("/app/work/tasks?scope=team");
+  await expect(page.getByRole("link", { name: /Bảng giá mới/ }).first()).toBeVisible();
 
   // What I handed out: Việc của tôi › Tôi giao.
   await page.goto("/app/work/tasks?scope=owned");
   await expect(page.getByRole("link", { name: /Landing page ra mắt/ }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Bảng giá mới/ }).first()).toBeVisible();
   await axe(page, "owned tasks");
-
-  // The old Tiến độ › Đội ngũ link lands on AI › Tiến độ.
-  await page.goto("/app/work?tab=team");
-  await expect(page).toHaveURL(/\/app\/ai\/progress/);
 });

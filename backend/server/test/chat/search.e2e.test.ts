@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { EventBus, migrate, S3Storage, searchPool, signInternalToken, startOutboxRelay, PRINCIPAL_HEADER, type OutboxRelay } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { EventBus, migrate, S3Storage, searchPool, signInternalToken, startOutboxRelay, PRINCIPAL_HEADER, type OutboxRelay } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { startIndexer } from "../../src/modules/search/indexer.js";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { createWorkApp } from "../../src/modules/work/app.js";
@@ -36,10 +36,10 @@ beforeAll(async () => {
   // Hit counts below assume no earlier messages say the same words.
   await resetTestDatabase();
   for (const m of ["work", "chat"])
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)), m);
+    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)), m);
   // The work module is part of this test (its tasks are searched, chat asks it what the reader may still read): it
   // runs here on the test database, as chat does, so no running server is needed.
-  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 });
+  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
   work = await createWorkApp({
     pool: workPool,
     storage: new S3Storage({
@@ -60,8 +60,8 @@ beforeAll(async () => {
   relays.push(startOutboxRelay({ pool: deps.pool, bus }), startOutboxRelay({ pool: workPool, bus }));
   url = `http://127.0.0.1:${await listen(0)}`;
   close = () => app.close();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/search", import.meta.url)), "search");
-  indexer = await startIndexer(bus, searchPool("postgres://workspace_search:app_pw@localhost:5432/workspace_test"), `idx-test-${A}`);
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/search", import.meta.url)), "search");
+  indexer = await startIndexer(bus, searchPool("postgres://workspace_search:app_pw@localhost:5432/workaio_test"), `idx-test-${A}`);
   bus.start();
 });
 

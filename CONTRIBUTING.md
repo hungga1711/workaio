@@ -6,7 +6,7 @@ Thanks for helping. Workaio is a self-hosted, single-workspace work-management a
 
 Follow *Contributing* in [README.md](README.md#contributing), then run `SEED_OWNER_EMAIL=… SEED_OWNER_PASSWORD=… pnpm seed:demo` (the owner from `/setup`) for realistic data. The demo members' password is printed at the end.
 
-On a fresh clone, build the shared packages once before `pnpm typecheck`, tests or `pnpm dev:server`. The server imports `@workspace/contracts`, `@workspace/shared` and `@workspace/service-kit` from their compiled `dist/`, so without this step typecheck fails with "cannot find module" errors. Run it again after changing anything in `backend/packages/`:
+On a fresh clone, build the shared packages once before `pnpm typecheck`, tests or `pnpm dev:server`. The server imports `@workaio/contracts`, `@workaio/shared` and `@workaio/service-kit` from their compiled `dist/`, so without this step typecheck fails with "cannot find module" errors. Run it again after changing anything in `backend/packages/`:
 
 ```bash
 pnpm build:packages
@@ -24,10 +24,10 @@ pnpm build:packages
 - **Modules**
   - Each module owns its folder and its schema (its Postgres role cannot read another's), and never imports another module's code (`pnpm lint` refuses it). Cross-module data goes through the module's HTTP API with the caller's principal (in memory, `ServiceClient`), or through events (transactional outbox → in-process delivery).
   - Authorization is enforced in every module (`backend/packages/shared/src/authz`).
-- **AI is optional.** Every feature must work without an AI provider configured.
+- **AI-integrated first.** A new feature may assume a connected AI ([why](docs/architecture/decisions.md#ai-integrated-first)); keep what already works without AI (chat, tasks, docs, calendar, time) working.
 - **Performance**
   - Heavy client code loads on demand.
-  - Route JS budgets are checked by `pnpm --filter @workspace/web budget` after a build.
+  - Route JS budgets are checked by `pnpm --filter @workaio/web budget` after a build.
 
 ## Adding an integration
 
@@ -39,7 +39,7 @@ recorded API answers: no frontend, no SQL. The walk-through is
 ## Documentation
 
 - Repository markdown is the source of truth for anything that lives with the code: [docs/](docs/README.md)
-  (architecture, database, events, ADRs, runbooks, API), this file, and the self-hosting reference in
+  (architecture, decisions, database, events, runbooks, API), this file, and the self-hosting reference in
   [infra/production/README.md](infra/production/README.md). Update the matching page in the same pull request.
 - The public site and its reader guides live in `website/` (Next.js and Fumadocs, see
   [website/README.md](website/README.md)). Its pages orient readers and link to the repository files for the full
@@ -57,6 +57,9 @@ pnpm -r test     # needs the development infrastructure running (tests use their
 ```
 
 For UI changes, add or update a Playwright spec in `frontend/web/e2e/` and include before/after screenshots in the PR.
+Then look at every screen at once: `node tooling/live-demo/build.mjs && node tooling/live-demo/check.mjs` opens the whole
+live demo in a wide window, in the dark theme and on a phone, and lists unreadable text, pages wider than the screen,
+errors and raw message keys.
 
 ## Commits
 

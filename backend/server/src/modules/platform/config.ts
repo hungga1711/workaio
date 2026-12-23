@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, deployFeatureMap, isTimeZone } from "@workspace/shared";
+import { DEFAULT_TIME_ZONE, deployFeatureMap, isTimeZone } from "@workaio/shared";
 import { CURRENCY_BY_COUNTRY, currencyFor } from "./currency.js";
 import { z } from "zod";
 
@@ -48,19 +48,6 @@ export const workspaceConfigSchema = z.object({
     .regex(/^[A-Z]{2}$/)
     .nullable()
     .default(null),
-  // "insights": AI Insights only. Tasks come from the company's own tool (Asana, ClickUp, Linear, Jira) through task
-  // sync, and the web hides chat, boards, docs, whiteboards and time from navigation; the modules themselves stay on,
-  // so switching back to "full" loses nothing. Older rows have no mode and read as full.
-  mode: z.enum(["full", "insights"]).default("full"),
-  // Where staff download the desktop app the admin built for this server (frontend/desktop: `pnpm desktop:build
-  // <address>`), e.g. a shared drive. Null: Profile shows no desktop app.
-  desktopDownloadUrl: z
-    .string()
-    .max(500)
-    .url()
-    .regex(/^https?:\/\//i, "http or https only")
-    .nullable()
-    .default(null),
 });
 export type WorkspaceConfig = z.infer<typeof workspaceConfigSchema>;
 
@@ -107,7 +94,6 @@ export function defaultConfig(
   timezone: string = DEFAULT_TIME_ZONE,
   ai: AiFeatures = { assistant: false, monitoring: false },
   country: string | null = null,
-  mode: "full" | "insights" = "full",
 ): WorkspaceConfig {
   return {
     // Every module is on by default; admins can switch the optional ones off. AI is the exception: off until asked for.
@@ -128,8 +114,6 @@ export function defaultConfig(
     timezone: isTimeZone(timezone) ? timezone : DEFAULT_TIME_ZONE,
     currency: (country && CURRENCY_BY_COUNTRY[country]) || currencyFor(isTimeZone(timezone) ? timezone : DEFAULT_TIME_ZONE, locale),
     country,
-    mode,
-    desktopDownloadUrl: null,
   };
 }
 
@@ -146,19 +130,14 @@ export function effectiveFeatures(config: WorkspaceConfig, env: NodeJS.ProcessEn
   const { ai, ...modules } = config.features;
   const deployed = deployFeatureMap(env);
   // The two AI switches travel as flat keys like every other module (the gateway gates routes on them).
-  // The short navigation is Home and AI: without AI there is nothing short to show, so the full app stays.
-  const insightsOnly = config.mode === "insights" && deployed.ai;
-  // AI Insights only keeps every route (task sync writes into work, people still sign in); it switches attendance off
-  // so the clock-in button and Time leave the shell, and tells the web to show the short navigation.
   return {
     chat: true,
     work: true,
     ...modules,
     ...deployed,
-    attendance: modules.attendance && !insightsOnly && deployed.time,
+    attendance: modules.attendance && deployed.time,
     aiAssistant: ai.assistant && deployed.ai,
     aiMonitoring: ai.monitoring && deployed.ai,
     meet: meetEnabledFromEnv(),
-    insightsOnly,
   };
 }

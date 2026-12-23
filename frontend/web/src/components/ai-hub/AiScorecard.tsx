@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { useFormat, useLocale, useT } from "@/lib/i18n/client";
 import { featureLabel, sourceLabel, topicLabel } from "@/lib/ai-labels";
-import { compareOutcomes, MIN_COMPARE_SAMPLE, share } from "@/lib/metrics";
+import { share } from "@/lib/metrics";
 import { Avatar } from "@/lib/people";
 import { btnGhost, btnSm, cx } from "@/lib/ui";
 import { IconTile } from "@/components/ui/Bento";
@@ -135,7 +135,7 @@ export function AiScorecard({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-testid="ai-scorecard">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Verdict people={people} outcomes={outcomes} />
+        <Verdict people={people} />
         <Segmented
           size="sm"
           label={t("aiHub.tokens.window")}
@@ -145,7 +145,7 @@ export function AiScorecard({
       </div>
       <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-4", team ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
         <SpendCard people={people} tokens={tokens} />
-        <EffectCard people={people} outcomes={outcomes} />
+        <EffectCard people={people} />
         {team ? (
           <WhoCard
             people={people}
@@ -163,17 +163,13 @@ export function AiScorecard({
   );
 }
 
-/** The page in one sentence: tokens, effect, reach. Each part appears only when its figure exists. */
-function Verdict({ people, outcomes }: { people: AiPeopleData | null; outcomes: Outcomes | null }) {
+/** The page in one sentence: tokens and reach. Each part appears only when its figure exists. */
+function Verdict({ people }: { people: AiPeopleData | null }) {
   const t = useT();
   const n = useNum();
-  const f = useFormat();
-  const cmp = outcomes?.withAi ? compareOutcomes(outcomes.withAi.assisted, outcomes.withAi.other) : null;
-  const faster = cmp?.days ? cmp.days.other - cmp.days.ai : null;
   const tokenTotal = people ? people.totals.companyTokens + people.totals.localTokens : 0;
   const parts = [
     tokenTotal > 0 ? t("aiHub.score.verdict.tokens", { tokens: n.tokens(tokenTotal), days: people!.days }) : null,
-    faster !== null && faster > 0 ? t("aiHub.score.verdict.faster", { days: f.daysShort(faster) }) : null,
     people?.scope === "team" && people.totals.people ? t("aiHub.score.verdict.reach", { using: people.totals.using, people: people.totals.people }) : null,
   ].filter(Boolean);
   return (
@@ -324,86 +320,42 @@ const Fact = ({ label, value, title }: { label: string; value: string; title?: s
   </div>
 );
 
-/** Two bars on one scale: with AI in the accent, without in grey; the value sits at the bar's end. */
-function Versus({ label, ai, other, max, fmt, better }: { label: string; ai: number; other: number; max: number; fmt: (n: number) => string; better: boolean }) {
+/**
+ * 2. Does it pay off: what people themselves say about their AI chats. Whether the work got faster is measured per
+ * job in AI › Processes (before and after the new way), not here: a with-AI / without-AI split over all tasks mixes
+ * different work and would answer the same question twice, less well.
+ */
+function EffectCard({ people }: { people: AiPeopleData | null }) {
   const t = useT();
-  const row = (name: string, v: number, cls: string, strong: boolean) => (
-    <span className="grid grid-cols-[4.75rem_minmax(0,1fr)_auto] items-center gap-2 text-xs">
-      <span className="text-ink-2 truncate">{name}</span>
-      <span className="bg-progress-track h-2 overflow-hidden rounded-full">
-        <span className={cx("block h-full rounded-full", cls)} style={{ width: `${Math.max(3, (v / Math.max(max, 0.0001)) * 100)}%` }} />
-      </span>
-      <span className={cx("min-w-10 text-right tabular-nums", strong ? (better ? "text-ok font-semibold" : "text-ink font-semibold") : "text-ink-2")}>{fmt(v)}</span>
-    </span>
-  );
-  return (
-    <div className="grid gap-1.5">
-      <span className="text-ink text-[13px] font-medium">{label}</span>
-      {row(t("aiHub.score.effect.withAi"), ai, "bg-accent", true)}
-      {row(t("aiHub.score.effect.without"), other, "bg-ink-2/45", false)}
-    </div>
-  );
-}
-
-/** 2. Does it pay off: tasks finished with AI recorded against the rest, and what people themselves say. */
-function EffectCard({ people, outcomes }: { people: AiPeopleData | null; outcomes: Outcomes | null }) {
-  const t = useT();
-  const f = useFormat();
-  const w = outcomes?.withAi;
-  const cmp = w ? compareOutcomes(w.assisted, w.other) : null;
-  const faster = cmp?.days ? cmp.days.other - cmp.days.ai : null;
-  const points = cmp?.onTime ? cmp.onTime.ai - cmp.onTime.other : null;
   const helpful = people?.totals.helpful ?? null;
   return (
-    <Card id="sc-effect" tone="green" icon={<TrendIcon />} title={t("aiHub.score.effect.title")} tip={t("aiHub.score.effect.tip", { min: MIN_COMPARE_SAMPLE })}>
-      {!outcomes && !people ? (
+    <Card id="sc-effect" tone="green" icon={<TrendIcon />} title={t("aiHub.score.effect.title")} tip={t("aiHub.score.effect.tip")}>
+      {!people ? (
         <LoadFailed what={t("aiHub.score.effect.title")} />
       ) : (
         <>
           <p className="m-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            {faster !== null && faster > 0 ? (
-              <>
-                <Big good>{f.daysShort(faster)}</Big>
-                <span className="text-ink-2 text-[13px]">{t("aiHub.score.effect.faster")}</span>
-              </>
-            ) : points !== null && points > 0 ? (
-              <>
-                <Big good>+{points}</Big>
-                <span className="text-ink-2 text-[13px]">{t("aiHub.score.effect.points")}</span>
-              </>
-            ) : helpful !== null ? (
+            {helpful !== null ? (
               <>
                 <Big>{Math.round(helpful * 100)}%</Big>
                 <span className="text-ink-2 text-[13px]">{t("aiHub.score.effect.helpfulBig")}</span>
               </>
             ) : (
-              <span className="text-ink-2 text-[13px]">
-                {w ? t("aiHub.adoption.projects.notEnoughN", { ai: w.assisted.done, other: w.other.done, min: MIN_COMPARE_SAMPLE }) : t("aiHub.score.effect.none")}
-              </span>
+              <span className="text-ink-2 text-[13px]">{t("aiHub.score.effect.none")}</span>
             )}
           </p>
-          {cmp?.days ? (
-            <Versus
-              label={t("aiHub.score.effect.days")}
-              ai={cmp.days.ai}
-              other={cmp.days.other}
-              max={Math.max(cmp.days.ai, cmp.days.other)}
-              fmt={f.daysShort}
-              better={cmp.days.ai < cmp.days.other}
-            />
-          ) : null}
-          {cmp?.onTime ? (
-            <Versus label={t("aiHub.score.effect.onTime")} ai={cmp.onTime.ai} other={cmp.onTime.other} max={100} fmt={(v) => `${v}%`} better={cmp.onTime.ai > cmp.onTime.other} />
-          ) : null}
-          <dl className="border-divider m-0 mt-auto grid grid-cols-3 gap-3 border-t pt-3">
-            <Fact label={t("aiHub.score.effect.tasksAi")} value={w ? String(w.assisted.done) : "–"} />
-            <Fact label={t("aiHub.score.effect.tasksOther")} value={w ? String(w.other.done) : "–"} />
+          <dl className="border-divider m-0 mt-auto grid grid-cols-2 gap-3 border-t pt-3">
+            <Fact label={t("aiHub.score.effect.rated")} value={String(people.totals.rated)} />
             <Fact
               label={t("aiHub.score.effect.helpful")}
               value={helpful === null ? "–" : `${Math.round(helpful * 100)}%`}
-              title={people ? t("aiHub.score.effect.helpfulTip", { count: people.totals.rated }) : undefined}
+              title={t("aiHub.score.effect.helpfulTip", { count: people.totals.rated })}
             />
           </dl>
+          <Link href="/app/ai/processes" className="text-accent-text inline-flex items-center gap-1 text-[13px] font-medium no-underline hover:underline">
+            {t("aiHub.score.effect.processes")}
+            <ChevronRightIcon className="size-3.5" />
+          </Link>
         </>
       )}
     </Card>

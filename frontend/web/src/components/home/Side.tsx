@@ -1,31 +1,28 @@
 import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
-import { featureOn } from "@/lib/features";
 import { taskHref } from "@/lib/links";
 import { btn, cx } from "@/lib/ui";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { ChartIcon, CheckIcon, TrendIcon } from "@/components/app/icons";
 import { Chip, Figure, Tile } from "@/components/ui/Bento";
-import { deptBars, weekItems, type AiWeek, type DeptNumbers, type TeamTotals } from "./model";
+import { deptBars, TEAM_TASKS, weekItems, type AiWeek, type DeptNumbers, type TeamTotals } from "./model";
 
 /**
  * Managers' tile: late work across the team as the big figure, the week's other numbers as chips, then the departments
- * with late work as bars, worst first. Every figure links to Tiến độ. Laid wide (when it is the only full tile), the
+ * with late work as bars, worst first. Each figure opens the team's task list narrowed to what it counts. Laid wide (when it is the only full tile), the
  * figure sits left of the bars.
  */
 export async function TeamTile({ team, ai, behind }: { team: { scope: string; totals: TeamTotals; departments?: DeptNumbers[] } | null; ai: AiWeek | null; behind: number }) {
   const t = await getT();
   const title = t(team?.scope === "everyone" ? "home.team.company" : "home.team.team");
-  // Tiến độ lives in the AI destination; an installation without it (DISABLED_FEATURES=ai) opens the task list.
-  const progress = (await featureOn("ai")) ? "/app/ai/progress" : "/app/work/tasks";
-  const link = { href: progress, label: t(progress.startsWith("/app/ai") ? "home.team.progress" : "shell.nav.tasks") };
+  const link = { href: TEAM_TASKS, label: t("work.page.mineTeam") };
   if (!team)
     return (
       <Tile id="home-week" icon={<ChartIcon />} tone="green" title={title} link={link}>
         <LoadFailed className="mt-4" />
       </Tile>
     );
-  const items = weekItems(team.totals, ai, progress);
+  const items = weekItems(team.totals, ai);
   const late = team.totals.overdue;
   const bars = deptBars(team.departments ?? []);
   const chip = (id: string) => items.find((x) => x.id === id);
@@ -38,7 +35,7 @@ export async function TeamTile({ team, ai, behind }: { team: { scope: string; to
         <div className="min-w-0">
           <Figure
             n={
-              <Link href={progress} className="text-current no-underline hover:underline">
+              <Link href={`${TEAM_TASKS}&only=late`} className="text-current no-underline hover:underline">
                 {late}
               </Link>
             }

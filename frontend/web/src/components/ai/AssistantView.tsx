@@ -338,7 +338,8 @@ export function AssistantView({
       const budgetHit = aiProblem(t, e);
       // A model that cannot read images, or a file the server cannot read: say which, the question stays in the composer.
       const code = (e as { body?: { error?: string } }).body?.error;
-      const fileError = code === "images_unsupported" || code === "file_unsupported" || code === "file_unreadable" || code === "files_too_large" ? code : null;
+      const fileError =
+        code === "images_unsupported" || code === "file_unsupported" || code === "file_unreadable" || code === "files_too_large" || code === "sensitive_blocked" ? code : null;
       // Out of budget, trying again cannot help; anything else gets one-tap "Thử lại" (the text is also back in the composer).
       // The AI not answering is worth another try: the retry stays.
       const down = !budgetMessage(t, e) && !!budgetHit;

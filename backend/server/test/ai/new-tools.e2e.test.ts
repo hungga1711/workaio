@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { moduleUrl, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { moduleUrl, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { DEFAULT_ROLES, mergeGrants } from "../../src/modules/identity/catalog.js";
 import { previewOf, workspaceTools, WORKSPACE_TOOL_NAMES, WORKSPACE_WRITE_TOOLS } from "../../src/modules/ai/workspace-tools.js";
 import type { ToolContext } from "../../src/modules/ai/tools.js";
@@ -17,7 +17,7 @@ import type { Loc } from "../../src/modules/ai/locale.js";
  */
 
 const SECRET = process.env.INTERNAL_TOKEN_SECRET ?? "dev-internal-secret-change-me-32bytes!";
-const DB = process.env.TEST_DATABASE ?? "workspace_test";
+const DB = process.env.TEST_DATABASE ?? "workaio_test";
 const ZONE = "Asia/Ho_Chi_Minh";
 const up = await fetch(`${moduleUrl("work")}/health`)
   .then((r) => r.ok)

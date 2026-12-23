@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import { runExclusive, useJobLocks } from "../src/jobs.js";
 
 // The server's setup: job locks on one direct owner connection, the module's pool left to the jobs.
-const DIRECT = "postgres://workspace_owner:owner_pw@localhost:5432/workspace?options=-c%20search_path%3Dhome";
-const pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workspace", max: 2 });
+const DIRECT = "postgres://workspace_owner:owner_pw@localhost:5432/workaio?options=-c%20search_path%3Dhome";
+const pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio", max: 2 });
 useJobLocks(DIRECT);
 afterAll(() => pool.end());
 
@@ -53,7 +53,7 @@ describe("runExclusive with a direct lock connection", () => {
 
   it("runs a job of the same name for two modules at once (one process hosts every module)", async () => {
     const name = `test-${newId()}`;
-    const work = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace", max: 1 });
+    const work = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio", max: 1 });
     try {
       let release!: () => void;
       const home = runExclusive(pool, name, () => new Promise<void>((r) => (release = r)));

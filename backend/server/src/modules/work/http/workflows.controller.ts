@@ -1,10 +1,10 @@
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param, Post, Put, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction } from "@workspace/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction } from "@workaio/shared";
 import { getTask, insertComment } from "../tasks.js";
 import type { Request } from "express";
 import { z } from "zod";
-import { runActivityQuery, runAnswerBody, runApproveBody, runReworkBody, runStartBody } from "@workspace/contracts";
+import { runActivityQuery, runAnswerBody, runApproveBody, runReworkBody, runStartBody } from "@workaio/contracts";
 import { resolveRef } from "../ref.js";
 import {
   answerRun,

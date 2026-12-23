@@ -1,7 +1,7 @@
 import { ForbiddenException } from "@nestjs/common";
 import type { Pool } from "pg";
-import { authorize, withTransaction, type Principal } from "@workspace/shared";
-import { logger } from "@workspace/service-kit";
+import { authorize, withTransaction, type Principal } from "@workaio/shared";
+import { logger } from "@workaio/service-kit";
 import { ActivationMailError, sendActivation, type AccountsDeps } from "./accounts.controller.js";
 import type { MailLocale } from "./accounts.js";
 import type { UserDirectory } from "./auth/users.js";

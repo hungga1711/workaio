@@ -1,4 +1,4 @@
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import type { ToolContext, Source } from "./tools.js";
 import { say, type Loc } from "./locale.js";
 
@@ -136,7 +136,7 @@ export function renderLate(team: FollowTeam, intent: LateIntent, lang: Loc, now 
     const [d, n] = [dm(t.dueAt, timeZone), daysLate(t.dueAt, now)];
     return say(lang, { en: `due ${d}, ${n}d late`, vi: `hạn ${d}, trễ ${n} ngày`, zh: `截止 ${d}，逾期 ${n} 天`, es: `vence ${d}, ${n} d de retraso` });
   };
-  const progress = say(lang, { en: "Progress", vi: "Tiến độ", zh: "进度", es: "Progreso" });
+  const home = say(lang, { en: "Home", vi: "Trang chủ", zh: "首页", es: "Inicio" });
   if (team.scope === "none")
     return {
       text: say(lang, {
@@ -154,10 +154,10 @@ export function renderLate(team: FollowTeam, intent: LateIntent, lang: Loc, now 
       const dep = intent.department;
       return {
         text: say(lang, {
-          en: `I don't see a department called "${dep}" among the people you follow. See [${progress}](/app/ai/progress).`,
-          vi: `Mình không thấy phòng ban "${dep}" trong những người bạn theo dõi. Xem [${progress}](/app/ai/progress).`,
-          zh: `在你关注的人中没有找到名为"${dep}"的部门。查看[${progress}](/app/ai/progress)。`,
-          es: `No veo un departamento llamado "${dep}" entre las personas que sigues. Mira [${progress}](/app/ai/progress).`,
+          en: `I don't see a department called "${dep}" among the people you follow. See [${home}](/app/home).`,
+          vi: `Mình không thấy phòng ban "${dep}" trong những người bạn theo dõi. Xem [${home}](/app/home).`,
+          zh: `在你关注的人中没有找到名为"${dep}"的部门。查看[${home}](/app/home)。`,
+          es: `No veo un departamento llamado "${dep}" entre las personas que sigues. Mira [${home}](/app/home).`,
         }),
         sources: [],
       };
@@ -171,10 +171,10 @@ export function renderLate(team: FollowTeam, intent: LateIntent, lang: Loc, now 
       const who = intent.person;
       return {
         text: say(lang, {
-          en: `I don't see anyone called "${who}" among the people you follow. Try [People](/app/me/people) or [${progress}](/app/ai/progress).`,
-          vi: `Mình không thấy ai tên "${who}" trong những người bạn theo dõi. Thử tìm ở [Danh bạ](/app/me/people) hoặc xem [${progress}](/app/ai/progress).`,
-          zh: `在你关注的人中没有找到"${who}"。试试[通讯录](/app/me/people)或[${progress}](/app/ai/progress)。`,
-          es: `No veo a nadie llamado "${who}" entre las personas que sigues. Prueba en [Personas](/app/me/people) o [${progress}](/app/ai/progress).`,
+          en: `I don't see anyone called "${who}" among the people you follow. Try [People](/app/me/people) or [${home}](/app/home).`,
+          vi: `Mình không thấy ai tên "${who}" trong những người bạn theo dõi. Thử tìm ở [Danh bạ](/app/me/people) hoặc xem [${home}](/app/home).`,
+          zh: `在你关注的人中没有找到"${who}"。试试[通讯录](/app/me/people)或[${home}](/app/home)。`,
+          es: `No veo a nadie llamado "${who}" entre las personas que sigues. Prueba en [Personas](/app/me/people) o [${home}](/app/home).`,
         }),
         sources: [],
       };
@@ -237,10 +237,10 @@ export function renderLate(team: FollowTeam, intent: LateIntent, lang: Loc, now 
     r > 0
       ? [
           say(lang, {
-            en: `- …and ${r} more. See [${progress}](/app/ai/progress).`,
-            vi: `- …và ${r} người khác. Xem [${progress}](/app/ai/progress).`,
-            zh: `- …还有 ${r} 人。查看[${progress}](/app/ai/progress)。`,
-            es: `- …y ${r} más. Mira [${progress}](/app/ai/progress).`,
+            en: `- …and ${r} more. See [${home}](/app/home).`,
+            vi: `- …và ${r} người khác. Xem [${home}](/app/home).`,
+            zh: `- …还有 ${r} 人。查看[${home}](/app/home)。`,
+            es: `- …y ${r} más. Mira [${home}](/app/home).`,
           }),
         ]
       : [];

@@ -1,6 +1,6 @@
 import { Controller, Get, Inject, Query, Req } from "@nestjs/common";
-import { assertAllowed, decodeNameCursor, encodeNameCursor, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { assertAllowed, decodeNameCursor, encodeNameCursor, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { POOL } from "./identity.controller.js";

@@ -3,10 +3,10 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import pg from "pg";
-import { moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, ServiceClient, storageFromEnv } from "@workspace/service-kit";
+import { moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, ServiceClient, storageFromEnv } from "@workaio/service-kit";
 import { AI, AI_STEPS, CHAT, EMPLOYEE, HUB, MEET, POOL, STORAGE, TASK_SYNC, WORKFLOWS, WORK_CONTROLLERS } from "./http/index.js";
 import { hubDeps, type HubDeps } from "./integrations/hub.js";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import type { Engine } from "./workflows.js";
 import { syncDeps } from "./task-sync/deps.js";
 import type { SyncDeps } from "./task-sync/sync.js";
@@ -81,7 +81,7 @@ export async function createWorkApp(deps: WorkDeps): Promise<INestApplication> {
 
 export function depsFromEnv(): WorkDeps & { storage: ReturnType<typeof storageFromEnv> } {
   return {
-    pool: new pg.Pool({ connectionString: env("WORK_DATABASE_URL", "postgres://workspace_work:app_pw@localhost:5432/workspace"), max: 15 }),
+    pool: new pg.Pool({ connectionString: env("WORK_DATABASE_URL", "postgres://workspace_work:app_pw@localhost:5432/workaio"), max: 15 }),
     storage: storageFromEnv(env),
     internalSecret: env("INTERNAL_TOKEN_SECRET", "dev-internal-secret-change-me-32bytes!"),
     meet: meetConfigFromEnv(env),

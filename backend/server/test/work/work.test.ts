@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workaio/shared";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { sweepPendingFiles } from "../../src/modules/work/files.js";
 import { resetTestDatabase } from "../test-db.js";
@@ -43,11 +43,11 @@ async function call(p: Principal, method: string, path: string, body?: unknown, 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
   await storage.ensureBucket();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 10 });
+  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 10 });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
@@ -234,7 +234,7 @@ describe("tasks", () => {
     const dragged = (await call(minh, "POST", "/tasks", { title: "Kéo sang Review", projectId: pr.id })).body;
     const edited = (await call(minh, "POST", "/tasks", { title: "Đổi trạng thái", projectId: pr.id })).body;
     // Recreate free-lanes drift with the sync trigger off: both cards sit in Review with status "todo".
-    const owner = new pg.Client({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test" });
+    const owner = new pg.Client({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test" });
     await owner.connect();
     try {
       await owner.query("SET search_path TO work");

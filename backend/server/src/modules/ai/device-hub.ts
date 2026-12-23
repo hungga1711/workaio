@@ -1,4 +1,4 @@
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import { ProviderError } from "./gateway.js";
 import { imagesRefused, stoppedAnswer, streamOf, type ModelBackend, type ModelRequest, type ModelResponse } from "./providers.js";
 import { visibleText } from "./stream.js";

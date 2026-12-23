@@ -2,8 +2,8 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { appendToOutbox, newId, withTransaction, workspaceTimeZone, type Principal } from "@workspace/shared";
-import { parse, requirePrincipal } from "@workspace/service-kit";
+import { appendToOutbox, newId, withTransaction, workspaceTimeZone, type Principal } from "@workaio/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { aiAudience } from "./audience.js";
 import { HOURLY_COST, HOURLY_COST_JOIN } from "./hourly-stats.js";

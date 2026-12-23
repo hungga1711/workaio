@@ -1,8 +1,8 @@
 import type { Server, Socket } from "socket.io";
 import type { Pool, PoolClient } from "pg";
 import * as Y from "yjs";
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { logger, PRINCIPAL_HEADER, serviceFetch, signInternalToken } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { logger, PRINCIPAL_HEADER, serviceFetch, signInternalToken } from "@workaio/service-kit";
 
 /**
  * Live co-editing of a docs page: a shared draft. The draft is a Yjs document kept in Postgres (collab_drafts,

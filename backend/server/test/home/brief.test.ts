@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, PRINCIPAL_HEADER, signInternalToken, type ServiceClient } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { migrate, PRINCIPAL_HEADER, signInternalToken, type ServiceClient } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createHomeApp } from "../../src/modules/home/app.js";
 
 /** The AI brief's context: what the person has today, in their zone or (none chosen) the workspace's. */
@@ -23,8 +23,8 @@ const ai = {
 } as unknown as ServiceClient;
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/home", import.meta.url)), "home");
-  pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workspace_test", max: 2 });
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/home", import.meta.url)), "home");
+  pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 2 });
   app = await createHomeApp({ pool, ai, internalSecret: SECRET });
   await app.listen(0);
   url = (await app.getUrl()).replace("[::1]", "127.0.0.1");

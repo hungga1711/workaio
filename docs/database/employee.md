@@ -4,7 +4,7 @@ Owner: `backend/server/src/modules/employee`. Employee profiles and departments,
 holidays, people settings and company announcements, plus projections of platform master data and of
 work module approval delegations.
 
-Schema `employee` of the `workspace` database; the server connects as `workspace_employee`. Baseline:
+Schema `employee` of the `workaio` database; the server connects as `workspace_employee`. Baseline:
 `backend/server/migrations/employee/001_baseline.sql`; later files in the same folder.
 
 The module's "today" (check-in, leave year,

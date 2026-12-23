@@ -22,7 +22,7 @@ BEGIN
     EXECUTE format('CREATE ROLE %I NOLOGIN', 'workspace_' || m || '_rw');
     EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L IN ROLE %I', 'workspace_' || m, 'app_pw', 'workspace_' || m || '_rw');
     EXECUTE format('ALTER ROLE %I SET search_path = %I, public', 'workspace_' || m, m);
-    EXECUTE format('GRANT CONNECT ON DATABASE workspace TO %I', 'workspace_' || m);
+    EXECUTE format('GRANT CONNECT ON DATABASE workaio TO %I', 'workspace_' || m);
   END LOOP;
 END
 $$;
@@ -32,11 +32,11 @@ GRANT workspace_search_reader TO workspace_chat;
 
 -- Development only: the shared package's tests use their own tables in schema public.
 CREATE ROLE workspace_app LOGIN PASSWORD 'app_pw';
-GRANT CONNECT ON DATABASE workspace TO workspace_app;
+GRANT CONNECT ON DATABASE workaio TO workspace_app;
 
-REVOKE ALL ON DATABASE workspace FROM PUBLIC;
-GRANT ALL ON DATABASE workspace TO workspace_owner;
-\c workspace
+REVOKE ALL ON DATABASE workaio FROM PUBLIC;
+GRANT ALL ON DATABASE workaio TO workspace_owner;
+\c workaio
 -- public holds the extensions only (unaccent, pg_trgm, fuzzystrmatch); only the owner creates there.
 ALTER SCHEMA public OWNER TO workspace_owner;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;

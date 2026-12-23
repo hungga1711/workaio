@@ -4,7 +4,7 @@ Owner: `backend/server/src/modules/work`. Projects and Kanban boards, tasks, doc
 files, whiteboards, calendar and video meetings, approvals (requests), decisions, goals (OKR), agent workflows, task
 sync and the integrations hub.
 
-Schema `work` of the `workspace` database; the server connects as `workspace_work`. Baseline:
+Schema `work` of the `workaio` database; the server connects as `workspace_work`. Baseline:
 `backend/server/migrations/work/001_baseline.sql`; later files in the same folder (`002`–`018`; two files share the
 number `007`, see [Migrations](#migrations)). Every table added after the baseline is granted
 `SELECT, INSERT, UPDATE, DELETE` to `workspace_work_rw` (explicit `GRANT` in each file, and the baseline's
@@ -177,7 +177,7 @@ deletes rows older than a year (`TASK_ACTIVITY_RETENTION_DAYS`, `start.ts`) thro
 (SECURITY DEFINER; `workspace_maintenance` has `SELECT, DELETE` on the table).
 
 ### `task_ai_assists`
-In the baseline ([ADR-0011](../adr/0011-ai-usage-linked-to-work.md)). `task_id`, `first_at`, `last_at` timestamptz,
+In the baseline ([why](../architecture/decisions.md#ai-use-linked-to-the-work)). `task_id`, `first_at`, `last_at` timestamptz,
 `calls` int DEFAULT 1, `tokens` bigint DEFAULT 0, `people` text[] (who used AI on the task). PK `(task_id)`; no FK.
 Projection of ai module's `ai.usage.recorded.v1` (consumer group `work-ai-assists`, `ai-assists.ts`) for subject
 `task`; rows only for tasks that exist. Outcomes (`outcomes.ts`) count a finished task as AI-assisted when
@@ -283,7 +283,7 @@ My Drive root), `owner_id`, `file_id` (→ `files.id` for kind `file`, no FK), `
 ## Whiteboards
 
 Boards drawn with Excalidraw, edited live through chat's relay and saved here as snapshots
-([ADR-0024](../adr/0024-whiteboards.md); `whiteboards.ts`, `whiteboard-scene.ts`). Boards sit in nested folders and
+([why](../architecture/decisions.md#whiteboards-with-excalidraw); `whiteboards.ts`, `whiteboard-scene.ts`). Boards sit in nested folders and
 carry grants (migration `004_whiteboard_folders.sql`; `whiteboard-access.ts`, `whiteboard-folders.ts`).
 
 ### `whiteboards`
@@ -544,6 +544,16 @@ step's index), `at`, `kind` (CHECK `start` an attempt begins / `say` the agent's
 the step ends), `tool` (the action's name), `text` DEFAULT '' (what it acts on), `detail` (what it printed). Index
 `task_agent_run_events_step_idx (run_id, step, id)`. The latest 1,500 rows per step are kept (`STEP_MAX`,
 `workflows/activity.ts`).
+
+### `processes`
+`020_processes.sql`: a department's recurring work redesigned with AI (`processes.ts`, AI › Processes). `id` PK;
+`name` (1–120), `description`, `department_id` (the employee module's department, no FK), `owner_id`; `steps` jsonb
+(the way it is done now: `[{ key, title, who: person | ai | together | approval, personId?, note? }]`),
+`before_steps` jsonb (how it was done before, shown beside it); `workflow_id` (FK → `agent_workflows` ON DELETE SET
+NULL: the workflow that runs the AI part); `match` jsonb (`{ labels, words, projectIds }`: which tasks are this work);
+`live_at` (the day the new way started; NULL while it is designed: results compare the same number of days on each
+side of it); `template`; `archived`; `created_at`, `updated_at`. `tasks.process_id` (FK → `processes` ON DELETE SET
+NULL, partial index `tasks_process_idx`) marks a task said to be the process's work, which counts whatever its title.
 
 ### `agent_quick_actions`
 `017_agent_quick_actions.sql`: the buttons of a push about a waiting run (`quick-actions.ts`), one row per button.

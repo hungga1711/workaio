@@ -2,7 +2,7 @@ import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { clearInProcess, moduleRouter, serveInProcess, serviceFetch } from "../src/index.js";
 import { PRINCIPAL_HEADER, verifyInternalToken } from "../src/internal-token.js";
 import { ServiceCallError, ServiceClient } from "../src/service-client.js";

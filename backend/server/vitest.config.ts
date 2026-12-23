@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import { testDatabaseEnv } from "../../tooling/scripts/test-db.mjs";
 
 // Tests never send real email, even when the developer's .env has SMTP_URL: emails land as files (readOutbox).
-// They run on their own database (workspace_test, created and migrated by globalSetup), never the development one,
+// They run on their own database (workaio_test, created and migrated by globalSetup), never the development one,
 // and each file starts from an empty installation (reset-each-file.ts).
 export default defineConfig({
   test: {

@@ -1,5 +1,5 @@
-import { CONSUMER_GROUPS } from "@workspace/contracts";
-import { consumeEvents, type EventBus, type EventConsumer } from "@workspace/service-kit";
+import { CONSUMER_GROUPS } from "@workaio/contracts";
+import { consumeEvents, type EventBus, type EventConsumer } from "@workaio/service-kit";
 import type { ToolContext, ToolResult } from "./tools.js";
 
 /**

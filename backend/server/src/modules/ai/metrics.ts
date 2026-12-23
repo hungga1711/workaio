@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { WORKSPACE_TZ_SQL } from "@workspace/shared";
+import { WORKSPACE_TZ_SQL } from "@workaio/shared";
 
 /**
  * The AI numbers every page shares (Home's chip, Adoption, the weekly report, Usage): one window list and one

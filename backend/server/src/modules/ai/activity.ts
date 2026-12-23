@@ -45,12 +45,12 @@ import {
   WORKSPACE_TZ_SQL,
   workspaceTimeZone,
   type Principal,
-} from "@workspace/shared";
+} from "@workaio/shared";
 import { bumpHourlyStats, HOURLY_COST, HOURLY_COST_JOIN, HOURLY_UNPRICED } from "./hourly-stats.js";
-import { assertAllowed, logger, parse, requirePrincipal } from "@workspace/service-kit";
+import { assertAllowed, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { DEFAULTS } from "./gateway.js";
-import { detectSensitive, maskForReader, titleFrom, TOPICS, type Source } from "./insight.js";
+import { detectSensitive, maskForReader, redactWithCounts, titleFrom, TOPICS, type Source } from "./insight.js";
 import type { Source as ToolSource } from "./tools.js";
 import { myInsights } from "./me-insights.js";
 import { dataAsAnswer, GROUNDING_RULES, groundWorkspace, guardAnswer, meteredGenerate, noData, parseJson, READ_TOOLS, runAgent, untrusted, type Deps } from "./runtime.js";
@@ -707,6 +707,8 @@ export class ActivityController {
       }),
       body,
     );
+    // The safety net (Admin › AI › Privacy) applies to the company's own assistant as it does to outside AI.
+    const content = await this.safetyNet(p, b.content);
     const history = b.conversationId
       ? await withTransaction(this.d.pool, async (c) => {
           const own = (await c.query("SELECT 1 FROM ai_conversations WHERE id = $1 AND user_id = $2 AND source = 'company'", [b.conversationId, p.id])).rowCount;
@@ -717,7 +719,7 @@ export class ActivityController {
         })
       : [];
     const files = await readAttachments(b.attachments);
-    const answer = await this.answered(req, p, b.content, history, b.route, true, { files, refs: b.refs }, streamed);
+    const answer = await this.answered(req, p, content, history, b.route, true, { files, refs: b.refs }, streamed);
     // Stopped before a word was written: nothing to keep, the question goes back to the composer.
     if (answer.stopped && !answer.text.trim()) return { conversationId: b.conversationId ?? null, answer: "", model: answer.model, toolCalls: [], stopped: true };
     const saved = await withTransaction(this.d.pool, async (c) => {
@@ -727,7 +729,7 @@ export class ActivityController {
         externalKey: null,
         ...(b.conversationId ? { conversationId: b.conversationId } : {}),
         model: answer.model,
-        prompt: b.content,
+        prompt: content,
         // A tool waiting for the person's yes: the answer joins the conversation when they decide (mcp/controller).
         response: answer.pending ? null : answer.text,
         toolCalls: answer.uses?.length ? chips(answer.uses) : null,
@@ -753,6 +755,26 @@ export class ActivityController {
       ...(saved.pending ? { pending: saved.pending } : {}),
       ...(answer.stopped ? { stopped: true } : {}),
     };
+  }
+
+  /**
+   * The data safety net on a question to the company's AI: "block" refuses a message with sensitive data (ID and
+   * card numbers, the company's keywords…), "redact" masks it before the model or the history sees it; "warn" lets
+   * it through (the flag on the conversation tells the person, as before). What happened is counted, never the text.
+   */
+  private async safetyNet(p: Principal, text: string): Promise<string> {
+    return withTransaction(this.d.pool, async (c) => {
+      const mode = (await policyOf(c)).sensitiveMode;
+      if (mode === "warn") return text;
+      const keywords = (await c.query<{ term: string }>("SELECT term FROM ai_keywords ORDER BY created_at, id LIMIT 500")).rows.map((r) => r.term);
+      const kinds = detectSensitive(text, keywords);
+      if (!kinds.length) return text;
+      await c.query("INSERT INTO ai_safety_events (id, user_id, source, action, kinds, count, at) VALUES ($1, $2, 'company', $3, $4, 1, now())", [newId(), p.id, mode, kinds]);
+      return mode === "redact" ? redactWithCounts(text, keywords).text : null;
+    }).then((out) => {
+      if (out === null) throw new UnprocessableEntityException({ error: "sensitive_blocked", message: "this message has sensitive data; the company blocks sending it to AI" });
+      return out;
+    });
   }
 
   // ---------------------------------------------------------------- the browser extension

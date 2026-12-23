@@ -1,4 +1,4 @@
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import type { PoolClient } from "pg";
 
 /**

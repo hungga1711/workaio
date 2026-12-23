@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, moduleUrl, serveInProcess, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient, type ModuleName } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { migrate, moduleUrl, serveInProcess, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient, type ModuleName } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import { LocalProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "../../src/modules/ai/providers.js";
 import { createChatApp, depsFromEnv as chatDeps } from "../../src/modules/chat/app.js";
@@ -65,7 +65,7 @@ beforeAll(async () => {
     ["work", "../../migrations/work"],
     ["ai", "../../migrations/ai"],
   ] as const) {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL(dir, import.meta.url)), db);
+    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
   }
   const iDeps = identityDeps();
   const idApp = await createIdentityApp(iDeps);
@@ -86,7 +86,7 @@ beforeAll(async () => {
   const empA = await call("identity", ownerA, "POST", "/members/invite", { email: `ai-emp-${run}@example.com`, displayName: "Lan Employee", password: "Passw0rd!dev" });
   employeeA = await identity.request("POST", "/internal/resolve", { userId: empA.body.userId });
   // Members chat knows about: normally from identity.member.joined events, which no consumer runs here.
-  const chatOwner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dchat");
+  const chatOwner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
   await chatOwner.connect();
   for (const u of [ownerA.id, employeeA.id]) await chatOwner.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [u]);
   await chatOwner.end();
@@ -96,7 +96,7 @@ beforeAll(async () => {
   chatClose = () => chat.app.close();
   hostInProcess("chat", chat.app);
   const employee = await createEmployeeApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 5 }),
     internalSecret: SECRET,
   });
   await employee.listen(0);
@@ -105,7 +105,7 @@ beforeAll(async () => {
   url.employee = await urlOf(employee);
 
   const work = await createWorkApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 }),
     storage: new S3Storage({
       endpoint: "http://localhost:8333",
       region: "auto",
@@ -233,6 +233,39 @@ describe("AI security", () => {
     const agents = (await call("identity", ownerA, "GET", "/agents")).body.agents as { id: string }[];
     const priv = (await call("chat", ownerA, "POST", "/channels", { kind: "private", name: `hidden-${run}`, memberIds: [] })).body.id;
     expect((await call("ai", employeeA, "POST", `/agents/${agents[0]!.id}/invoke`, { channelId: priv, prompt: "x" })).status).toBe(403);
+  });
+});
+
+describe("the data safety net in the company assistant", () => {
+  const withCard = "Refund the customer, card 4111 1111 1111 1111, today.";
+  it("redacts sensitive data before the model or the history sees it, and blocks it when the policy says so", async () => {
+    let seen = "";
+    scripted.reset((req) => {
+      seen = JSON.stringify(req);
+      return { text: "done" };
+    });
+    await aiPool.query("DELETE FROM ai_policy");
+    await aiPool.query("INSERT INTO ai_policy (sensitive_mode) VALUES ('redact')");
+    try {
+      const r = await call("ai", employeeA, "POST", "/assistant/messages", { content: withCard });
+      expect(r.status).toBe(201);
+      expect(seen).not.toContain("4111 1111 1111 1111");
+      const stored = await aiPool.query<{ content: string }>("SELECT content FROM ai_messages WHERE conversation_id = $1 AND role = 'user'", [r.body.conversationId]);
+      expect(stored.rows[0]!.content).not.toContain("4111");
+
+      await aiPool.query("UPDATE ai_policy SET sensitive_mode = 'block'");
+      const blocked = await call("ai", employeeA, "POST", "/assistant/messages", { content: withCard });
+      expect(blocked.status).toBe(422);
+      expect(blocked.body.error).toBe("sensitive_blocked");
+      // (The summary of the first, redacted conversation may still run in the background: it never holds the number.)
+      expect(seen).not.toContain("4111");
+      // A message without sensitive data goes through as usual.
+      expect((await call("ai", employeeA, "POST", "/assistant/messages", { content: "What is due this week?" })).status).toBe(201);
+      const events = await aiPool.query<{ action: string }>("SELECT action FROM ai_safety_events WHERE user_id = $1 AND source = 'company' ORDER BY at", [employeeA.id]);
+      expect(events.rows.map((e) => e.action)).toEqual(["redact", "block"]);
+    } finally {
+      await aiPool.query("DELETE FROM ai_policy");
+    }
   });
 });
 
@@ -463,7 +496,7 @@ describe("AI features", () => {
   });
 
   it("answers leave questions from real leave data the asker may see (who is out, my balance)", async () => {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
+    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
     const seen: string[] = [];
     scripted.reset((req, turn) => {
       if (turn > 0) seen.push(JSON.stringify(req.messages));

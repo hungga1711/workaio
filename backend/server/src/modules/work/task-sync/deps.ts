@@ -1,4 +1,4 @@
-import { moduleUrl, ServiceClient } from "@workspace/service-kit";
+import { moduleUrl, ServiceClient } from "@workaio/service-kit";
 import type { Pool } from "pg";
 import type { SyncDeps } from "./sync.js";
 

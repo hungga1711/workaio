@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useT } from "@/lib/i18n/client";
 import { usePathname } from "next/navigation";
 import { cx } from "@/lib/ui";
-import { BoardIcon, ChatIcon, ClockIcon, HomeIcon, MeIcon, PlusIcon, SparkleIcon } from "@/components/app/icons";
+import { BoardIcon, ChatIcon, ClockIcon, HomeIcon, MeIcon, PlusIcon } from "@/components/app/icons";
 import { useFeature } from "@/lib/features-context";
 import { useIntentPrefetch } from "@/lib/intent-prefetch";
 import { navTarget } from "./navTarget";
@@ -27,26 +27,13 @@ const ME_TAB = { href: "/app/me", label: "shell.nav.me", Icon: MeIcon } as const
  * middle (the top bar's "+" is desktop-only), so creating something is always one thumb away. The current tab's
  * icon and label are accent-text and semibold, no rule or pill (same as the sidebar's selected row).
  */
-/** AI Insights only: Home and AI, nothing to create. */
-const INSIGHTS_TABS = [
-  { href: "/app/home", label: "shell.nav.home", Icon: HomeIcon },
-  { href: "/app/ai", label: "shell.nav.aiHub", Icon: SparkleIcon },
-] as const;
 
-export function BottomTabs({ mentions, insightsOnly = false }: { mentions: boolean; insightsOnly?: boolean }) {
+export function BottomTabs({ mentions }: { mentions: boolean }) {
   const path = usePathname();
   const t = useT();
   const time = useFeature("time");
   const intent = useIntentPrefetch();
-  const tab = ({
-    href,
-    label,
-    Icon,
-  }: {
-    href: string;
-    label: (typeof TABS)[number]["label"] | (typeof INSIGHTS_TABS)[number]["label"] | "shell.nav.me";
-    Icon: (typeof TABS)[number]["Icon"];
-  }) => {
+  const tab = ({ href, label, Icon }: { href: string; label: (typeof TABS)[number]["label"] | "shell.nav.me"; Icon: (typeof TABS)[number]["Icon"] }) => {
     const active = path.startsWith(href);
     return (
       <Link
@@ -64,15 +51,6 @@ export function BottomTabs({ mentions, insightsOnly = false }: { mentions: boole
       </Link>
     );
   };
-  if (insightsOnly)
-    return (
-      <nav
-        className="border-divider bg-surface fixed inset-x-0 bottom-0 z-30 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-2 border-t px-2 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
-        aria-label={t("shell.nav.main")}
-      >
-        {INSIGHTS_TABS.map(tab)}
-      </nav>
-    );
   return (
     <nav
       className="border-divider bg-surface fixed inset-x-0 bottom-0 z-30 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t px-2 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"

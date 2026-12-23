@@ -276,7 +276,8 @@ export default function AskPanel({ open, onClose, incoming }: { open: boolean; o
       if (stoppedEmpty(null, signal)) return;
       const hit = aiProblem(t, e);
       const code = (e as { body?: { error?: string } }).body?.error;
-      const fileError = code === "images_unsupported" || code === "file_unsupported" || code === "file_unreadable" || code === "files_too_large" ? code : null;
+      const fileError =
+        code === "images_unsupported" || code === "file_unsupported" || code === "file_unreadable" || code === "files_too_large" || code === "sensitive_blocked" ? code : null;
       const down = !budgetMessage(t, e) && !!hit;
       setError(
         hit && !down

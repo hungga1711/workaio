@@ -77,7 +77,7 @@ export function TaskOnlyChat({ admin, off = false }: { admin: boolean; off?: boo
             <p className="text-ink-2 m-0 text-sm">{t("workflows.taskChat.lead")}</p>
           </div>
           <div className="shadow-card rounded-2xl">{composer}</div>
-          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+          <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2 p-0 sm:grid-cols-2">
             {examples.map((x) => (
               <li key={x.key} className="grid">
                 <button

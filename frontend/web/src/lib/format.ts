@@ -3,6 +3,7 @@
  * `makeFormat(locale, t)` is the localized set (use `useFormat()` in client components, `getFormat()`
  * on the server).
  */
+import { now as clock } from "@/lib/now";
 import { INTL_TAG, type Locale } from "./i18n/config";
 import type { T } from "./i18n/core";
 import { workspaceTimeZone } from "./timezone";
@@ -41,7 +42,7 @@ export const dateTimeMedium: Intl.DateTimeFormatOptions = { dateStyle: "medium",
 
 /** Current hour 0–23 in a time zone. Not via vi-VN: it prints "11 giờ", which Number() reads as NaN (always "evening"). */
 function hourIn(tz: string): number {
-  return Number(dateFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  return Number(dateFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(new Date(clock())));
 }
 
 /** IP addresses for people: loopback reads as `local` (the translated "this machine"), IPv4-mapped IPv6 as plain IPv4. */
@@ -53,7 +54,7 @@ export function ipLabel(ip: string | null | undefined, local: string): string {
 }
 
 /** YYYY-MM-DD of a moment in the given time zone (toISOString is UTC and is a day behind after midnight in Asia). */
-export function localDate(d: Date | string = new Date(), tz = workspaceTimeZone()): string {
+export function localDate(d: Date | string = new Date(clock()), tz = workspaceTimeZone()): string {
   return dateFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
 }
 
@@ -66,19 +67,19 @@ export function makeFormat(locale: Locale, t: T) {
   // "9 nov"): 11/9 means 9 November to a British reader and 11 September to an American one. Another year's date
   // names its year.
   const numericDayMonth = locale === "vi";
-  const yearOf = (d: Date) => (d.getFullYear() !== new Date().getFullYear() ? ({ year: "numeric" } as const) : {});
+  const yearOf = (d: Date) => (d.getFullYear() !== new Date(clock()).getFullYear() ? ({ year: "numeric" } as const) : {});
   const shortDate = (iso: string | Date, tz = workspaceTimeZone()) => {
     const d = new Date(iso);
     if (!numericDayMonth) return f({ day: "numeric", month: "short", ...yearOf(d) }, tz).format(d);
     const parts = f({ day: "2-digit", month: "2-digit" }, tz).formatToParts(d);
-    const y = d.getFullYear() !== new Date().getFullYear() ? `/${d.getFullYear()}` : "";
+    const y = d.getFullYear() !== new Date(clock()).getFullYear() ? `/${d.getFullYear()}` : "";
     return `${parts.find((p) => p.type === "day")?.value}/${parts.find((p) => p.type === "month")?.value}${y}`;
   };
   const monthStyle = numericDayMonth ? ("numeric" as const) : ("short" as const);
   const dayKind = (iso: string | Date, tz = workspaceTimeZone()): "today" | "tomorrow" | "yesterday" | null => {
     // Called for every row of a long list on each render (chat day separators): the date's own key is read once.
     const day = key(new Date(iso), tz);
-    const now = Date.now();
+    const now = clock();
     if (day === key(new Date(now), tz)) return "today";
     if (day === key(new Date(now + 86400e3), tz)) return "tomorrow";
     if (day === key(new Date(now - 86400e3), tz)) return "yesterday";
@@ -90,7 +91,7 @@ export function makeFormat(locale: Locale, t: T) {
     t,
     time,
     shortDate,
-    longDate: (iso: string | Date = new Date(), tz = workspaceTimeZone()) => {
+    longDate: (iso: string | Date = new Date(clock()), tz = workspaceTimeZone()) => {
       const s = weekdayDate(f({ weekday: "long", day: "numeric", month: "long" }, tz), new Date(iso));
       return s.charAt(0).toUpperCase() + s.slice(1);
     },
@@ -113,7 +114,7 @@ export function makeFormat(locale: Locale, t: T) {
       return k ? t(`format.${k}`).toLocaleLowerCase(tag) : weekdayDate(f({ weekday: "long", day: "numeric", month: monthStyle }, tz), new Date(iso));
     },
     ago: (iso: string | Date) => {
-      const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+      const s = Math.round((clock() - new Date(iso).getTime()) / 1000);
       if (s < 60) return t("format.justNow");
       if (s < 3600) return t("format.minutesAgo", { count: Math.floor(s / 60) });
       if (s < 86400) return t("format.hoursAgo", { count: Math.floor(s / 3600) });
@@ -123,7 +124,7 @@ export function makeFormat(locale: Locale, t: T) {
     dueLabel: (iso: string | null, tz = workspaceTimeZone()): { text: string; overdue: boolean } | null => {
       if (!iso) return null;
       const d = new Date(iso);
-      const diff = d.getTime() - Date.now();
+      const diff = d.getTime() - clock();
       if (diff < 0) {
         const days = Math.floor(-diff / 86400e3);
         return { text: days >= 1 ? t("format.daysLate", { count: days }) : t("format.overdue"), overdue: true };

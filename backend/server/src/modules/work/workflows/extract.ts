@@ -1,4 +1,4 @@
-import { officeText, unzip } from "@workspace/service-kit";
+import { officeText, unzip } from "@workaio/service-kit";
 
 export { unzip };
 

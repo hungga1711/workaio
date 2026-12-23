@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req } from "@nestjs/common";
-import { parse, requirePrincipal } from "@workspace/service-kit";
-import { authorize, withTransaction } from "@workspace/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
+import { authorize, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 import { canReadDoc, DOC_SELECT, type DocRow } from "../documents.js";

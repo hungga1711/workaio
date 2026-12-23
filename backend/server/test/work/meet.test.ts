@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
 import { TokenVerifier } from "livekit-server-sdk";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workaio/shared";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { CODE_RE, newCode, sweepRecordings, type MeetConfig } from "../../src/modules/work/rooms.js";
 import { resetTestDatabase } from "../test-db.js";
@@ -52,10 +52,10 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 const claims = (token: string) => new TokenVerifier(meet.apiKey, meet.apiSecret).verify(token);
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 });
+  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET, meet });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");

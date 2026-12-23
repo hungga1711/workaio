@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import type { EventEnvelope } from "@workspace/contracts";
+import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import type { EventEnvelope } from "@workaio/contracts";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { handleOnboardingEvent } from "../../src/modules/chat/onboarding.js";
 import { resetTestDatabase } from "../test-db.js";
@@ -35,7 +35,7 @@ async function call(p: Principal, path: string) {
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
   const created = await createChatApp(deps);
   app = created.app;
   base = `http://127.0.0.1:${await created.listen(0)}`;

@@ -11,8 +11,8 @@ import {
   serviceFetch,
   signInternalToken,
   type Passage,
-} from "@workspace/service-kit";
-import { featureDisabled, newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
+} from "@workaio/service-kit";
+import { featureDisabled, newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 

@@ -2,8 +2,8 @@ import { BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundExc
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, logger, parse, requirePrincipal } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { classifyTopic, redact, TOPICS, words } from "./insight.js";
 import { meteredGenerate, parseJson, untrusted, type Deps } from "./runtime.js";

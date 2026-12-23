@@ -1,10 +1,10 @@
 import type { PoolClient } from "pg";
-import { checkEvent, eventEnvelopeSchema, type EventEnvelope, type EventPayloadInput, type EventType } from "@workspace/contracts";
+import { checkEvent, eventEnvelopeSchema, type EventEnvelope, type EventPayloadInput, type EventType } from "@workaio/contracts";
 import { cleanOrigin, currentRequestId, maybeRequestContext } from "./context.js";
 
 /**
  * Producers pass the business fields; correlation fields default to the current request. The type
- * must be registered in @workspace/contracts, and the payload is typed by it.
+ * must be registered in @workaio/contracts, and the payload is typed by it.
  */
 export type OutboxEvent<T extends EventType = EventType> = Omit<EventEnvelope, "requestId" | "eventType" | "payload"> &
   Partial<Pick<EventEnvelope, "requestId">> & { eventType: T; payload: EventPayloadInput<T> };

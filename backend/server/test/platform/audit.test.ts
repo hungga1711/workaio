@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import type { INestApplication } from "@nestjs/common";
-import type { EventEnvelope } from "@workspace/contracts";
-import { PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import type { EventEnvelope } from "@workaio/contracts";
+import { PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createPlatformApp, depsFromEnv } from "../../src/modules/platform/app.js";
 import { auditEvent } from "../../src/modules/platform/audit/trail.js";
 import { pruneRetention } from "../../src/modules/platform/retention.js";
@@ -11,7 +11,7 @@ import { pruneRetention } from "../../src/modules/platform/retention.js";
 // The audit trail (ADR 0025): the consumer's mapping against the real table, reading it (access, filters, cursor
 // pages, reads recorded), the web's export entries, and that the module's own role can only append.
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dplatform";
+const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dplatform";
 const deps = depsFromEnv();
 const owner = new pg.Client({ connectionString: OWNER });
 let app: INestApplication;

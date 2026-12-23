@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { numberFormat } from "@/lib/intl";
 import { INTL_TAG } from "@/lib/i18n/config";
 import type { Metadata } from "next";
@@ -125,6 +126,9 @@ export default async function AiReportPage({ searchParams }: { searchParams: Pro
       <article className="border-hairline bg-surface min-w-0 overflow-hidden rounded-lg border print:rounded-none print:border-0">
         <header className="border-hairline flex flex-wrap items-end gap-x-6 gap-y-3 border-b px-5 py-4 max-sm:px-4 print:px-0">
           <div className="min-w-[min(100%,18rem)] flex-1">
+            <Link href={`/app/ai/adoption/usage?days=${days}`} className="text-ink-2 hover:text-ink mb-1 block w-fit text-xs no-underline print:hidden">
+              ← {t("aiHub.adoption.nav.usage")}
+            </Link>
             <p className="text-ink-2 m-0 text-xs tabular-nums">
               {f.shortDate(from)} – {f.shortDate(until)} · {t("aiInsights.report.generated", { when: f.time(until) })}
             </p>

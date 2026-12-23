@@ -98,7 +98,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={locale} className={fontVars} data-theme={theme === "system" ? undefined : theme} data-theme-pref={theme} suppressHydrationWarning>
       <head>{theme === "system" ? <script dangerouslySetInnerHTML={{ __html: SYSTEM_THEME_SCRIPT }} /> : null}</head>
       <body>
-        <I18nProvider locale={locale} messages={await getMessages("base")} timeZone={await getTimeZone()} features={{ meet: await meetEnabled() }}>
+        <I18nProvider locale={locale} messages={await getMessages("base")} timeZone={await getTimeZone()} features={{ meet: await meetEnabled() }} renderedAt={Date.now()}>
           {children}
         </I18nProvider>
         <WebVitals />

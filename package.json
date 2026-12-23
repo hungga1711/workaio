@@ -1,5 +1,5 @@
 {
-  "name": "workspace",
+  "name": "workaio",
   "version": "1.1.1",
   "description": "A self-hosted work app for one company: tasks, chat, docs, requests and time, with the company's own AI and AI Insights.",
   "homepage": "https://github.com/hungga1711/workaio#readme",
@@ -23,7 +23,6 @@
     "infra:db": "docker compose -f infra/local/docker-compose.yml up -d postgres",
     "infra:down": "docker compose -f infra/local/docker-compose.yml down",
     "dev:server": "node tooling/scripts/dev-server.mjs",
-    "desktop:build": "node tooling/scripts/desktop-build.mjs",
     "migrate": "node tooling/scripts/migrate-all.mjs",
     "test:db": "node tooling/scripts/test-db.mjs",
     "test:server": "node tooling/scripts/test-db.mjs --serve",
@@ -33,7 +32,7 @@
     "api:openapi": "node tooling/scripts/openapi.mjs",
     "ops:dlq": "node backend/packages/service-kit/dist/cli/dlq.js",
     "ops:reindex": "node backend/server/dist/modules/search/reindex-cli.js",
-    "lint": "eslint backend frontend/browser-extension tooling && pnpm --filter @workspace/web lint",
+    "lint": "eslint backend frontend/browser-extension tooling && pnpm --filter @workaio/web lint",
     "format": "prettier --write \"backend/**/*.{ts,mjs}\" \"frontend/**/*.{ts,tsx,js,mjs,css}\" \"tooling/**/*.mjs\"",
     "format:check": "prettier --check \"backend/**/*.{ts,mjs}\" \"frontend/**/*.{ts,tsx,js,mjs,css}\" \"tooling/**/*.mjs\""
   },

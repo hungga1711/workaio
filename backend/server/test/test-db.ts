@@ -1,4 +1,4 @@
-import { kv } from "@workspace/service-kit";
+import { kv } from "@workaio/service-kit";
 // @ts-expect-error a plain .mjs tooling script, typed by use
 import { resetTestDatabase as reset } from "../../../tooling/scripts/test-db.mjs";
 

@@ -209,7 +209,7 @@ export function AgentMapView({ initial, task }: { initial: AgentMap; task: strin
   const selectedNode = selected ? (map.nodes.find((n) => n.id === selected) ?? null) : null;
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <RootCrumb map={map} />
         <div className="ml-auto flex flex-wrap items-center gap-2">

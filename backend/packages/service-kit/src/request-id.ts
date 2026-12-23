@@ -1,5 +1,5 @@
-import { REQUEST_ID_PATTERN } from "@workspace/contracts";
-import { newId, runWithRequestId } from "@workspace/shared";
+import { REQUEST_ID_PATTERN } from "@workaio/contracts";
+import { newId, runWithRequestId } from "@workaio/shared";
 import { logger } from "./logger.js";
 
 export const REQUEST_ID_HEADER = "x-request-id";

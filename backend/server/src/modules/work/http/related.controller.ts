@@ -1,6 +1,6 @@
 import { Controller, Get, Inject, Param, Req } from "@nestjs/common";
-import { assertAllowed, requirePrincipal, type ServiceClient } from "@workspace/service-kit";
-import { withTransaction, type Principal } from "@workspace/shared";
+import { assertAllowed, requirePrincipal, type ServiceClient } from "@workaio/service-kit";
+import { withTransaction, type Principal } from "@workaio/shared";
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { resolveRef } from "../ref.js";

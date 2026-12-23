@@ -1,4 +1,4 @@
-import { dayKey, DEFAULT_TIME_ZONE, startOfDay } from "@workspace/shared";
+import { dayKey, DEFAULT_TIME_ZONE, startOfDay } from "@workaio/shared";
 
 /**
  * Pure helpers for the built-in extractive model (providers.ts LocalProvider): language detection, reading Markdown

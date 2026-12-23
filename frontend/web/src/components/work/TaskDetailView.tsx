@@ -726,7 +726,7 @@ export function TaskDetailView({
                 // A square check like the shared checkbox: no circles before names anywhere in a task.
                 className={cx(
                   "grid size-4 shrink-0 place-items-center rounded-[4px] border transition-colors",
-                  s.status === "done" ? "border-ok bg-ok text-white" : "border-ink-2/60 hover:border-ink",
+                  s.status === "done" ? "border-ok-fill bg-ok-fill text-white" : "border-ink-2/60 hover:border-ink",
                 )}
               >
                 {s.status === "done" ? <CheckIcon className="size-3" /> : null}

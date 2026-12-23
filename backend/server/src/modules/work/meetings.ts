@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { activity, emit } from "./common.js";
 import { knowledgeChanged } from "./knowledge.js";
 import { Conflict, Forbidden, Invalid, NotFound } from "./errors.js";

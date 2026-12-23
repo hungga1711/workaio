@@ -54,9 +54,6 @@ const NAV = [
   { href: "/app/time", label: "shell.nav.time", Icon: ClockIcon, tabs: null, feature: "time" },
 ] as const;
 
-/** AI Insights only (Admin › Settings › Workspace mode): Home and AI; tasks arrive from the team's own tool. */
-const INSIGHTS_NAV = new Set<string>(["/app/home", "/app/ai"]);
-
 /** Pages inside Work that belong to a destination (a task or project → Việc, a doc → Tài liệu, …). */
 function destinationOf(path: string): string | null {
   if (path.startsWith("/app/work/docs")) return "docs";
@@ -87,7 +84,6 @@ export function Sidebar({
   channels: rendered,
   memberCount,
   user,
-  insightsOnly = false,
 }: {
   workspace: string;
   /** The workspace's own colour, or null for the standard mark. */
@@ -97,8 +93,6 @@ export function Sidebar({
   channels: ChannelSummary[];
   memberCount: number;
   user: ShellUser;
-  /** AI Insights only: the short navigation, no channels or direct messages. */
-  insightsOnly?: boolean;
 }) {
   const path = usePathname();
   const dir = useDirectory();
@@ -112,13 +106,13 @@ export function Sidebar({
   const router = useRouter();
   const [waited, setWaited] = useState(0);
   useEffect(() => {
-    if (insightsOnly || rooms.length > 0 || waited >= 10) return;
+    if (rooms.length > 0 || waited >= 10) return;
     const t = setTimeout(() => {
       router.refresh();
       setWaited((n) => n + 1);
     }, 1500);
     return () => clearTimeout(t);
-  }, [insightsOnly, rooms.length, waited, router]);
+  }, [rooms.length, waited, router]);
   // Direct messages: most recent conversation first, like any messenger.
   const dms = channels.filter((c) => c.kind === "dm" || c.kind === "group").sort((a, b) => Date.parse(b.lastMessageAt ?? "0") - Date.parse(a.lastMessageAt ?? "0"));
   const starred = channels.filter((c) => c.starred);
@@ -205,18 +199,22 @@ export function Sidebar({
       aria-label={t("shell.nav.sidebar")}
     >
       <div className="flex h-12 items-center px-2">
-        {/* The company's name only: everything about me is the avatar's menu, the people and admin too. */}
-        <div className="flex h-8 w-full items-center gap-2 px-1.5 max-lg:justify-center max-lg:px-0">
+        {/* The company's name only (everything about me is the avatar's menu); like any site's logo, it leads Home. */}
+        <Link
+          href="/app/home"
+          aria-label={`${workspace} · ${t("shell.nav.home")}`}
+          className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-md px-1.5 no-underline max-lg:justify-center max-lg:px-0"
+        >
           <WorkspaceLogo name={workspace} color={logoColor} logoUrl={logoUrl} className="size-5 rounded-[5px] text-[11px]" />
           <span className="text-ink min-w-0 flex-1 truncate text-sm font-semibold max-lg:hidden" title={`${workspace} · ${t("shell.nav.members", { count: memberCount })}`}>
             {workspace}
           </span>
-        </div>
+        </Link>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <MainNav item={item} path={path} insightsOnly={insightsOnly} />
+        <MainNav item={item} path={path} />
 
-        <div className={cx("max-lg:hidden", insightsOnly && "hidden")}>
+        <div className="max-lg:hidden">
           {/* Temporary items while a task's agent waits for answers (not channels; gone once answered). */}
           {hasAi ? <AskNav path={path} itemClass={subItem} groupClass="text-ink-2 m-0 flex min-h-8 items-end px-2 pb-1 text-xs font-medium" /> : null}
           {starred.length ? (
@@ -390,10 +388,10 @@ function Signal({ c }: { c: ChannelSummary }) {
 }
 
 type ItemClass = (active: boolean) => string;
-type NavProps = { item: ItemClass; path: string; insightsOnly?: boolean };
+type NavProps = { item: ItemClass; path: string };
 
 /** The main list; Work's active area comes from the address (/app/work/calendar, a task, a doc…). */
-function MainNav({ item, path, insightsOnly = false }: NavProps) {
+function MainNav({ item, path }: NavProps) {
   const t = useT();
   const has = useFeatures();
   const area = path === "/app/work" ? "tasks" : (workTabOf(path) ?? destinationOf(path));
@@ -401,7 +399,7 @@ function MainNav({ item, path, insightsOnly = false }: NavProps) {
   return (
     <nav className="grid gap-0.5 pt-1" aria-label={t("shell.nav.main")}>
       {/* A destination the deployment left out (DISABLED_FEATURES) is not listed. */}
-      {(insightsOnly ? NAV.filter((n) => INSIGHTS_NAV.has(n.href)) : NAV.filter((n) => has(n.feature))).map(({ href, label, Icon, tabs }) => {
+      {NAV.filter((n) => has(n.feature)).map(({ href, label, Icon, tabs }) => {
         const active = tabs ? area !== null && (tabs as readonly string[]).includes(area) : path.startsWith(href);
         return (
           <Link

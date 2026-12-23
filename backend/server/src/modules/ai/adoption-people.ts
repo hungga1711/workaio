@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, Inject, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
-import { withTransaction, workspaceTimeZone, WORKSPACE_TZ_SQL } from "@workspace/shared";
-import { requirePrincipal } from "@workspace/service-kit";
+import { withTransaction, workspaceTimeZone, WORKSPACE_TZ_SQL } from "@workaio/shared";
+import { requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { aiAudience, type Person } from "./audience.js";
 import { helpfulScore } from "./capability.js";

@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/shared",
+  "name": "@workaio/shared",
   "description": "Domain primitives: request context, transactions, authorization, ids, outbox",
   "license": "MIT",
   "version": "1.1.1",
@@ -19,12 +19,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@workspace/contracts": "workspace:*",
+    "@workaio/contracts": "workspace:*",
     "pg": "8.23.1",
     "ulid": "2.4.0"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
-    "@workspace/tsconfig": "workspace:*"
+    "@workaio/tsconfig": "workspace:*"
   }
 }

@@ -5,7 +5,7 @@ covers the company's own AI (the AI assistant and the AI features inside workspa
 browser, recorded by the workspace browser extension.
 
 It is built to be the opposite of employee-monitoring software. The rules are in
-[ADR 0020](adr/0020-ai-insights-principles.md); this page explains how they work in practice. For the notice to
+[why](architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts); this page explains how they work in practice. For the notice to
 staff, an internal AI policy and an impact assessment, start from the [templates](ai-insights/templates/).
 
 - [What it records, and what it does not](#what-it-records-and-what-it-does-not)
@@ -41,7 +41,7 @@ inside workspace is recorded in the same store with the source `company`.
 
 1. An admin switches on **AI Insights** in Admin › AI (or at `/setup`). It is off by default. While it is off, the
    gateway answers the extension with `403 monitoring_off` and installed extensions show "not connected".
-2. The admin sets the policy: how much managers may read (`topic` or `summary`; nobody reads prompts, [ADR 0027](adr/0027-nobody-reads-prompts.md)), whether answers are captured,
+2. The admin sets the policy: how much managers may read (`topic` or `summary`; nobody reads prompts, [why](architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts)), whether answers are captured,
    how long data is kept (7–730 days, default 180), and the safety-net mode. Every policy change notifies everyone.
 3. The company publishes a notice to staff (template in [templates/](ai-insights/templates/)) and installs the
    extension: enterprise browser policy for everyone, or the download link in Me › My AI.
@@ -74,7 +74,7 @@ Managers see their reporting line; admins (holders of `ai.policy.manage`) see ev
   and the share of conversations rated "helped". It is a correlation (people pick AI for some kinds of tasks); the
   page says so and keeps the per-person view next to it.
 - What a manager or admin sees of a conversation depends on the policy, and is never the prompt itself
-  ([ADR 0027](adr/0027-nobody-reads-prompts.md)):
+  ([why](architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts)):
   - `topic`: topic, tool and time only.
   - `summary` (default): plus the one-line summary the AI wrote. It exists only when a hosted model is connected;
     without one the conversation shows its topic. The title is not shown: it is cut from the person's first prompt.
@@ -98,6 +98,10 @@ The company picks one mode (`ai_policy.sensitive_mode`):
 | `redact` | The prompt with the sensitive parts replaced by placeholders such as `[CCCD]` or `[ID]`, `[CARD]`, `[EMAIL]`, `[PHONE]`, `[SECRET]`, `[IBAN]`, `[ACCOUNT]`, shown to them before they press send. |
 | `block` | The prompt is not sent; the warning says why. |
 
+The same mode applies to the company's own assistant (AI › Ask, `safetyNet` in `ai/activity.ts`): `redact` masks
+the question on the server before the model or the history sees it, `block` refuses it with the reason, and `warn`
+lets it through with the flag on the conversation. `@AI` in channels, AI on a task and agent runs are not covered yet.
+
 Each warned, redacted or blocked send is stored in `ai_safety_events` as person, site, action, kinds and count.
 The redacted or blocked text itself is never stored or sent to the server.
 
@@ -105,7 +109,7 @@ Detection is heuristic: it catches common patterns, not everything, and it can f
 
 ## Linking AI use to tasks
 
-AI › AI adoption compares tasks done with AI help against tasks done without ([ADR 0011](adr/0011-ai-usage-linked-to-work.md)).
+AI › AI adoption compares tasks done with AI help against tasks done without ([why](architecture/decisions.md#ai-use-linked-to-the-work)).
 Company-AI features know their task. For AI chat in the browser, three ways add up:
 
 1. **Manual**: the person links a conversation to one of their tasks (from the extension's notice; the
@@ -152,7 +156,7 @@ sensitive-data kinds and task codes, then dropped. Format and mapping: [ai-insig
 
 ## Weekly report
 
-AI › Adoption › **Weekly report** produces one page (HTML, printable to PDF): what AI was used for, which people and
+AI › AI adoption › Usage › **Weekly report** produces one page (HTML, printable to PDF): what AI was used for, which people and
 departments, whether it helped, cost, sensitive-data warnings, and three suggested actions. It is also e-mailed to
 the people who manage AI: a first report 7 days after the install, then every Monday from 08:00 in the workspace's
 time zone, each in the recipient's language (English, Tiếng Việt, 中文, Español). It is on by default; turn it off in

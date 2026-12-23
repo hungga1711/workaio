@@ -81,8 +81,6 @@ export interface MeExtra {
   meFailed?: boolean;
   /** Chấm công › Team today, for managers and HR (null: not theirs, or it failed). */
   teamToday?: TeamTodayData | null;
-  /** Where to download the desktop app (Admin › Settings); null: no desktop app offered. */
-  desktopDownload?: string | null;
 }
 
 /**
@@ -419,7 +417,7 @@ export function MeView({
                   }
                 />
               ) : null}
-              <ThemeCard desktopDownload={extra.desktopDownload ?? null} />
+              <ThemeCard />
               <SettingsCard
                 title={tx("me.settings.workCard")}
                 desc={tx("me.profile.adminFacts")}

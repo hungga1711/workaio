@@ -2,7 +2,7 @@
 
 Everything to paste into the developer dashboards. The extension
 has no build step: the folder [`frontend/browser-extension/`](../../frontend/browser-extension/) is the extension;
-`pnpm --filter @workspace/web ext:zip` zips exactly the files the manifest uses.
+`pnpm --filter @workaio/web ext:zip` zips exactly the files the manifest uses.
 
 Review takes days (Chrome) to weeks (Firefox, with source review), so submit at least two weeks before the release
 you want to announce.
@@ -10,10 +10,10 @@ you want to announce.
 ## Checklist
 
 - [ ] `manifest.json` › `version` equals the workspace release being launched (`1.0.0`); the release workflow bumps it with the other manifests (`tooling/scripts/release.mjs`).
-- [ ] `pnpm --filter @workspace/web ext:zip` → `frontend/web/public/downloads/workspace-ai.zip` (upload this).
-- [ ] `pnpm --filter @workspace/web test:ext` green.
+- [ ] `pnpm --filter @workaio/web ext:zip` → `frontend/web/public/downloads/workspace-ai.zip` (upload this).
+- [ ] `pnpm --filter @workaio/web test:ext` green.
 - [ ] Screenshots 1280×800 (Chrome accepts 1280×800 or 640×400; Firefox any size up to 2400×1800) from
-      `docs/extension/screenshots/` (regenerate: `EXT_SHOTS=1 pnpm --filter @workspace/web test:ext`; see
+      `docs/extension/screenshots/` (regenerate: `EXT_SHOTS=1 pnpm --filter @workaio/web test:ext`; see
       [screenshots/README.md](screenshots/README.md)).
 - [ ] Promo tile 440×280 (Chrome, optional but shown in search): crop of `docs/assets/social-preview.png` with the
       extension name; marquee 1400×560 optional.
@@ -139,7 +139,7 @@ submission is needed; if required, upload the same zip.
 
 It talks to exactly one server: the one in the connection code the user pastes on the options page
 (POST <server>/api/ai-monitor/events). There is no default server and no server run by us. To test:
-1. Run `pnpm --filter @workspace/web test:ext` in the repository: it loads the extension in headless Chromium
+1. Run `pnpm --filter @workaio/web test:ext` in the repository: it loads the extension in headless Chromium
    against a fake chat page and a fake events endpoint, or
 2. Open the options page, paste `https://example.com#aim_testtesttesttesttesttest`; the extension will report the
    code as invalid after one POST to example.com, which demonstrates the only network call it makes.

@@ -1,162 +1,126 @@
-<p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="Workaio logo"></p>
-
-<h1 align="center">Workaio</h1>
-
-<p align="center"><strong>Tasks, chat and your company's AI in one self-hosted app. See who does what, and whether AI helps.</strong></p>
+<a href="https://workaio.hungga1711.dev/live-demo"><img src="docs/assets/hero.png" alt="Workaio. Work, redesigned with AI. Workaio: processes redesigned with AI, a process measured before and after, and an agent's run on a task"></a>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <a href="https://github.com/hungga1711/workaio/pkgs/container/workaio"><img alt="Container image" src="https://img.shields.io/badge/ghcr.io-hungga1711%2Fworkaio-blue?logo=docker"></a>
+  <a href="https://workaio.hungga1711.dev/live-demo"><img alt="Try the live demo" src="https://img.shields.io/badge/Try%20the%20live%20demo-4F46E5?style=for-the-badge" height="40"></a>
+  &nbsp;&nbsp;
+  <a href="#install"><img alt="Install in one line" src="https://img.shields.io/badge/Install%20in%20one%20line-475569?style=for-the-badge" height="40"></a>
 </p>
 
-<p align="center"><a href="https://workaio.hungga1711.dev/live-demo"><strong>Live demo</strong></a> · <a href="#what-it-is-for">What it is for</a> · <a href="#video">Video</a> · <a href="#install">Install</a> · <a href="#before-you-go-live">Before you go live</a> · <a href="#contributing">Contributing</a></p>
+<p align="center"><sub>The demo opens in your browser with a sample company. No sign-up.</sub></p>
 
-<p align="center"><a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh.md">中文</a> · <a href="README.es.md">Español</a></p>
+<p align="center">
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <a href="https://github.com/hungga1711/workaio/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/hungga1711/workaio?style=flat"></a>
+  <a href="https://github.com/hungga1711/workaio/pkgs/container/workaio"><img alt="Docker image" src="https://img.shields.io/badge/ghcr.io-workaio-blue?logo=docker"></a>
+  <br>
+  <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh.md">中文</a> · <a href="README.es.md">Español</a>
+</p>
 
-![Workaio: tasks, chat and docs in one self-hosted install. A project board, a task and an agent workflow running on it](docs/assets/hero.png)
+Your team already pays for ChatGPT or Claude. Mostly it sits in a browser tab, next to the work. **Workaio puts it inside the work:** you decide which steps AI does, hand whole tasks to agents, and read the result off your own tasks instead of guessing.
 
-## What it is for
+## What it does
 
-One installation runs one company's work on its own server:
+### 1 · Redesign a process, then measure it
 
-- **Tasks and projects:** boards, lists, timelines, subtasks, dependencies, recurring tasks, goals.
-- **Chat and meetings:** channels, threads, task references, meetings with agenda, minutes and action items.
-- **Requests and time:** leave, purchases, payments and trips with approval; clock in and out; holidays and work week
-  by country.
-- **Docs and whiteboards** with live co-editing.
-- **The company's own AI (optional):** connect an API key, any OpenAI-compatible server or a model on your own
-  computer. Ask about tasks, people and leave; have it create and update tasks, summarize channels, read websites,
-  and make Word, Excel and PowerPoint files. Every change waits for your confirmation.
-- **AI Insights (optional, off by default):** with a browser extension and a notice on every recorded page, see what
-  people use ChatGPT, Claude, Gemini and Copilot for, which sensitive data was caught before it was sent, and whether
-  tasks done with AI finish faster.
+Take work that repeats: answering a ticket, fixing a bug, writing a launch post. Lay out who does each step now (AI, a person, an agent, an approval) and switch to the new way. Workaio compares time to done, on-time rate, AI share and rework before and after, from real tasks, and tells you when there are too few to say.
 
-For the owner: **Home** shows who is stuck and why, what waits for your decision, and AI use this week.
-**Progress** shows each person and department. Nothing is sent to us or to any third party; every feature works
-without AI. English, Tiếng Việt, 中文 and Español.
+<a href="https://workaio.hungga1711.dev/live-demo/app/ai/processes"><img src="docs/assets/readme/process.png" alt="Redesign a process, then measure it"></a>
 
-## Live demo
+### 2 · Hand a task to an agent and watch every step
 
-**[workaio.hungga1711.dev/live-demo](https://workaio.hungga1711.dev/live-demo)**: click through the whole app in your browser, no sign-up. It is the real
-interface with sample data from a made-up company; there is no server behind it, so nothing you do is saved.
+Assign a task to a workflow (22 templates ship with it, or build your own). The agent works step by step, asks a person when it is unsure, stops for approval where you said so, and puts the result on the task. The map shows what went in, what came out and how long each step waited for a human.
 
-## Video
+<a href="https://workaio.hungga1711.dev/live-demo/app/ai/workflows"><img src="docs/assets/readme/agents.png" alt="Hand a task to an agent and watch every step"></a>
 
-https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
+### 3 · Ask about your own company
+
+Ask in plain words. It reads your tasks, documents, meetings and chat with **the asker's own access**, shows its sources, and asks before it changes anything.
+
+<a href="https://workaio.hungga1711.dev/live-demo/app/ai/ask"><img src="docs/assets/readme/ask.png" alt="Ask about your own company"></a>
+
+### 4 · And the workspace around it
+
+One place for the work itself, so the AI has something real to work on.
+
+<a href="https://workaio.hungga1711.dev/live-demo/app/work/tasks"><img src="docs/assets/readme/board.png" alt="And the workspace around it"></a>
+
+<table>
+<tr><td><b>Tasks & projects</b></td><td>Board, list, Gantt, goals, custom fields</td></tr>
+<tr><td><b>Chat & calls</b></td><td>Channels, threads, direct messages, voice and video</td></tr>
+<tr><td><b>Meetings</b></td><td>Agenda, minutes, action items that become tasks</td></tr>
+<tr><td><b>Docs & whiteboards</b></td><td>Pages with live co-editing, Excalidraw boards</td></tr>
+<tr><td><b>Requests & approvals</b></td><td>Leave, purchases, decisions with a trail</td></tr>
+<tr><td><b>Time</b></td><td>Attendance, leave, holidays</td></tr>
+</table>
+
+<sub>Pictures are from the live demo's sample company.</sub>
+
+## Your AI, your server
+
+- **Bring any AI.** An API key (OpenAI, Anthropic, Gemini…), an OpenAI-compatible server, or Claude Code, Codex and Ollama on a team member's own computer, connected with one pasted line.
+- **Nothing leaves your server.** No telemetry, no account with us. One installation is one company.
+- **A safety net for sensitive data.** ID numbers, cards, secrets and your own keywords are warned about, masked or blocked before they reach an AI.
+- **Nobody reads anyone's prompts.** Managers see how AI is used and whether it helps, never the text.
+- **MIT licensed.** Use it, change it, host it for others. English, Tiếng Việt, 中文, Español.
+
+<a name="install"></a>
 
 ## Install
-
-You need a computer or server that stays on, with **2 CPU cores, 2 GB of RAM and 20 GB of disk**. For a company,
-use a Linux server (any cloud VPS) and a domain name pointing at it. To try it first, your own laptop is enough.
-
-### 1. Install Docker
-
-**Linux server** (Ubuntu, Debian, Fedora, CentOS…):
-
-```bash
-curl -fsSL https://get.docker.com | sh
-```
-
-**macOS or Windows:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
-On macOS, [OrbStack](https://orbstack.dev) works too and is lighter.
-
-Check that it works:
-
-```bash
-docker compose version
-```
-
-### 2. Run the installer
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
 ```
 
-It asks four things:
+You need a server with Docker, 2 CPU cores, 2 GB of RAM and 20 GB of disk.
 
-| Question | Answer |
-|---|---|
-| Domain | `work.yourcompany.com`, or `localhost` to try it on your laptop |
-| Domain for files | leave empty: files stay on the server's disk |
-| Email | for HTTPS certificate notices; empty on `localhost` |
-| Mail server (SMTP) | optional; skip it and add it later in Admin › Settings & features › Email |
+1. Run the line above. It asks for your domain and starts everything: one image, one Postgres, HTTPS included.
+2. Open the address it prints and create your company.
+3. Connect an AI in **AI › Connect** and invite your team.
 
-It downloads the app, generates every password and secret into `workaio/.env`, starts it and prints:
+Want to look around first? [Fill it with a sample company](infra/production/README.md) in one command. Backups, upgrades and every setting are in the [self-host guide](infra/production/README.md).
 
-```
-Open   https://work.yourcompany.com/setup
-Token  4f8a…
-```
+## Questions
 
-### 3. Create your company
+<details>
+<summary><b>Do I need to pay for anything?</b></summary>
 
-Open that address, enter the token, name the company, pick its country (holidays, annual leave, currency and work
-week follow it) and create the owner account. Then invite people from **Admin › Members**.
+No. Workaio is MIT licensed and has no paid plan. You pay for your server and for whatever AI you connect; a local model costs nothing.
 
-### 4. Connect an AI (optional)
+</details>
 
-Everything works without AI. To use the AI features (Ask AI, workflows, AI in chat and tasks), connect an AI first
-in **AI › Connect** (`/app/ai/connect`):
+<details>
+<summary><b>Does it work without AI?</b></summary>
 
-1. **Connect this computer.** On a computer that has Claude Code, Codex, Gemini CLI, Ollama or LM Studio (and
-   Node.js), paste the line it shows into Terminal (Windows: PowerShell). When it says "Connected", press
-   **Check again**.
-2. **Choose who Ask AI answers with,** in the **Ask AI** card:
-   - **Company AI, for everyone.** An admin presses **Use … for everyone's questions**: every member's questions are
-     answered by the AI on that computer, so keep it on. To use an API key, an OpenAI-compatible server or a model
-     on your server instead, add it in **Admin › AI connections**.
-   - **Your own AI.** Someone with their own AI account connects their own computer the same way and picks it under
-     **My questions go to**. People who connect nothing use the company AI.
+Tasks, chat, docs, meetings and time work on their own. Processes, agents and Ask need an AI connected, and say so until one is.
 
-Other ways to run it: [Coolify, Portainer, Railway, Unraid and CasaOS templates](infra/templates/README.md), or
-your own reverse proxy ([self-host guide](infra/production/README.md)).
+</details>
 
-## Before you go live
+<details>
+<summary><b>Where does my data go?</b></summary>
 
-- **DNS first.** Point the domain at the server and open ports 80 and 443 before installing; the HTTPS certificate is
-  requested automatically and fails until both are true.
-- **Keep `workaio/.env` safe.** It holds the database passwords and the keys that encrypt saved secrets. Losing it
-  means losing access to the data.
-- **Back up.** `workaio/backup.sh` saves the database, files and `.env`; schedule it daily (for example with cron)
-  and copy the result off the server. Restore with `restore.sh`. See [backups](docs/runbooks/backup-restore.md).
-- **Upgrade** with `workaio/upgrade.sh <version>`: it backs up, pulls the new version, migrates the database and
-  rolls back by itself if the new version does not start.
-- **Without SMTP** nobody gets e-mails: copy each invitation link from Admin › Members and send it yourself.
-- **AI is optional.** Without a connected AI, the AI screens are hidden and everything else works. AI keys are stored
-  encrypted on your server.
-- **AI Insights records people's prompts** only after the company turns it on and each person installs the
-  extension; tell your staff first. What it sends: [docs/extension/what-is-sent.md](docs/extension/what-is-sent.md).
-- **Leave out what you don't use** with `DISABLED_FEATURES` in `.env`: `docs`, `whiteboards`, `calendar`, `time`, `ai`.
-  Chat and tasks are always on.
-- **Video meetings** need LiveKit and extra ports (TCP 7881, UDP 50000–50100):
-  `COMPOSE_PROFILES=meet` in `.env`.
-- Every setting is described in [`infra/production/.env.example`](infra/production/.env.example); the full guide is
-  [infra/production/README.md](infra/production/README.md).
+Nowhere. It stays in the Postgres database on your server. What you send to an AI goes to the AI you chose, and to nobody else.
+
+</details>
+
+<details>
+<summary><b>Can my team's AI use be watched?</b></summary>
+
+Only if an admin turns AI Insights on and each person connects the browser extension themselves. People see everything recorded about them, and nobody but the person reads their prompts.
+
+</details>
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome.
-
 ```bash
 git clone https://github.com/hungga1711/workaio && cd workaio
-pnpm install && pnpm build:packages      # Node 22, pnpm 10
-cp .env.example .env
-pnpm infra:up && pnpm migrate            # Postgres, file storage and LiveKit in Docker
-pnpm dev:server                          # the backend on :4000
-pnpm --filter @workspace/web dev         # the web app on http://localhost:3000
+pnpm install && pnpm build:packages && cp .env.example .env
+pnpm infra:up && pnpm migrate
+pnpm dev:server                          # backend :4000
+pnpm --filter @workaio/web dev           # http://localhost:3000/setup
 ```
 
-Open http://localhost:3000 and create the company at `/setup`. For realistic data (a small team with projects, chat, documents and eight
-weeks of history): `SEED_OWNER_EMAIL=<owner email> SEED_OWNER_PASSWORD=<owner password> pnpm seed:demo`.
-
-Before a pull request: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm -r test`.
-
-- Rules, conventions and how to add an integration: [CONTRIBUTING.md](CONTRIBUTING.md)
-- How the code is organised (AI coding agents start here too): [AGENTS.md](AGENTS.md)
-- Architecture: [docs/architecture/overview.md](docs/architecture/overview.md) · UI rules: [DESIGN.md](DESIGN.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md) · security problems, privately: [SECURITY.md](SECURITY.md)
+Start with [CONTRIBUTING.md](CONTRIBUTING.md), then [docs/](docs/README.md) for how it is built. Security problems: [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). Use it, change it, sell it, host it for others; keep the copyright line. Third-party components:
-[NOTICE.md](NOTICE.md).
+[MIT](LICENSE)

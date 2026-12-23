@@ -1,9 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { appendToOutbox, currentRequestId, getRequestContext, newId, runWithContext, withTransaction } from "@workspace/shared";
-import type { EventEnvelope } from "@workspace/contracts";
-import { CONSUMER_GROUPS } from "@workspace/contracts";
+import { appendToOutbox, currentRequestId, getRequestContext, newId, runWithContext, withTransaction } from "@workaio/shared";
+import type { EventEnvelope } from "@workaio/contracts";
+import { CONSUMER_GROUPS } from "@workaio/contracts";
 import { consumeEvents, EventBus, publishEvents, startConsumer, type EventConsumer } from "../src/events.js";
 import { replayRequestedDeadLetters } from "../src/dead-letters.js";
 import { migrate } from "../src/migrate.js";
@@ -18,13 +18,13 @@ import { replayFromOutbox } from "../src/ops/dlq.js";
  */
 const SCHEMA = "events_e2e";
 const path = `?options=-c%20search_path%3D${SCHEMA}%2Cpublic`;
-const APP = `postgres://workspace_ai:app_pw@localhost:5432/workspace${path}`;
-const OWNER = `postgres://workspace_owner:owner_pw@localhost:5432/workspace${path}`;
-const SUPER = `postgres://postgres:postgres@localhost:5432/workspace${path}`;
+const APP = `postgres://workspace_ai:app_pw@localhost:5432/workaio${path}`;
+const OWNER = `postgres://workspace_owner:owner_pw@localhost:5432/workaio${path}`;
+const SUPER = `postgres://postgres:postgres@localhost:5432/workaio${path}`;
 
 /** Creates the test schema once: ai's baseline under another name (baselines are schema-agnostic). */
 async function setUpDatabase() {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace", fileURLToPath(new URL("../../../server/migrations/ai", import.meta.url)), SCHEMA);
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio", fileURLToPath(new URL("../../../server/migrations/ai", import.meta.url)), SCHEMA);
 }
 const aggType = "ops.probe";
 const topic = `workspace.${aggType}`;

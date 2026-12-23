@@ -8,6 +8,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { useDirectory } from "@/lib/people";
 import { btn, btnDanger, btnGhost, btnPrimary, btnSm, cx } from "@/lib/ui";
 import { Picker } from "@/components/ui/Picker";
+import { TaskProcess } from "@/components/processes/TaskProcess";
 import { useToast } from "@/components/ui/Toast";
 import { ListIcon, PlayIcon, RefreshIcon, StopIcon, WorkflowIcon } from "@/components/app/icons";
 import { CATEGORY, EnvBadge, PauseMark, RunStatusChip, RunnerBadge } from "./bits";
@@ -151,6 +152,15 @@ export function AgentCard({
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+      <TaskProcess
+        taskId={taskId}
+        hasWorkflow={!!workflowId}
+        canEdit={canEdit}
+        onApplied={(id) => {
+          if (id) setWorkflowId(id);
+          void load();
+        }}
+      />
       <Picker
         variant="field"
         label={t("workflows.agent.pick")}

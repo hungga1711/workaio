@@ -1,12 +1,33 @@
 # Changelog
 
-All notable changes to workspace. Versions follow [Semantic Versioning](https://semver.org/): a major version may change the API, and
+All notable changes to Workaio. Versions follow [Semantic Versioning](https://semver.org/): a major version may change the API, and
 every release ships the migrations from the previous one.
 
 Each release's section is written by the release workflow from `## [Unreleased]` below and the commits since the
 previous release. Add anything an operator must do by hand before upgrading under `## [Unreleased]`.
 
 ## [Unreleased]
+
+### Before you upgrade
+
+- **Names.** A new installation's compose project and database are `workaio` (they were `workspace-prod` and
+  `workspace`). An existing installation keeps its names: `install.sh`, `upgrade.sh` and `backup.sh` find its volumes
+  and write `COMPOSE_PROJECT_NAME=workspace-prod` and `PG_DATABASE=workspace` into `.env`. If you run `docker compose`
+  by hand with the new `docker-compose.yml`, add those two lines to `.env` first, or compose starts a new, empty
+  project next to your data. The image setting is `WORKAIO_IMAGE` (`WORKSPACE_IMAGE` is still read).
+- **Local development.** The compose project is `workaio-dev` and the databases are `workaio` and `workaio_test`:
+  `pnpm infra:up && pnpm migrate` starts on new volumes (the old ones, `workspace_*`, are left alone). Packages are
+  `@workaio/*`.
+
+### Removed
+
+- AI › Progress (Home and Ask answer it), the "AI Insights only" mode, the desktop app, the public demo mode
+  (`DEMO_MODE`), the one-click templates and the load-test scripts.
+
+### Added
+
+- AI › Processes measured before and after; Việc › My team; the data safety net in AI › Ask; the image's `seed-demo`
+  command (a sample company on a fresh installation).
 
 ## [1.1.1] - 2026-12-17
 

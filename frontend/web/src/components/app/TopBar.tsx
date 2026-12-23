@@ -2,7 +2,6 @@
 
 import { openMeeting } from "@/components/meet/open";
 import { ConnectionBanner } from "@/components/shell/ConnectionBanner";
-import { HistoryNav } from "@/components/shell/HistoryNav";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { api } from "@/lib/client";
@@ -375,8 +374,9 @@ export function TopBar({
       <div className="border-hairline bg-surface h-14 border-b md:h-12">
         {/* Phones: logo tile, the title, round search and bell. */}
         <div className="group/bar flex h-full items-center gap-2.5 px-4 md:hidden">
-          <HistoryNav className="-ml-1.5" />
-          <WorkspaceLogo name={workspace} color={logoColor} logoUrl={logoUrl} className="size-[30px] shrink-0 rounded-[9px] text-[11px]" />
+          <Link href="/app/home" aria-label={`${workspace} · ${t("shell.nav.home")}`} className="shrink-0 rounded-[9px]">
+            <WorkspaceLogo name={workspace} color={logoColor} logoUrl={logoUrl} className="size-[30px] rounded-[9px] text-[11px]" />
+          </Link>
           <span className="flex min-w-0 flex-1">
             <ScreenTitle path={path} />
           </span>
@@ -419,9 +419,7 @@ export function TopBar({
             its content (AI, the clocked-in chip, bell): the search narrows instead of Tạo mới sliding over them. The title
             keeps at least 11rem on laptops too, so "Của tôi / Danh bạ công ty" is not cut to "Của tôi / D…" at 1280px. */}
         <div className="hidden h-full grid-cols-[fit-content(14rem)_minmax(0,1fr)_auto] items-center gap-3 px-4 md:grid lg:grid-cols-[minmax(11rem,1fr)_minmax(0,480px)_minmax(max-content,1fr)]">
-          {/* The desktop app's Back/Forward (none in a browser, which has its own) sit before the title. */}
           <div className="flex min-w-0 items-center gap-2">
-            <HistoryNav className="-ml-1.5" />
             <ScreenTitle path={path} />
           </div>
           <div className="flex min-w-0 items-center gap-2">

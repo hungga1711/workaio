@@ -7,7 +7,7 @@ import { INTL_TAG } from "@/lib/i18n/config";
 import { COUNTRIES, COUNTRY_RULES, countryFromZone, holidaysFor, isCountry, regionName } from "@/lib/country";
 import { useConfirm } from "@/components/ui/Confirm";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "@/lib/client";
 import { btnPrimary, cx, input } from "@/lib/ui";
 import { Field } from "@/components/ui/bits";
@@ -18,9 +18,8 @@ import { CURRENCIES } from "@/lib/money";
 import { AdminHeader } from "./AdminNav";
 import { adminCard } from "./AdminBits";
 import { IconTile, type Tone } from "@/components/ui/Bento";
-import { GlobeIcon, HashIcon, ScreenIcon, SendIcon, SettingsIcon, StarIcon } from "@/components/app/icons";
+import { GlobeIcon, HashIcon, SendIcon, SettingsIcon, StarIcon } from "@/components/app/icons";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 
 // Below the fold or rarely used: their own chunks.
 const EmailSettings = dynamic(() => import("./EmailSettings").then((m) => m.EmailSettings));
@@ -37,10 +36,6 @@ export interface WsConfig {
   currency: string;
   /** ISO 3166, where the company works: holidays, default leave and the currency suggested follow it. */
   country?: string | null;
-  /** "insights": AI Insights only, tasks from the team's own tool through task sync (Admin › Integrations › Task sync). */
-  mode?: "full" | "insights";
-  /** Where staff download the desktop app the admin built for this server; Profile offers it when set. */
-  desktopDownloadUrl?: string | null;
 }
 const FEATURES = (tx: T): [keyof WsConfig["features"], string, string][] => [["attendance", tx("admin.settingsadmin.cham_cong"), tx("admin.settingsadmin.nhan_vien_cham_cong")]];
 
@@ -55,7 +50,6 @@ const codeExample = (pattern: string) =>
 export function SettingsAdmin({ version, config }: { version: number; config: WsConfig }) {
   const tx = useT();
   const hasTime = useFeature("time");
-  const hasAi = useFeature("ai");
   const locale = useLocale();
   const router = useRouter();
   // One source for the company's country: when Settings has none yet, the time zone suggests one (a London company is in
@@ -63,9 +57,6 @@ export function SettingsAdmin({ version, config }: { version: number; config: Ws
   const guess = isCountry(config.country) ? null : countryFromZone(config.timezone, config.locale);
   const [c, setC] = useState<WsConfig>(guess ? { ...config, country: guess } : config);
   const { confirm, dialog } = useConfirm();
-  // The build command names this server's address (as staff open it), known only in the browser.
-  const [origin, setOrigin] = useState("https://work.company.com");
-  useEffect(() => setOrigin(location.origin), []);
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   // The logo saves on its own (LogoUpload): a new upload is not an unsaved change of this form.
   const withoutLogo = (x: WsConfig) => JSON.stringify({ ...x, branding: { ...x.branding, logoUrl: null } });
@@ -134,11 +125,10 @@ export function SettingsAdmin({ version, config }: { version: number; config: Ws
         </p>
       ) : null}
       <div className="divide-divider grid divide-y">
-        {hasTime || hasAi ? (
+        {hasTime ? (
           <Setting id="f-h" title={tx("admin.settingsadmin.tinh_nang")} icon={<SettingsIcon />} tone="sky" bare>
             <ul className="divide-divider-soft shadow-card bg-surface m-0 list-none divide-y overflow-hidden rounded-xl p-0">
-              {/* The attendance switch only where the deployment has Chấm công; AI Insights only where it has AI. */}
-              {(hasTime ? FEATURES(tx) : []).map(([k, l, d]) => (
+              {FEATURES(tx).map(([k, l, d]) => (
                 <li key={k} className="flex items-center gap-4 px-4 py-3">
                   <span className="flex-1">
                     <span className="block text-sm font-medium">{l}</span>
@@ -147,27 +137,6 @@ export function SettingsAdmin({ version, config }: { version: number; config: Ws
                   {toggle(Boolean(c.features[k]), (v) => setC({ ...c, features: { ...c.features, [k]: v } }), l)}
                 </li>
               ))}
-              {/* AI Insights only: the short navigation; it needs the extension's records, so it turns them on. */}
-              {hasAi ? (
-                <li className="flex items-center gap-4 px-4 py-3">
-                  <span className="flex-1">
-                    <span className="block text-sm font-medium">{tx("admin.settingsadmin.modeInsights")}</span>
-                    <span className="text-ink-2 text-sm">
-                      {tx("admin.settingsadmin.modeInsightsHint")} <Link href="/admin/workspace/integrations/task-sync">{tx("admin.settingsadmin.modeInsightsLink")}</Link>
-                    </span>
-                  </span>
-                  {toggle(
-                    c.mode === "insights",
-                    (v) =>
-                      setC({
-                        ...c,
-                        mode: v ? "insights" : "full",
-                        features: v ? { ...c.features, ai: { assistant: c.features.ai?.assistant ?? false, monitoring: true } } : c.features,
-                      }),
-                    tx("admin.settingsadmin.modeInsights"),
-                  )}
-                </li>
-              ) : null}
             </ul>
           </Setting>
         ) : null}
@@ -193,21 +162,6 @@ export function SettingsAdmin({ version, config }: { version: number; config: Ws
               </span>
             </Field>
             <LogoUpload logoUrl={config.branding.logoUrl} />
-          </div>
-        </Setting>
-        <Setting id="d-h" title={tx("desktopApp.adminTitle")} desc={tx("desktopApp.adminDesc")} icon={<ScreenIcon />} tone="sky">
-          <div className="grid gap-3">
-            <code className="bg-ground border-hairline block overflow-x-auto whitespace-nowrap rounded-lg border px-3 py-2 font-mono text-[13px]">pnpm desktop:build {origin}</code>
-            <Field label={tx("desktopApp.adminLink")} hint={tx("desktopApp.adminHint")}>
-              <input
-                className={input}
-                type="url"
-                inputMode="url"
-                placeholder="https://drive.company.com/workspace-desktop"
-                value={c.desktopDownloadUrl ?? ""}
-                onChange={(e) => setC({ ...c, desktopDownloadUrl: e.target.value.trim() || null })}
-              />
-            </Field>
           </div>
         </Setting>
         <Setting

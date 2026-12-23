@@ -19,8 +19,8 @@ import {
   storageDriver,
   storageFromEnv,
   useJobLocks,
-} from "@workspace/service-kit";
-import { DISABLED_FEATURES_ENV, parseDisabledFeatures } from "@workspace/shared";
+} from "@workaio/service-kit";
+import { DISABLED_FEATURES_ENV, parseDisabledFeatures } from "@workaio/shared";
 import { startAi } from "./modules/ai/start.js";
 import { startChat } from "./modules/chat/start.js";
 import { startEmployee } from "./modules/employee/start.js";
@@ -51,7 +51,7 @@ assertProductionSecrets([
   if (unknown.length) logger.warn({ unknown, variable: DISABLED_FEATURES_ENV }, "unknown feature names are ignored (chat and tasks cannot be switched off)");
   if (disabled.size) logger.info({ disabled: [...disabled] }, "features left out of this deployment");
 }
-const ownerUrl = env("OWNER_DATABASE_URL", "postgres://workspace_owner:owner_pw@localhost:5432/workspace");
+const ownerUrl = env("OWNER_DATABASE_URL", "postgres://workspace_owner:owner_pw@localhost:5432/workaio");
 useJobLocks(ownerUrl);
 // migrations/ (one sub-directory per module schema): src/main.ts, dist/main.js and the production bundle all sit
 // one level below it.
@@ -82,7 +82,7 @@ const employee = await hosted("employee", startEmployee(ctx));
 const work = await hosted("work", startWork(ctx));
 const ai = await hosted("ai", startAi(ctx));
 // Every consumer group has subscribed: the outbox relays may deliver now (the server refuses to run if a group
-// listed in @workspace/contracts has no handler). Replays the dlq CLI requests are delivered from here too.
+// listed in @workaio/contracts has no handler). Replays the dlq CLI requests are delivered from here too.
 ctx.bus.start({ requireAllGroups: true });
 scheduleDeadLetterReplays(ctx.bus, ownerUrl);
 const internal = moduleRouter([

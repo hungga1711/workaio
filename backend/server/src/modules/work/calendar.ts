@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { workspaceTimeZone } from "./settings.js";
-import { newId, type Principal } from "@workspace/shared";
+import { newId, type Principal } from "@workaio/shared";
 import { emit, requireAny } from "./common.js";
 import { nextCode } from "./codes.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";

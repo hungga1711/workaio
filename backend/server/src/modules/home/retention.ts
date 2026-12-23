@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { logger } from "@workspace/service-kit";
+import { logger } from "@workaio/service-kit";
 
 export interface RetentionDays {
   /** Read notifications go after this many days. */

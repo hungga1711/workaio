@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import { newId, runWithContext, withTransaction } from "@workspace/shared";
-import { emailLayout, logger, type Mailer } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction } from "@workaio/shared";
+import { emailLayout, logger, type Mailer } from "@workaio/service-kit";
 import { textsFor } from "./texts.js";
 
 /** The Follow-up view of a manager's team, read as that manager (null when they have no reports). */
@@ -75,12 +75,7 @@ export async function sendDigests(
         }
         const body = parts.join("\n\n");
         const onlyTeam = hasTeam && items.length === 0 && meetings === 0;
-        const { html, text } = emailLayout(
-          onlyTeam ? t.teamHeading : t.heading,
-          body,
-          onlyTeam ? { label: t.teamOpen, url: `${appUrl}/app/ai/progress` } : { label: t.open, url: `${appUrl}/app/home` },
-          all.lang,
-        );
+        const { html, text } = emailLayout(onlyTeam ? t.teamHeading : t.heading, body, { label: onlyTeam ? t.teamOpen : t.open, url: `${appUrl}/app/home` }, all.lang);
         try {
           await mailer.send({ to: u.email, subject: onlyTeam ? t.teamSubject(team.totals.overdue) : t.subject(items.length, meetings), html, text });
           sent++;

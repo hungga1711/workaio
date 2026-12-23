@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { RequestListener } from "node:http";
-import { envInt, logger, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, smtpMailer, startConsumer, startEvents, type ModuleContext } from "@workspace/service-kit";
-import { featureDisabled, projectWorkspaceTimeZone, recordAudit, withTransaction } from "@workspace/shared";
+import { envInt, logger, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, smtpMailer, startConsumer, startEvents, type ModuleContext } from "@workaio/service-kit";
+import { featureDisabled, projectWorkspaceTimeZone, recordAudit, withTransaction } from "@workaio/shared";
 import { forgetAiFlags } from "./status.js";
 import { clearOnChanges } from "./tool-cache.js";
 import { createAiApp, depsFromEnv } from "./app.js";

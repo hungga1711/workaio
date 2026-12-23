@@ -2,7 +2,7 @@ import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectComm
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isUlid } from "@workspace/shared";
+import { isUlid } from "@workaio/shared";
 import { contentDisposition, LocalStorage } from "./local-storage.js";
 import { DEV_INTERNAL_SECRET } from "./production-guard.js";
 

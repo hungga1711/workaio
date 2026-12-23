@@ -90,16 +90,6 @@ export async function passwordLogin(email: string, password: string): Promise<Lo
   return { ok: true, mustChangePassword: !!body.user.mustChangePassword };
 }
 
-/** The public demo's quick sign-in as a seeded account; the gateway holds the passwords and answers 404 outside the demo. */
-export async function demoLogin(as: "owner" | "manager" | "staff"): Promise<boolean> {
-  const res = await authCall("demo", { as });
-  if (!res?.ok) return false;
-  const body = (await res.json()) as TokenSet | { mfa: true };
-  if ("mfa" in body) return false;
-  await startSession(body);
-  return true;
-}
-
 /** Second step: the code from the authenticator app, or a recovery code. */
 export async function mfaLogin(code: string): Promise<LoginOk | { ok: false; error: LoginError }> {
   const c = await cookies();

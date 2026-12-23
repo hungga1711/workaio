@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import { objectKey, S3Storage } from "../src/storage.js";
 
 const storage = new S3Storage({

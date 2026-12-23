@@ -3,8 +3,8 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { authorize, isTimeZone, newId, withTransaction, WORKSPACE_TZ_SQL } from "@workspace/shared";
-import { assertAllowed, logger, parse, requirePrincipal, ServiceCallError, type ServiceClient } from "@workspace/service-kit";
+import { authorize, isTimeZone, newId, withTransaction, WORKSPACE_TZ_SQL } from "@workaio/shared";
+import { assertAllowed, logger, parse, requirePrincipal, ServiceCallError, type ServiceClient } from "@workaio/service-kit";
 import { MUTE_GROUPS } from "./digest.js";
 import { isLocale, texts, textsFor } from "./texts.js";
 import { groupsOf, NOTIFICATION_COLS, present, type LiveDue, type NotificationRow } from "./notifications.js";

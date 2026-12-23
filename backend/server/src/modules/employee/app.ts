@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import pg from "pg";
-import { env, ErrorFilter, principalMiddleware } from "@workspace/service-kit";
+import { env, ErrorFilter, principalMiddleware } from "@workaio/service-kit";
 import { EMPLOYEE_CONTROLLERS, POOL } from "./http/index.js";
 import { AnnouncementsController } from "./announcements.js";
 import { PeopleController } from "./people.js";
@@ -25,7 +25,7 @@ export async function createEmployeeApp(deps: { pool: pg.Pool; internalSecret: s
 
 export function depsFromEnv() {
   return {
-    pool: new pg.Pool({ connectionString: env("EMPLOYEE_DATABASE_URL", "postgres://workspace_employee:app_pw@localhost:5432/workspace"), max: 10 }),
+    pool: new pg.Pool({ connectionString: env("EMPLOYEE_DATABASE_URL", "postgres://workspace_employee:app_pw@localhost:5432/workaio"), max: 10 }),
     internalSecret: env("INTERNAL_TOKEN_SECRET", "dev-internal-secret-change-me-32bytes!"),
   };
 }

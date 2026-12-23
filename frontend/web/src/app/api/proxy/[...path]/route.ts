@@ -4,7 +4,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { config } from "@/lib/config";
 import { forceRefresh, freshSession } from "@/lib/session";
 import { REQUEST_ID_HEADER, requestIdFrom } from "@/lib/request-id";
-import { getT } from "@/lib/i18n/server";
 import { clientIpFrom } from "@/lib/client-ip";
 import { hasDotSegment } from "@/lib/gateway-path";
 
@@ -33,7 +32,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
   // around it is not in (a Vietnamese page listing webhook events in English).
   const cookieLocale = req.cookies.get(LOCALE_COOKIE)?.value;
   const locale = isLocale(cookieLocale) ? cookieLocale : (browserLocale(req.headers.get("accept-language")) ?? (await getWorkspaceLocale()));
-  // The visitor's address, for the gateway's per-IP limits (the public demo counts per IP, not per account).
+  // The visitor's address, for the gateway's per-IP limits.
   const ip = clientIpFrom(req.headers);
   const ua = req.headers.get("user-agent")?.slice(0, 300);
   const send = (token: string) =>
@@ -59,20 +58,6 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
     s = await forceRefresh();
     if (!s) return NextResponse.json({ error: "unauthenticated", requestId }, { status: 401, headers: idHeader });
     upstream = await send(s.accessToken);
-  }
-  // The public demo refuses some admin actions (gateway, demo.ts): say so in the visitor's language, since the UI
-  // shows the error's message as it is.
-  if (config.demoMode && upstream.status === 403) {
-    const text = await upstream.text();
-    const parsed = (() => {
-      try {
-        return JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        return null;
-      }
-    })();
-    if (parsed?.error === "demo_locked") return NextResponse.json({ ...parsed, message: (await getT())("demo.locked") }, { status: 403, headers: idHeader });
-    return new NextResponse(text, { status: 403, headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", ...idHeader } });
   }
   // Cache headers only when the module set them (a member's photo at a versioned URL); everything else stays uncached.
   const pass = Object.fromEntries(["cache-control", "x-content-type-options"].flatMap((h) => (upstream.headers.get(h) ? [[h, upstream.headers.get(h)!]] : [])));

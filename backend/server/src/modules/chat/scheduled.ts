@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import { currentRequestId, newId, runWithContext, withTransaction } from "@workspace/shared";
-import { logger } from "@workspace/service-kit";
+import { currentRequestId, newId, runWithContext, withTransaction } from "@workaio/shared";
+import { logger } from "@workaio/service-kit";
 import { membership, postMessage, type MessageDto } from "./domain.js";
 
 /**

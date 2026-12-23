@@ -1,6 +1,6 @@
 import { Controller, Get, Req } from "@nestjs/common";
-import { requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { EmployeeControllerBase } from "./base.controller.js";
 

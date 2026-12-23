@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { ddmm as ddmmIn, DEFAULT_TIME_ZONE, type Principal } from "@workspace/shared";
+import { ddmm as ddmmIn, DEFAULT_TIME_ZONE, type Principal } from "@workaio/shared";
 import { allowedAny } from "./common.js";
 import { atRisk, canReadTask, insertComment, TASK_COLS, type TaskRow } from "./tasks.js";
 import { Forbidden } from "./errors.js";

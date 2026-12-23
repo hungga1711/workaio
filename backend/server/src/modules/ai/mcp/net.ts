@@ -2,7 +2,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
-import { isPrivateAddress, publicOnlyLookup } from "@workspace/service-kit";
+import { isPrivateAddress, publicOnlyLookup } from "@workaio/service-kit";
 
 /**
  * Outbound HTTP to external MCP servers and their OAuth endpoints. An admin types these URLs, so by default they must

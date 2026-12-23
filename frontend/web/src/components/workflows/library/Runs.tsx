@@ -53,7 +53,7 @@ export function Runs({ activity, filter, onFilter }: { activity: WorkflowActivit
       </div>
       <div className={cx(card, "@container/runs min-w-0 rounded-xl p-3 max-sm:p-2")}>
         {shown.length ? (
-          <ul className="m-0 grid list-none gap-1 p-0">
+          <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-1 p-0">
             {shown.map((r) => (
               <RunRow key={r.id} r={r} onStatus={(s) => setPatched((x) => ({ ...x, [r.id]: s }))} />
             ))}
@@ -102,7 +102,8 @@ function RunRow({ r, onStatus }: { r: RecentRun; onStatus: (s: RunStatus) => voi
       <div
         className={cx(
           "group/run relative grid min-w-0 items-center gap-x-4 gap-y-2 rounded-lg px-2 py-2.5 transition-colors",
-          "grid-cols-[auto_minmax(0,1fr)_auto] [grid-template-areas:'s_._w'_'t_t_t'_'b_b_a']",
+          // A phone: the actions get a row of their own (beside the progress bar they made the row wider than the screen).
+          "grid-cols-[auto_minmax(0,1fr)_auto] [grid-template-areas:'s_._w'_'t_t_t'_'b_b_b'_'a_a_a']",
           "@[36rem]/runs:grid-cols-[9rem_minmax(0,1fr)_6rem_auto] @[36rem]/runs:[grid-template-areas:'s_t_w_a'_'._b_._.']",
           "@[56rem]/runs:grid-cols-[9rem_minmax(0,1fr)_12rem_5.5rem_auto] @[56rem]/runs:[grid-template-areas:'s_t_b_w_a']",
           waiting ? "hover:bg-warn-wash" : "hover:bg-hover",

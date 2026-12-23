@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { dayKey, wallClock } from "@workspace/shared";
+import { dayKey, wallClock } from "@workaio/shared";
 
 /**
  * Workflows that start by themselves, the model. A workflow's config lists up to six triggers:

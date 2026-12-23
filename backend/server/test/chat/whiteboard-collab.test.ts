@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { io as ioClient, type Socket } from "socket.io-client";
 import pg from "pg";
 import * as Y from "yjs";
-import { clearInProcess, serveInProcess, signInternalToken, verifyInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { clearInProcess, serveInProcess, signInternalToken, verifyInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { pruneWhiteboardDrafts } from "../../src/modules/chat/whiteboard-collab.js";
 import type { Realtime } from "../../src/modules/chat/realtime.js";
@@ -20,7 +20,7 @@ const boards: Record<string, { editors: string[]; viewers: string[] }> = { [BOAR
 let server: { url: string; close: () => Promise<void> };
 let rt: Realtime;
 const sockets: Socket[] = [];
-const pool = new pg.Pool({ connectionString: process.env.CHAT_DATABASE_URL ?? "postgres://workspace_chat:app_pw@localhost:5432/workspace_test", max: 2 });
+const pool = new pg.Pool({ connectionString: process.env.CHAT_DATABASE_URL ?? "postgres://workspace_chat:app_pw@localhost:5432/workaio_test", max: 2 });
 const db = <R>(fn: (c: pg.PoolClient) => Promise<R>) => withTransaction(pool, fn);
 const stored = () => db(async (c) => (await c.query<{ u: Buffer }>("SELECT u FROM whiteboard_updates WHERE board_id = $1 ORDER BY seq", [BOARD])).rows.map((r) => r.u));
 const draftLeft = () =>

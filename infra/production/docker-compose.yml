@@ -14,10 +14,11 @@
 #  events: outbox (Postgres) ─► relay (in each module) ─► the consuming modules' handlers, same process
 #
 # Only caddy (or, without it, the ports bound to BIND_ADDRESS) is reachable from outside.
-name: workspace-prod
+name: workaio
 
 x-app: &app
-  image: ${WORKSPACE_IMAGE:-workspace:local}
+  # WORKSPACE_IMAGE: the setting's name until 1.2, still read so an older .env keeps its image.
+  image: ${WORKAIO_IMAGE:-${WORKSPACE_IMAGE:-workaio:local}}
   build:
     context: ../..
     dockerfile: infra/docker/Dockerfile
@@ -99,6 +100,8 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: postgres
+      # The application's database (init.sh creates it). Installations made before 1.2 keep PG_DATABASE=workspace.
+      PG_DATABASE: ${PG_DATABASE:-workaio}
       PG_OWNER_PASSWORD: ${PG_OWNER_PASSWORD:-}
       PG_APP_PASSWORD: ${PG_APP_PASSWORD:-}
     volumes:
@@ -200,19 +203,19 @@ services:
       # First-run setup token (README §4): SETUP_TOKEN from .env, else generated once into the data volume.
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       SETUP_TOKEN_FILE: /data/setup-token
-      IDENTITY_DATABASE_URL: postgres://workspace_identity:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      PLATFORM_DATABASE_URL: postgres://workspace_platform:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      SEARCH_DATABASE_URL: postgres://workspace_search:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      CHAT_DATABASE_URL: postgres://workspace_chat:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      HOME_DATABASE_URL: postgres://workspace_home:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
+      IDENTITY_DATABASE_URL: postgres://workspace_identity:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      PLATFORM_DATABASE_URL: postgres://workspace_platform:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      SEARCH_DATABASE_URL: postgres://workspace_search:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      CHAT_DATABASE_URL: postgres://workspace_chat:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      HOME_DATABASE_URL: postgres://workspace_home:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
       # Unified search (schema "search", written by the search module): chat's role may read it, nothing more.
-      CHAT_SEARCH_DATABASE_URL: postgres://workspace_chat:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      WORK_DATABASE_URL: postgres://workspace_work:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      EMPLOYEE_DATABASE_URL: postgres://workspace_employee:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      AI_DATABASE_URL: postgres://workspace_ai:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
-      OWNER_DATABASE_URL: postgres://workspace_owner:${PG_OWNER_PASSWORD:-}@postgres:5432/workspace
+      CHAT_SEARCH_DATABASE_URL: postgres://workspace_chat:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      WORK_DATABASE_URL: postgres://workspace_work:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      EMPLOYEE_DATABASE_URL: postgres://workspace_employee:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      AI_DATABASE_URL: postgres://workspace_ai:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
+      OWNER_DATABASE_URL: postgres://workspace_owner:${PG_OWNER_PASSWORD:-}@postgres:5432/${PG_DATABASE:-workaio}
       # The web app: its sign-in sessions (schema "web"), the gateway next door, the browser-facing settings.
-      WEB_DATABASE_URL: postgres://workspace_web:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/workspace
+      WEB_DATABASE_URL: postgres://workspace_web:${PG_APP_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-workaio}
       SESSION_SECRET: ${SESSION_SECRET:-}
       GATEWAY_URL: http://127.0.0.1:4000
       # Content-Security-Policy origins: object storage, realtime (default: APP_URL), LiveKit.

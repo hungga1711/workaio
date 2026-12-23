@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
-import { authorize, withTransaction } from "@workspace/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { authorize, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { leaveDaySet, summarize, workingDayList } from "../attendance-summary.js";
 import { holidaysBetween, localDay } from "../days.js";

@@ -1,4 +1,4 @@
-import type { KnownEvent } from "@workspace/contracts";
+import type { KnownEvent } from "@workaio/contracts";
 import { channelLabel, fingerprint, scrubRecord } from "./privacy.js";
 
 /**

@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { assertAllowed } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { outcomes } from "../outcomes.js";
 import { canReadTask, TASK_COLS, type TaskRow } from "../tasks.js";

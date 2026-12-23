@@ -7,7 +7,7 @@ For an installation made with `infra/production/` (install.sh or `docker compose
 
 | Where | What | In the backup |
 |---|---|---|
-| `pgdata` volume | Everything in the database: accounts, work, chat, documents, AI Insights, search index, sign-in sessions | `db.dump` (`pg_dump -Fc` of `workspace`) |
+| `pgdata` volume | Everything in the database: accounts, work, chat, documents, AI Insights, search index, sign-in sessions | `db.dump` (`pg_dump -Fc` of `workaio`) |
 | `data` volume (local disk storage, `/data/files`; also the generated setup token) or `s3data` (bundled SeaweedFS, `--profile s3`) | Uploaded files, avatars | `files.tgz` |
 | `.env` and the `secrets` volume | Passwords and keys; the database roles were created with these | `env`, `secrets.env` |
 | `caddydata` | Certificates | not needed: Caddy obtains new ones |
@@ -66,6 +66,6 @@ ports 3000, 4000 and 443 collide with the running stack):
 ```bash
 cp -r infra/production /tmp/wx-restore-test && cd /tmp/wx-restore-test
 COMPOSE_PROJECT_NAME=wxrestore HTTP_PORT=8089 ./restore.sh /var/backups/workspace/<latest> --yes
-docker compose -p wxrestore exec -T postgres psql -U postgres -d workspace -c 'SELECT count(*) FROM work.tasks'
+docker compose -p wxrestore exec -T postgres psql -U postgres -d workaio -c 'SELECT count(*) FROM work.tasks'
 docker compose -p wxrestore down -v
 ```

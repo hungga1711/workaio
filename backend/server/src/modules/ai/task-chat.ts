@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Par
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { newId, withTransaction, workspaceTimeZone, type Principal } from "@workspace/shared";
-import { assertAllowed, env, logger, parse, requirePrincipal } from "@workspace/service-kit";
+import { newId, withTransaction, workspaceTimeZone, type Principal } from "@workaio/shared";
+import { assertAllowed, env, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { guardAi } from "./budgets.js";
 import { titleFrom } from "./insight.js";

@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, PRINCIPAL_HEADER, S3Storage, ServiceCallError, signInternalToken, type ServiceClient } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, PRINCIPAL_HEADER, S3Storage, ServiceCallError, signInternalToken, type ServiceClient } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { DEFAULT_ROLES } from "../../src/modules/identity/catalog.js";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { READ, WRITE } from "../../src/modules/ai/tools-office.js";
@@ -59,9 +59,9 @@ const tool = (name: string): Tool => [...READ, ...CONTENT_READ, ...CHAT_READ].fi
 const run = async (name: string, ctx: ToolContext, input: Record<string, unknown>) => tool(name).run(ctx, tool(name).input.parse(input));
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 4 });
+  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 4 });
   const storage = new S3Storage({
     endpoint: "http://localhost:8333",
     region: "auto",

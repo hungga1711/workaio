@@ -1,34 +1,51 @@
-# workspace documentation
+# Workaio documentation
 
-| Start here | |
+For people who change the code. To install and run Workaio, start with the [README](../README.md) and the
+[self-host guide](../infra/production/README.md).
+
+## Start here
+
+1. [CONTRIBUTING.md](../CONTRIBUTING.md): run it from source, the ground rules, the checks before a pull request.
+2. [AGENTS.md](../AGENTS.md): the repository map and conventions (written for coding agents, useful to everyone),
+   then the guide of the area you change: [backend](../backend/AGENTS.md), [web](../frontend/web/AGENTS.md),
+   [infra](../infra/AGENTS.md).
+3. [Architecture overview](architecture/overview.md): what runs where, and the six rules every change follows.
+4. [Why it is built this way](architecture/decisions.md): the decisions behind the code.
+
+## Reference
+
+| Page | What it covers |
 |---|---|
-| [Architecture overview](architecture/overview.md) | One page: what runs where and the rules every change follows |
-| [System design](architecture/system-design.md) | The server and its modules, request path, auth, realtime, search, files, meetings, AI, observability, security, failure modes, deployment, testing |
-| [Database design](database/README.md) | One database with a schema and role per module, migrations, outbox; one page per module with ER diagrams |
-| [Events](events/README.md) | Outbox → relay → consumer groups in the same process, delivery guarantees; [catalog](events/catalog.md) of every event; [realtime](events/realtime.md) Socket.IO events |
-| [Architecture decisions](adr/README.md) | Why it is built this way (ADRs) |
+| [System design](architecture/system-design.md) | The server and its modules, request path, auth, realtime, search, files, meetings, AI, security, failure modes, deployment, testing |
+| [Database](database/README.md) | One database, a schema and role per module, migrations; one page per module with ER diagrams |
+| [Events](events/README.md) | Outbox → relay → consumers in the same process; the [catalog](events/catalog.md) of every event; [realtime](events/realtime.md) Socket.IO events |
 | [Public API](api/README.md) | The REST API for integrations, described in [`openapi.json`](api/openapi.json) (generated, checked in CI) |
-| [MCP for AI agents](integrations/mcp.md) | The `/api/mcp` endpoint, personal API keys, tools, Claude Desktop and Claude Code setup |
-| ["Needs you" for admins](architecture/admin-attention.md) | The one list on Admin › Overview of what is broken or about to break: what each module reports, who sees it, and the rule that unknown is never shown as healthy |
-| [Agent workflows](architecture/agent-workflows.md) | The harness around the AI: inputs, environments (company AI, sandbox, computer), resources, checks, guardrails, outputs; triggers, live activity, performance; the runner protocol and the sandbox layout. [Questions](architecture/agent-questions.md) an AI step asks people; a task's [agent map](architecture/agent-map.md) |
-| [The assistant in the workspace](architecture/ai-workspace-assistant.md) | AI › Ask, `@AI` in channels and task comments: retrieval, tools read with the asker's access, confirm cards for changes |
-| [AI on a task](architecture/task-ai-chat.md) | Hỏi AI về task and the "Liên quan" view without a model; [AI viết](architecture/task-ai-write.md) for a task's title and description |
-| [Audit trail](architecture/audit-log.md) | Admin › Activity log: who did what, when, from where, without private content; how entries are made, coverage, retention |
-| [AI on people's computers](integrations/ai-on-computers.md) | One line connects a computer's AI (Claude Code, Codex, Gemini CLI, Ollama, LM Studio…) for workflows, answers, token counts and the sensitive-data safety net |
-| [MCP client](integrations/mcp-client.md) | The company AI using tools from external MCP servers (GitHub, Linear, Notion, internal ones): setup, OAuth, confirm before run, audit |
-| [Local development](runbooks/local-development.md) | Run the stack, seed demo data, common problems |
-| [Operations](runbooks/operations.md) | Day-2 work: health checks, secrets, logs, incidents, dead letters, retention; step by step: [backup and restore](runbooks/backup-restore.md) (`backup.sh`, `restore.sh`, nightly cron, testing a restore), [upgrade](runbooks/upgrade.md) (`upgrade.sh`, roll back) |
-| [AI Insights](ai-insights.md) | What it records and does not, who sees what, safety net, task links, reports; [notice, policy and impact-assessment templates](ai-insights/templates/) |
-| [Browser extension](extension/) | [What it sends](extension/what-is-sent.md), [privacy policy](extension/privacy-policy.md), [store listing kit](extension/store-listing.md) and screenshots for the Chrome Web Store, Firefox Add-ons and Edge |
-| [Integrations](integrations/) | [the hub](integrations/hub.md) (GitHub, GitLab, Figma on tasks; how to write an integration), [task sync](integrations/task-sync.md), [importers](integrations/importers.md) (Jira, Trello, Asana, ClickUp, Notion, Slack, CSV) |
+| [Design system](../DESIGN.md) | Fonts, colours, spacing and components for the web app |
 
-Diagrams live in [`diagrams/`](diagrams/) as self-contained HTML (open in a browser) with an SVG export embedded in
-the pages above. Screenshots used by the README are in [`assets/screenshots/`](assets/screenshots/) (regenerate with `node tooling/scripts/screenshots.mjs`).
+## Features, how they work
 
-Conventions for this folder:
+| Page | What it covers |
+|---|---|
+| [Processes](architecture/processes.md) | AI › Processes: recurring work redesigned with AI, assigned, measured before and after |
+| [Agent workflows](architecture/agent-workflows.md) | Tasks handed to agents: inputs, environments, resources, checks, guardrails, outputs, the runner. [Questions](architecture/agent-questions.md) an agent asks people; a task's [agent map](architecture/agent-map.md) |
+| [The assistant](architecture/ai-workspace-assistant.md) | AI › Ask, `@AI` in channels and comments: retrieval, tools with the asker's access, confirm before changes |
+| [AI on a task](architecture/task-ai-chat.md) | Asking AI about a task; [AI writing](architecture/task-ai-write.md) a task's title and description |
+| [AI Insights](ai-insights.md) | What the browser extension records and does not, who sees what, the safety net; [notice and policy templates](ai-insights/templates/), [compliance notes](compliance/README.md) |
+| [Browser extension](extension/what-is-sent.md) | What it sends; [privacy policy](extension/privacy-policy.md) and [store listing](extension/store-listing.md) |
+| [Integrations](integrations/hub.md) | GitHub, GitLab and Figma on tasks, and how to write one; [task sync](integrations/task-sync.md), [importers](integrations/importers.md), [MCP server](integrations/mcp.md), [MCP client](integrations/mcp-client.md), [AI on people's computers](integrations/ai-on-computers.md) |
+| [Admin attention](architecture/admin-attention.md) | Admin › Overview's "Needs you" list |
+| [Audit trail](architecture/audit-log.md) | Admin › Activity log: how entries are made, coverage, retention |
 
-- Docs describe the code as it is; cite files (`backend/server/src/modules/work/outcomes.ts`) so readers can check.
-- A decision that changes gets a new ADR that supersedes the old one; ADRs are never rewritten, so the paths they cite
-  are those of the code when they were recorded.
-- When a change adds a table, an event or a module, update the matching page in the same pull request.
-- The `wos_` prefix (API keys `wos_…`, the session and locale cookies, the `x-wos-csrf` header) predates the name workspace and stays: it is a contract with existing keys and integrations, not something to rename.
+## Running it
+
+[Local development](runbooks/local-development.md) · [operations](runbooks/operations.md) ·
+[backup and restore](runbooks/backup-restore.md) · [upgrade](runbooks/upgrade.md)
+
+## Conventions for this folder
+
+- Docs describe the code as it is and cite files (`backend/server/src/modules/work/outcomes.ts`) so readers can check.
+- A change that adds a table, an event, a module or a decision updates the matching page in the same pull request.
+- Diagrams are self-contained HTML in [`diagrams/`](diagrams/) with an SVG export embedded in the pages above.
+- The README's pictures come from the live demo: `node tooling/scripts/readme-images.mjs` (see its header).
+- The `wos_` prefix (API keys, the session and locale cookies, the `x-wos-csrf` header) and the `workspace` package
+  names predate the name Workaio and stay: they are contracts with existing installations and integrations.

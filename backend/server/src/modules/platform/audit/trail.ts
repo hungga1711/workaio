@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
-import { asKnown, type EventEnvelope } from "@workspace/contracts";
-import { consumeEvents, type EventBus, type EventConsumer } from "@workspace/service-kit";
-import { maybeRequestContext, newId, withTransaction, type RequestOrigin } from "@workspace/shared";
+import { asKnown, type EventEnvelope } from "@workaio/contracts";
+import { consumeEvents, type EventBus, type EventConsumer } from "@workaio/service-kit";
+import { maybeRequestContext, newId, withTransaction, type RequestOrigin } from "@workaio/shared";
 import { MAPPED_TYPES, mapEvent, parseActor, subjectOf, type AuditDraft, type SubjectState } from "./mapping.js";
 import { scrubRecord } from "./privacy.js";
 

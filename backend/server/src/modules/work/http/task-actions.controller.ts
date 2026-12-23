@@ -1,9 +1,9 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req } from "@nestjs/common";
-import { parse, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
-import { taskPriority, taskStatus } from "@workspace/contracts";
+import { taskPriority, taskStatus } from "@workaio/contracts";
 import { bulkTasks, deleteTemplate, duplicateTask, listTemplates, moveToProject, orderSubtasks, saveTemplate, setParent, setWatching, useTemplate } from "../task-actions.js";
 import { taskDto } from "../tasks.js";
 import { WorkControllerBase } from "./base.controller.js";

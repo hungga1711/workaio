@@ -3,8 +3,8 @@
  * (GEMINI_API_KEY / ANTHROPIC_API_KEY / AI_MODEL_* from the repo .env) and checks each answer for
  * shape, grounding, language and prompt-injection resistance. No database or other module needed.
  *
- *   pnpm --filter @workspace/server eval            # all cases
- *   pnpm --filter @workspace/server eval brief      # cases whose id contains "brief"
+ *   pnpm --filter @workaio/server eval            # all cases
+ *   pnpm --filter @workaio/server eval brief      # cases whose id contains "brief"
  *
  * Exit code 1 when any case fails. A case answered by the local fallback (vendor down, 429) counts as
  * failed: the suite measures the hosted model, not the safety net.

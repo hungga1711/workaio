@@ -130,6 +130,9 @@ export interface AiWeek {
   weekly?: { people: number }[];
 }
 
+/** The team's open work (Việc › Đội của tôi); `only` narrows it to what a figure counts. */
+export const TEAM_TASKS = "/app/work/tasks?scope=team";
+
 /** The AI line, or null: hidden without any AI data and for groups under AI_MIN_GROUP people (counts only). */
 export function aiWeek(ai: AiWeek | null | undefined): WeekItem | null {
   if (!ai || ai.totals.people < AI_MIN_GROUP) return null;
@@ -137,12 +140,13 @@ export function aiWeek(ai: AiWeek | null | undefined): WeekItem | null {
   return any ? { id: "ai", value: ai.totals.active, of: ai.totals.people, href: "/app/ai/adoption/usage" } : null;
 }
 
-/** `progress`: where the figures lead (Tiến độ; the task list on an installation without the AI destination). */
-export function weekItems(totals: TeamTotals, ai: AiWeek | null | undefined, progress = "/app/ai/progress"): WeekItem[] {
+/** Each figure opens the team's list narrowed to what it counts. */
+export function weekItems(totals: TeamTotals, ai: AiWeek | null | undefined): WeekItem[] {
+  const hrefs = { done: `${TEAM_TASKS}&only=done`, late: `${TEAM_TASKS}&only=late`, blocked: `${TEAM_TASKS}&only=blocked` };
   const out: WeekItem[] = [
-    { id: "done", value: totals.done7, href: progress },
-    { id: "late", value: totals.overdue, href: progress },
-    { id: "blocked", value: totals.blocked, href: progress },
+    { id: "done", value: totals.done7, href: hrefs.done },
+    { id: "late", value: totals.overdue, href: hrefs.late },
+    { id: "blocked", value: totals.blocked, href: hrefs.blocked },
   ];
   const a = aiWeek(ai);
   return a ? [...out, a] : out;
@@ -235,8 +239,6 @@ export function deptBars(departments: readonly DeptNumbers[], max = 4) {
 
 /** At most this many things to act on today: a list longer than three stops being a priority. */
 export const TODAY_MAX = 3;
-/** Tasks finished with AI and without are compared only from this many in each group; below it, counts only. */
-export const AI_MIN_SAMPLE = 20;
 
 export interface StuckPerson {
   userId: string;
@@ -279,18 +281,4 @@ export function todayItems(input: {
     out.push({ kind: "stuck", person: p });
   }
   return out.slice(0, TODAY_MAX);
-}
-
-export interface AiDone {
-  done: number;
-  dated: number;
-  onTime: number;
-}
-/** Tasks finished with AI against without: the on-time rates only when both groups reach AI_MIN_SAMPLE. */
-export function aiComparison(withAi: { assisted: AiDone; other: AiDone } | null) {
-  if (!withAi) return null;
-  const { assisted, other } = withAi;
-  const rate = (g: AiDone) => (g.dated ? Math.round((g.onTime / g.dated) * 100) : null);
-  const enough = assisted.dated >= AI_MIN_SAMPLE && other.dated >= AI_MIN_SAMPLE;
-  return { withAi: assisted.done, without: other.done, rates: enough ? { withAi: rate(assisted), without: rate(other) } : null };
 }

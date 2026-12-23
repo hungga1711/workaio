@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { resetTestDatabase } from "../test-db.js";
 
 /** Readable codes for requests (YC-001) and meetings (H-001; a series H-002-1, H-002-2…): made, found, kept apart. */
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const OWNER_URL = "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test";
+const OWNER_URL = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
 const MIGRATIONS = fileURLToPath(new URL("../../migrations/work", import.meta.url));
 const S = (...ps: string[]): Grant[] => ps.map((permission) => ({ permission, scope: "SELF" }));
 const mk = (id: string): Principal => ({ type: "user", id, teamIds: [], departmentId: null, grants: S("calendar.read", "calendar.edit") });
@@ -41,7 +41,7 @@ beforeAll(async () => {
     accessKeyId: "workspace_dev_key",
     secretAccessKey: "workspace_dev_secret",
   });
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 });
+  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");

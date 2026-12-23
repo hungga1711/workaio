@@ -17,7 +17,8 @@
 
   // ── a page opened with a query string: static hosting ignores it, so load that variant's document, which puts the
   // address back before the app starts ──
-  const variant = /\/_demo\/html\/(\w+)\.html$/.exec(location.pathname)?.[1];
+  // Some hosts serve x.html as x (clean URLs), with or without a slash: the variant is recognised either way.
+  const variant = /\/_demo\/html\/(\w+)(?:\.html)?\/?$/.exec(location.pathname)?.[1];
   if (variant) {
     const key = Object.keys(D.pages).find((k) => D.pages[k] === variant);
     history.replaceState(null, "", BASE + key + location.hash);
@@ -80,7 +81,9 @@
   style.textContent =
     ":root{--demo-bar:36px}body{padding-top:var(--demo-bar)}" +
     ".fixed.inset-0,.fixed.inset-y-0,.fixed.top-0{top:var(--demo-bar)}" +
-    ".sticky.top-0.z-20,.md\\:sticky.md\\:top-0{top:var(--demo-bar)}" +
+    // Only what sticks to the window: a header pinned inside its own scrolling box (the Gantt chart, sized inline)
+    // stays at the top of that box.
+    ".sticky.top-0.z-20:not([style]),.md\\:sticky.md\\:top-0{top:var(--demo-bar)}" +
     [
       ["top-14", 56],
       ["top-16", 64],

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { INestApplication } from "@nestjs/common";
-import { PRINCIPAL_HEADER, ServiceCallError, signInternalToken } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { PRINCIPAL_HEADER, ServiceCallError, signInternalToken } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "../../src/modules/ai/providers.js";
 

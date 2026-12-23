@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { RequestListener } from "node:http";
-import { envInt, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, startConsumer, startEvents, type ModuleContext } from "@workspace/service-kit";
+import { envInt, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, startConsumer, startEvents, type ModuleContext } from "@workaio/service-kit";
 import { mirrorDepartment, ORG_TOPICS } from "./org-mirror.js";
 import { createIdentityApp, depsFromEnv } from "./app.js";
 import { pruneOAuth } from "./oauth-store.js";

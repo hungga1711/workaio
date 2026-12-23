@@ -1,15 +1,15 @@
 # backend/ — guide for agents
 
 Node 22, TypeScript (ESM), NestJS 10, `pg`, zod. One package and process, `server/`, hosts nine modules; each module
-owns one Postgres schema of the single `workspace` database, reached through its own role
-([ADR-0021](../docs/adr/0021-one-server-no-valkey.md)). No Valkey/Redis: events are delivered in process, short-lived
+owns one Postgres schema of the single `workaio` database, reached through its own role
+([why](../docs/architecture/decisions.md#one-server-process)). No Valkey/Redis: events are delivered in process, short-lived
 state lives in `service-kit`'s in-memory store (`kv.ts`), what must survive a restart in Postgres. Read [docs/architecture/system-design.md](../docs/architecture/system-design.md) for the big picture.
 
 ## Layout
 
 ```
 backend/
-  server/                             @workspace/server: one package, one process, the image's `server` command
+  server/                             @workaio/server: one package, one process, the image's `server` command
     src/main.ts                       composes the modules: starts each, opens the event bus, listens on :4000
                                       (gateway, Socket.IO, /storage) and :4001 (moduleRouter, 127.0.0.1)
     src/modules/<module>/
@@ -45,7 +45,7 @@ backend/
 
 ## Rules
 
-1. **One workspace** ([ADR-0023](../docs/adr/0023-one-workspace-data-model.md)): no workspace column, no
+1. **One workspace** ([why](../docs/architecture/decisions.md#one-workspace)): no workspace column, no
    row-level security, no workspace id in principals, events, keys or caches. Writes that belong together run in
    `withTransaction(pool, fn)`. A table with one row per installation is keyed by `singleton` (see
    docs/database/README.md). Never query with the owner role at runtime. Never schema-qualify your own module's
@@ -68,7 +68,7 @@ backend/
    a time (Postgres advisory lock), with its own request id and error handling. Never a bare `setInterval`.
 9. **No AI required.** Endpoints that need a model return 503 `ai_not_configured` when none is connected (`server/src/modules/ai/status.ts`).
 10. **Optional features** (`docs`, `whiteboards`, `calendar`, `time`, `ai`) can be left out with `DISABLED_FEATURES`
-    ([ADR-0026](../docs/adr/0026-deploy-time-feature-flags.md)): the list and parser live in
+    ([why](../docs/architecture/decisions.md#optional-features-at-deploy-time)): the list and parser live in
     `packages/shared/src/deploy-features.ts`, platform publishes them in the workspace's `features`, and the gateway
     answers 404 for their routes (`DEPLOY_ROUTES` in `gateway.ts`: add a new feature route there). A module asks
     `featureDisabled("time")` before scheduling a job that only serves that feature.
@@ -86,8 +86,8 @@ backend/
 
 ```bash
 pnpm build:packages                                  # after changing backend/packages/*
-pnpm --filter @workspace/server typecheck
-pnpm --filter @workspace/server test        # needs `pnpm infra:up`; runs on workspace_test, some tests need `pnpm test:server`
-pnpm --filter @workspace/server exec vitest run test/work   # one module's tests
+pnpm --filter @workaio/server typecheck
+pnpm --filter @workaio/server test        # needs `pnpm infra:up`; runs on workaio_test, some tests need `pnpm test:server`
+pnpm --filter @workaio/server exec vitest run test/work   # one module's tests
 sh tooling/scripts/new-module.sh <module>            # scaffold a module
 ```

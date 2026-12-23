@@ -1,4 +1,4 @@
-import { logger, type ServiceClient } from "@workspace/service-kit";
+import { logger, type ServiceClient } from "@workaio/service-kit";
 import type { NextFunction, Request, Response } from "express";
 import type { ModelProvider } from "./providers.js";
 
@@ -92,7 +92,6 @@ const GENERATIVE: RegExp[] = [
   /^\/assistant\/messages(\/stream)?$/,
   /^\/assistant\/pending\/[^/]+$/,
   /^\/assistant\/conversations\/[^/]+\/regenerate(\/stream)?$/,
-  /^\/progress\/analyze$/,
   /^\/adoption\/analyze$/,
   /^\/adoption\/prompt$/,
 ];

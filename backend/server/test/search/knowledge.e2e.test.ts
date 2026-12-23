@@ -13,8 +13,8 @@ import {
   PRINCIPAL_HEADER,
   type FeedPage,
   type OutboxRelay,
-} from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+} from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { startIndexer, type FetchKnowledge } from "../../src/modules/search/indexer.js";
 import { reindex } from "../../src/modules/search/reindex.js";
@@ -89,9 +89,9 @@ const has = (hits: Hit[], type: string, id: string) => hits.some((h) => h.entity
 
 beforeAll(async () => {
   await resetTestDatabase();
-  const owner = "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test";
+  const owner = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
   for (const m of ["work", "chat", "search"]) await migrate(owner, fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)), m);
-  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 });
+  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
   storage = new S3Storage({
     endpoint: "http://localhost:8333",
     region: "auto",
@@ -107,7 +107,7 @@ beforeAll(async () => {
   chatUrl = `http://127.0.0.1:${await chat.listen(0)}`;
   closeChat = () => chat.app.close();
   relays.push(startOutboxRelay({ pool: workPool, bus }), startOutboxRelay({ pool: chatDeps.pool, bus }));
-  search = searchPool("postgres://workspace_search:app_pw@localhost:5432/workspace_test");
+  search = searchPool("postgres://workspace_search:app_pw@localhost:5432/workaio_test");
   // The indexer reads each changed thing's text back from work, as the search module does in the server.
   const fetchKnowledge: FetchKnowledge = async (items) => (await http(workUrl, service, "POST", "/internal/knowledge", { items })).body;
   indexer = await startIndexer(bus, search, `knowledge-${tag}`, fetchKnowledge);

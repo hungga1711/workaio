@@ -1,5 +1,5 @@
 import { ForbiddenException } from "@nestjs/common";
-import { authorize, type Principal } from "@workspace/shared";
+import { authorize, type Principal } from "@workaio/shared";
 import type { Deps } from "./runtime.js";
 
 export interface Person {

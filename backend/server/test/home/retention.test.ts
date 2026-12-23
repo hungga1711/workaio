@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { migrate } from "@workspace/service-kit";
-import { newId } from "@workspace/shared";
+import { migrate } from "@workaio/service-kit";
+import { newId } from "@workaio/shared";
 import { runHomeRetention } from "../../src/modules/home/retention.js";
 
 /** The retention job, run as the module role: old rows go, recent ones stay, and a backlog drains in batches. */
@@ -43,10 +43,10 @@ async function seed() {
 const ids = async (sql: string): Promise<string[]> => (await owner.query<{ id: string }>(sql, [LAN])).rows.map((r) => r.id).sort();
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/home", import.meta.url)), "home");
-  owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dhome");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/home", import.meta.url)), "home");
+  owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dhome");
   await owner.connect();
-  service = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workspace_test", max: 2 });
+  service = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 2 });
   await seed();
 });
 

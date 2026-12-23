@@ -4,9 +4,6 @@ Task sync reads tasks from the tool your team already uses, so AI Insights can a
 faster?" without moving anyone off that tool. It is **read-only**: nothing is ever written back, and synced tasks
 cannot be edited in workspace (each one links back to the source).
 
-It pairs with the **AI Insights only** mode (chosen at `/setup`, or in Admin › Settings › Workspace mode), which hides
-chat, boards, docs, whiteboards and time from navigation. Task sync also works in the full mode.
-
 ## Set it up
 
 Admin › Integrations › **Task sync** › Connect:

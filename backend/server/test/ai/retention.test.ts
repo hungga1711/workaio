@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 
 /** AI activity retention: the company's days (default 180), messages with their conversations. */
-const owner = new pg.Pool({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dai", max: 2 });
-const app = new pg.Pool({ connectionString: "postgres://workspace_ai:app_pw@localhost:5432/workspace_test", max: 2 });
+const owner = new pg.Pool({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dai", max: 2 });
+const app = new pg.Pool({ connectionString: "postgres://workspace_ai:app_pw@localhost:5432/workaio_test", max: 2 });
 afterAll(async () => {
   await owner.end();
   await app.end();

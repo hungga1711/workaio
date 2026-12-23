@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import pg from "pg";
-import { env, ErrorFilter, principalMiddleware, appMailer, type Mailer } from "@workspace/service-kit";
+import { env, ErrorFilter, principalMiddleware, appMailer, type Mailer } from "@workaio/service-kit";
 import { AttentionController } from "./attention.js";
 import { ApiKeysController } from "./apikeys.js";
 import { OAuthController } from "./oauth.js";
@@ -63,7 +63,7 @@ export async function createIdentityApp(deps: IdentityDeps): Promise<INestApplic
 }
 
 export function depsFromEnv(): IdentityDeps {
-  const pool = new pg.Pool({ connectionString: env("IDENTITY_DATABASE_URL", "postgres://workspace_identity:app_pw@localhost:5432/workspace"), max: 10 });
+  const pool = new pg.Pool({ connectionString: env("IDENTITY_DATABASE_URL", "postgres://workspace_identity:app_pw@localhost:5432/workaio"), max: 10 });
   const users = new UserDirectory(pool);
   const keys = new SigningKeys(pool);
   return {

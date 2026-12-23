@@ -40,12 +40,6 @@ test("old Work links land on the new destinations, and the sidebar lights the ri
     if (tab) await expect(page.getByRole("navigation", { name: "Các mục của Việc" }).getByRole("link", { name: tab, exact: true }), url).toHaveAttribute("aria-current", "page");
   }
 
-  // Work's retired progress tabs land on AI › Tiến độ.
-  for (const url of ["/app/work?tab=overview", "/app/work?tab=team", "/app/work?tab=theo-doi"]) {
-    await page.goto(url);
-    await expect(page, url).toHaveURL(/\/app\/ai\/progress/);
-  }
-
   // No "Hộp thư" in the sidebar any more; the chat views name themselves in the top bar ("Tin nhắn").
   await expect(main.getByRole("link", { name: "Hộp thư" })).toHaveCount(0);
   await page.goto("/app/chat/unreads");

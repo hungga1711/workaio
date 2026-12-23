@@ -2,9 +2,9 @@ import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, No
 import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { authorize, DEFAULT_TIME_ZONE, newId, wallClock, withTransaction, type Principal } from "@workspace/shared";
+import { authorize, DEFAULT_TIME_ZONE, newId, wallClock, withTransaction, type Principal } from "@workaio/shared";
 import { workspaceTimeZone } from "./settings.js";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { BadRequestException } from "@nestjs/common";
 import { assessGoal, assessKr, krDirection, krMet, periodFacts } from "./goal-health.js";
 

@@ -73,7 +73,6 @@ tools on Ask's welcome screen, and the AI acts with their access in that system.
 - **Permissions**: managing servers needs `ai.agent.manage`; using them needs `ai.use` and the server's audience. A
   company OAuth account acts with that account's access in the outside system, for everyone in the audience: prefer
   per-person sign-in, or a narrowly scoped token, for systems with sensitive data.
-- The public demo (`DEMO_MODE=1`) refuses every change to MCP servers.
 
 ## Reference
 

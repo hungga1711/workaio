@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import type { ToolContext } from "./tools.js";
 import { answerServices } from "./workspace-kit.js";
 

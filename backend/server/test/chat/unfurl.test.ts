@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import type { EventEnvelope } from "@workspace/contracts";
+import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import type { EventEnvelope } from "@workaio/contracts";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { resetTestDatabase } from "../test-db.js";
 import { extractLinks, fetchGuarded, handleUnfurlEvent, parseMeta, type LinkPreview } from "../../src/modules/chat/unfurl.js";
@@ -109,8 +109,8 @@ beforeAll(async () => {
   origin = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
 
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
-  const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dchat");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
+  const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
   await owner.connect();
   for (const u of ["minh", "lan", "huy"]) await owner.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [u]);
   await owner.end();

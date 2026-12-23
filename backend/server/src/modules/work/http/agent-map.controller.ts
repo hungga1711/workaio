@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Req } from "@nestjs/common";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { taskMap } from "../agent-map.js";
 import { resolveRef } from "../ref.js";

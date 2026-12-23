@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { newId, recordAudit, uploadRefusal, type Principal } from "@workspace/shared";
-import { logger, objectKey, type ObjectStorage } from "@workspace/service-kit";
+import { newId, recordAudit, uploadRefusal, type Principal } from "@workaio/shared";
+import { logger, objectKey, type ObjectStorage } from "@workaio/service-kit";
 import { canReadDriveItem } from "./drive.js";
 import { canEditDoc, canReadDoc, getDoc } from "./documents.js";
 import { canReadTask, getTask, taskResources } from "./tasks.js";

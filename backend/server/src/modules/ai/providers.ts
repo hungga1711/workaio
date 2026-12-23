@@ -18,7 +18,7 @@ import {
   type RosterEntry,
 } from "./local-model.js";
 import { clusterNotes, suggestIdeas, summarizeBoard } from "./whiteboard-local.js";
-import { localAdoption, localProgress, localTaskPrompt } from "./hub-local.js";
+import { localAdoption, localTaskPrompt } from "./hub-local.js";
 import { callWithWebTools } from "./anthropic-web.js";
 
 /**
@@ -430,8 +430,7 @@ function localAssist(action: string, system: string, input: string): string {
       if (action === "wb_cluster") return JSON.stringify({ groups: clusterNotes(board, lang) });
       return JSON.stringify({ ideas: suggestIdeas(facts.title ?? "", board, block(input, "request"), lang) });
     }
-    // AI › Tiến độ and Áp dụng AI: the facts block carries everything (hub-local.ts).
-    case "progress_brief":
+    // AI › Áp dụng AI: the facts block carries everything (hub-local.ts).
     case "adoption_ideas":
     case "adoption_prompt": {
       let all: unknown = {};
@@ -441,7 +440,7 @@ function localAssist(action: string, system: string, input: string): string {
         all = {};
       }
       if (action === "adoption_prompt") return localTaskPrompt(all as Parameters<typeof localTaskPrompt>[0], lang);
-      return action === "progress_brief" ? localProgress(all as Parameters<typeof localProgress>[0], lang) : localAdoption(all as Parameters<typeof localAdoption>[0], lang);
+      return localAdoption(all as Parameters<typeof localAdoption>[0], lang);
     }
     case "doc_ask": {
       const question = block(input, "question");

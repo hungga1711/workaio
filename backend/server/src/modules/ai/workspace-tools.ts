@@ -1,12 +1,12 @@
 import { marked } from "marked";
 import type { Pool } from "pg";
 import { z } from "zod";
-import type { Principal } from "@workspace/shared";
-import { ServiceCallError } from "@workspace/service-kit";
+import type { Principal } from "@workaio/shared";
+import { ServiceCallError } from "@workaio/service-kit";
 import type { Loc } from "./locale.js";
 import type { ExternalTool, ExternalTools, ToolUse } from "./mcp/client.js";
 import { executeTool, toolByName, ToolProblem, type AttachedFile, type Source, type Tool, type ToolContext } from "./tools.js";
-import { featureDisabled } from "@workspace/shared";
+import { featureDisabled } from "@workaio/shared";
 import { addBlocks, type AnswerBlock } from "./answer-blocks.js";
 import { EXTRA_READ, EXTRA_TITLES, EXTRA_WRITE } from "./tools-extra.js";
 import { markTools } from "./tool-cache.js";

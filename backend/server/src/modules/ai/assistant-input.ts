@@ -1,8 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { newId, type Principal } from "@workspace/shared";
-import { logger, officeText } from "@workspace/service-kit";
+import { newId, type Principal } from "@workaio/shared";
+import { logger, officeText } from "@workaio/service-kit";
 import type { ModelImage, ModelMessage } from "./providers.js";
 import { untrusted, type Deps } from "./runtime.js";
 import type { BriefTaskDetail } from "./task-brief.js";
@@ -60,7 +60,7 @@ export const RefInput = z.object({
 export type Ref = z.infer<typeof RefInput>;
 /** The AI report screens a page ref may name. */
 const REPORTS: Record<string, string> = {
-  progress: "the AI › Progress screen (who does what, progress per person and department)",
+  processes: "the AI › Processes screen (recurring work redesigned with AI, measured before and after)",
   adoption: "the AI › Adoption screen (who uses AI and how, next to the work done)",
   insights: "the AI insights screen (what staff ask AI about, spend)",
 };

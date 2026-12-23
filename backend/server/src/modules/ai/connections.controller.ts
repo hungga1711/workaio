@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Patch, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { appendToOutbox, newId, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { appendToOutbox, newId, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import type { Deps } from "./runtime.js";
 import {

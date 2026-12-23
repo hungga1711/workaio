@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import type { EventEnvelope } from "@workspace/contracts";
+import type { EventEnvelope } from "@workaio/contracts";
 
 /**
  * Projection of `ai.usage.recorded.v1` (the ai module) for tasks: which tasks AI helped with (company AI, or an outside

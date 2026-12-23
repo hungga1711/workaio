@@ -40,7 +40,7 @@ function useDestination() {
         value={destination}
         onChange={(key) => {
           setClicked(key);
-          router.push(key === "ai" ? "/app/ai/progress" : `/app/work/${key}`);
+          router.push(key === "ai" ? "/app/ai/processes" : `/app/work/${key}`);
         }}
         // "ops" has no flag; the other keys are the names of the features a deployment can leave out.
         options={DESTINATIONS.filter((d) => d.key === "tasks" || d.key === "ops" || has(d.key)).map(({ key, label, Icon }) => ({

@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
-import { appendToOutbox, getRequestContext, maybeRequestContext, newId, recordAudit, runWithContext, withTransaction, type Grant, type Principal } from "@workspace/shared";
+import { appendToOutbox, getRequestContext, maybeRequestContext, newId, recordAudit, runWithContext, withTransaction, type Grant, type Principal } from "@workaio/shared";
 import { DEFAULT_AGENTS, DEFAULT_ROLES, mergeGrants, PERMISSIONS } from "./catalog.js";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
 
 export class NotMemberError extends Error {
   constructor() {

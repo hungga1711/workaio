@@ -88,7 +88,7 @@ test.describe.serial("Home sections", () => {
       .not.toBeNull();
   });
 
-  test("the owner's Home: Hôm nay leads with what waits for a decision; the team tile links to Tiến độ", async () => {
+  test("the owner's Home: Hôm nay leads with what waits for a decision; the team tile's figures open the team's tasks", async () => {
     // "Hôm nay" says how much waits and of what kind, with the way there; the deciding is done in Yêu cầu.
     const day = owner.getByRole("region", { name: "Hôm nay" });
     await expect
@@ -102,7 +102,10 @@ test.describe.serial("Home sections", () => {
       .toBe(1);
     await expect(owner.getByRole("heading", { level: 1 })).toContainText("Chào");
     await expect(day.getByText("1 yêu cầu")).toBeVisible();
-    await expect(owner.getByRole("region", { name: /^(Đội của bạn|Công ty)$/ }).getByRole("link", { name: /1\s*bị chặn/ })).toHaveAttribute("href", "/app/ai/progress");
+    await expect(owner.getByRole("region", { name: /^(Đội của bạn|Công ty)$/ }).getByRole("link", { name: /1\s*bị chặn/ })).toHaveAttribute(
+      "href",
+      "/app/work/tasks?scope=team&only=blocked",
+    );
     await expect(owner.getByRole("region", { name: "Việc của tôi" }).getByText("Chốt bản thiết kế trang đặt lịch")).toBeVisible();
     if (SHOTS) await owner.screenshot({ path: `${SHOTS}/home-full.png`, fullPage: true });
     await day.getByRole("link", { name: /Xem duyệt/ }).click();

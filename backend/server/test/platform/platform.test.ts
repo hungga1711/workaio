@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
-import { migrate, ServiceClient, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, ServiceClient, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createPlatformApp, depsFromEnv } from "../../src/modules/platform/app.js";
 import { defaultConfig, readWorkspaceConfig } from "../../src/modules/platform/config.js";
 let poolDeps: ReturnType<typeof depsFromEnv> | null = null;
@@ -46,8 +46,8 @@ async function signup(company: string, email: string) {
 let a: { owner: Principal };
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
   identityApp = await createIdentityApp(iDeps);
   await identityApp.listen(0);
   const identityUrl = (await identityApp.getUrl()).replace("[::1]", "127.0.0.1");
@@ -92,7 +92,6 @@ describe("platform module", () => {
       aiAssistant: true,
       aiMonitoring: true,
       meet: true,
-      insightsOnly: false,
       // What a deployment may leave out (DISABLED_FEATURES, ADR-0026): all on here.
       docs: true,
       whiteboards: true,
@@ -163,7 +162,7 @@ describe("webhooks", () => {
   it("delivers signed events to subscribed hooks once, and retries failures", async () => {
     const { createServer } = await import("node:http");
     const { createHmac } = await import("node:crypto");
-    const { runWithContext, withTransaction } = await import("@workspace/shared");
+    const { runWithContext, withTransaction } = await import("@workaio/shared");
     const { enqueueWebhookDeliveries, deliverDue, checkTarget, post } = await import("../../src/modules/platform/webhooks.js");
     const got: { headers: Record<string, string | string[] | undefined>; body: string }[] = [];
     let failNext = 1;
