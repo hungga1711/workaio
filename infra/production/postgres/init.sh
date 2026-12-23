@@ -41,7 +41,7 @@ CREATE ROLE workspace_search_reader NOLOGIN;
 GRANT workspace_search_reader TO workspace_chat;
 SQL
 
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname workspace <<'SQL'
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "${PG_DATABASE:-workaio}" <<'SQL'
 -- public holds the extensions only (unaccent, pg_trgm, fuzzystrmatch); only the owner creates there.
 ALTER SCHEMA public OWNER TO workspace_owner;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
