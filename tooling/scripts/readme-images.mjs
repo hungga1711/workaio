@@ -3,9 +3,10 @@
  * The README's pictures, taken from the live demo (real screens, sample data):
  *
  *   docs/assets/hero.png              the headline over AI › Processes, a process's before and after, an agent's run
- *   docs/assets/readme/processes.png  a process measured before and after
- *   docs/assets/readme/agent-map.png  an agent's run on a task, step by step
- *   docs/assets/readme/home.png       Home: who needs a hand, what waits for you, AI this week
+ *   docs/assets/readme/process.png    close-up: a process measured before and after, and who does each step
+ *   docs/assets/readme/agents.png     close-up: an agent's run on a task, step by step
+ *   docs/assets/readme/ask.png        close-up: AI › Ask answering from the company's documents
+ *   docs/assets/readme/board.png      close-up: a project's board
  *
  *   node tooling/live-demo/build.mjs && npx serve -l 4791 website/out
  *   node tooling/scripts/readme-images.mjs [--base http://localhost:4791/live-demo]
@@ -33,6 +34,9 @@ const PAGES = {
   process: `/app/ai/processes/${proc.id}`,
   map: `/app/work/tasks/${task.id}/map`,
   home: "/app/home",
+  // The first project's board, and a conversation in AI › Ask that answers from the company's documents.
+  board: `/app/work/tasks?project=${answer("/api/work/projects").projects[0].id}`,
+  ask: fx.pages.find((p) => /^\/app\/ai\/ask\?c=/.test(p)),
 };
 const { before, after } = proc.results;
 const pct = (x) => Math.round(x * 100);
@@ -61,7 +65,7 @@ const STYLE = `
     --shadow-popover: 0 0 0 1px rgb(0 0 0 / .09), 0 2px 4px rgb(0 0 0 / .04), 0 12px 32px -8px rgb(0 0 0 / .18),
       0 28px 56px -20px rgb(0 0 0 / .16); }
   * { box-sizing: border-box; }
-  html, body { margin: 0; overflow: hidden; background: var(--ground); font-family: Geist, sans-serif; color: var(--ink);
+  html, body { margin: 0; overflow: hidden; background: transparent; font-family: Geist, sans-serif; color: var(--ink);
     -webkit-font-smoothing: antialiased; }
 `;
 
@@ -85,7 +89,8 @@ try {
       waitUntil: "load",
     });
     await page.evaluate(() => globalThis.document.fonts.ready);
-    await page.screenshot({ path: out(file), type: "png" });
+    // Rounded corners on nothing: the picture sits well on GitHub's light and dark pages alike.
+    await page.screenshot({ path: out(file), type: "png", omitBackground: true });
     await page.close();
     console.log(`saved ${out(file)}`);
   };
@@ -94,7 +99,6 @@ try {
     processes: await shot(PAGES.processes),
     process: await shot(PAGES.process),
     map: await shot(PAGES.map),
-    home: await shot(PAGES.home),
   };
 
   // The hero: the promise on top, the product under it, two real results floating at its sides.
@@ -104,6 +108,7 @@ try {
     720,
     `<style>
       body { width: 1280px; height: 720px; position: relative; }
+      .stage { position: absolute; inset: 0; border-radius: 24px; overflow: hidden; background: var(--ground); }
       .top { position: absolute; left: 0; right: 0; top: 52px; text-align: center; }
       .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 18px "Inter Tight"; letter-spacing: -.02em; }
       .brand img { width: 30px; height: 30px; border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-card); padding: 3px; }
@@ -130,6 +135,7 @@ try {
       .title { font: 600 13px Geist; flex: 1; }
       .title small { font: 400 12px Geist; color: var(--ink-2); margin-left: 5px; }
     </style>
+    <div class="stage">
     <div class="top">
       <div class="brand"><img src="${logo}">Workaio</div>
       <h1>Work, redesigned with <span>AI</span>.</h1>
@@ -145,21 +151,35 @@ try {
     <div class="card agent">
       <div class="head"><span class="tile">AI</span><span class="title">Agent run<small>${TASK} · Fix a bug</small></span><span class="pill">Done</span></div>
       ${crop(shots.map, 965, 405, 250, 390, 0.74)}
+    </div>
     </div>`,
   );
 
-  // Feature pictures: one screen each, framed on the ground like a window.
+  // Close-ups: one part of a screen at reading size (a whole window shrunk to the README's width is too small to
+  // read), on a soft ground with rounded corners.
   mkdirSync(out("readme"), { recursive: true });
-  const framed = (file, src, y = 0, h = 900) =>
-    render(
+  const closeup = async (file, path, viewport, clip, tint = "#eef0fb") => {
+    const page = await browser.newPage({ viewport: { width: viewport, height: 1000 }, deviceScaleFactor: 2 });
+    await page.goto(BASE + path, { waitUntil: "networkidle" });
+    await page.waitForTimeout(2500);
+    const png = await page.screenshot({ type: "png", clip });
+    await page.close();
+    const W = 1000;
+    const inner = W - 88;
+    const h = Math.round((clip.height * inner) / clip.width);
+    await render(
       file,
-      1440 * 0.6 + 64,
-      h * 0.6 + 64,
-      `<div style="margin:32px;border-radius:14px;overflow:hidden;box-shadow:var(--shadow-popover)">${crop(src, 0, y, 1440, h, 0.6)}</div>`,
+      W,
+      h + 88,
+      `<div style="position:absolute;inset:0;border-radius:22px;background:linear-gradient(160deg, ${tint}, var(--ground) 70%)"></div>
+       <img src="data:image/png;base64,${png.toString("base64")}" style="position:absolute;left:44px;top:44px;width:${inner}px;height:${h}px;border-radius:14px;box-shadow:var(--shadow-popover)">`,
     );
-  await framed("readme/processes.png", shots.process, 0, 820);
-  await framed("readme/agent-map.png", shots.map, 0, 860);
-  await framed("readme/home.png", shots.home, 0, 860);
+  };
+  // Clips are in the page's own pixels (the demo's notice bar is its first 36).
+  await closeup("readme/process.png", PAGES.process, 1180, { x: 244, y: 152, width: 910, height: 462 });
+  await closeup("readme/agents.png", PAGES.map, 1440, { x: 290, y: 322, width: 950, height: 500 }, "#efedfb");
+  await closeup("readme/ask.png", PAGES.ask, 1180, { x: 232, y: 142, width: 934, height: 452 }, "#e3f4ea");
+  await closeup("readme/board.png", PAGES.board, 1180, { x: 244, y: 150, width: 910, height: 478 }, "#fff4e5");
 } finally {
   await browser.close();
 }

@@ -3,8 +3,9 @@ name: ci
 # :latest. Pull requests are tested when their branch is not already pushed here: forks, and Dependabot's (its branches
 # are tested once, as pull requests, not again on push).
 # Free-plan friendly: a docs-only change runs nothing, and a newer push to the same branch cancels the older run.
-# The checks, the backend suites and four slices of the browser specs run side by side; `test` gathers them (the name
-# branch protection requires and the image waits for).
+# The checks, three parts of the backend suites, four slices of the browser specs and (off main) the image build run
+# side by side; `test` gathers the tests (the name branch protection requires). On main the image waits for `test`,
+# since it is published.
 on:
   push:
     branches: ["**", "!dependabot/**"]
@@ -45,16 +46,27 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The server's suite is most of the time: it runs as two halves next to the packages (each job has its own
+        # Postgres, so the halves cannot touch each other's installation).
+        part: [packages, server-1, server-2]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/test-stack
       - name: Unit + integration tests (real Postgres/S3)
         # On workaio_test; a suite that needs first-run setup empties it first (one workspace per installation).
-        run: pnpm -r --workspace-concurrency=1 test
+        run: |
+          case "${{ matrix.part }}" in
+            packages) pnpm -r --workspace-concurrency=1 --filter '!@workaio/server' test ;;
+            server-1) pnpm --filter @workaio/server exec vitest run --shard=1/2 ;;
+            server-2) pnpm --filter @workaio/server exec vitest run --shard=2/2 ;;
+          esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
-        with: { name: backend-server-log, path: server.log }
+        with: { name: "backend-server-log-${{ matrix.part }}", path: server.log }
 
   e2e:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'
@@ -99,7 +111,11 @@ jobs:
         run: |
           (cd frontend/web && TEST_FIXTURES=1 GATEWAY_URL=http://localhost:4100 WEB_DATABASE_URL=postgres://workspace_web:app_pw@localhost:5432/workaio_test pnpm start > web.log 2>&1 &)
           npx --yes wait-on@8.0.3 -t 120000 http://localhost:3000
-          cd frontend/web && GATEWAY_URL=http://localhost:4100 MAIL_OUTBOX_DIR=$RUNNER_TEMP/mail xvfb-run -a npx playwright test --headed --shard=${{ matrix.shard }}/4
+          cd frontend/web
+          # Every fourth spec file, not Playwright's --shard: that cuts the alphabetical list into quarters, and the
+          # first quarter (a11y, acceptance, the ai-* specs) took three times as long as the others.
+          specs=$(ls e2e/*.spec.ts | awk -v s=${{ matrix.shard }} 'NR % 4 == s % 4')
+          GATEWAY_URL=http://localhost:4100 MAIL_OUTBOX_DIR=$RUNNER_TEMP/mail xvfb-run -a npx playwright test --headed $specs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with: { name: "e2e-artifacts-${{ matrix.shard }}", path: "frontend/web/test-results\nserver.log\nfrontend/web/web.log" }
@@ -114,8 +130,22 @@ jobs:
           echo "checks=${{ needs.checks.result }} backend=${{ needs.backend.result }} e2e=${{ needs.e2e.result }}"
           test "${{ needs.checks.result }}" = success && test "${{ needs.backend.result }}" = success && test "${{ needs.e2e.result }}" = success
 
+  # Off main the image is only built and smoke-tested, so it need not wait for the tests.
+  image-check:
+    if: (github.event_name == 'push' && github.ref != 'refs/heads/main') || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/image.yml
+    with:
+      publish: false
+      latest: false
+
+  # On main it is published, and only once every test passed.
   image:
     needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       packages: write

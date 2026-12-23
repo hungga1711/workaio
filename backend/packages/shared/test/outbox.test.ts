@@ -91,7 +91,7 @@ describe("appendToOutbox", () => {
 
   it("rejects an unregistered event type before touching the database", async () => {
     const bad = { ...event(), eventType: "task.created" as "ops.probe.sent.v1" };
-    await expect(inRequest((c) => appendToOutbox(c, bad))).rejects.toThrow(/not registered in @workspace\/contracts/);
+    await expect(inRequest((c) => appendToOutbox(c, bad))).rejects.toThrow(/not registered in @workaio\/contracts/);
     expect(await newOutboxRows()).toEqual([]);
   });
 
