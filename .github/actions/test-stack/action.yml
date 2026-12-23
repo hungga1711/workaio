@@ -6,6 +6,10 @@ runs:
     - name: Infrastructure (Postgres, S3, LiveKit)
       shell: bash
       run: docker compose -f infra/local/docker-compose.yml up -d --wait
+    - name: Wait for the file store to take writes
+      # Its port answers before it can store anything; the first suites to upload failed in that gap.
+      shell: bash
+      run: node tooling/scripts/wait-s3.mjs
     - name: Migrate module schemas
       shell: bash
       run: node tooling/scripts/migrate-all.mjs

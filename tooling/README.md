@@ -17,6 +17,7 @@ Developer tooling shared by the whole repository. Nothing here ships in the prod
 | `scripts/openapi.mjs` | Writes `docs/api/openapi.json` from the public API table in `@workaio/contracts` (`pnpm api:openapi`; `--check` in CI) |
 | `scripts/release.mjs` | Prepares a release: bumps every manifest and writes the CHANGELOG.md section (run by the release workflow; `--dry-run` previews the notes) |
 | `scripts/mcp-stdio.mjs` | stdio ↔ HTTP bridge for MCP clients that can only start a local command |
+| `scripts/wait-s3.mjs` | Waits until the local file store takes a write and gives it back (CI runs it before the suites; useful right after `pnpm infra:up`) |
 | `scripts/social-preview.mjs` | The GitHub social preview (`docs/assets/social-preview.png`) |
 | `scripts/readme-images.mjs` | The README's pictures (`docs/assets/hero.png`, `docs/assets/readme/*.png`), taken from the live demo |
 
