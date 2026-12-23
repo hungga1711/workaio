@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { asKnown, type EventEnvelope } from "@workspace/contracts";
-import { newId, projectWorkspaceTimeZone } from "@workspace/shared";
+import { asKnown, type EventEnvelope } from "@workaio/contracts";
+import { newId, projectWorkspaceTimeZone } from "@workaio/shared";
 import { emit, postMessage } from "./domain.js";
 
 export const ONBOARDING_TOPICS = ["workspace.platform.workspace", "workspace.identity.member"];

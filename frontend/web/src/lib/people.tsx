@@ -158,7 +158,8 @@ type Size = keyof typeof SIZES;
 // Pastel faces (the hue's wash with its deep tone for the initials), still one colour per person.
 const toneClass = (seed: string, dept?: string | null) => {
   const tone = dept ? deptTone(dept) : personTone(seed);
-  return `${tone.wash} text-ink`;
+  // face-ink, not ink: on the dark rail ink is light, and the wash under the initials is not.
+  return `${tone.wash} text-face-ink`;
 };
 const face = "relative inline-grid shrink-0 select-none place-items-center rounded-full font-medium";
 const systemFace = "border-hairline bg-surface text-ink border";

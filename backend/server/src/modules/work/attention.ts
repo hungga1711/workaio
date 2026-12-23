@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { authorize, type Principal } from "@workspace/shared";
+import { authorize, type Principal } from "@workaio/shared";
 import { canReadTask } from "./tasks.js";
 import { integrationOf } from "./integrations/registry.js";
 

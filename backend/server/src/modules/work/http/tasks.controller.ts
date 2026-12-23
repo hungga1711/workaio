@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
-import { startOfDay, wallClock, withTransaction } from "@workspace/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { startOfDay, wallClock, withTransaction } from "@workaio/shared";
 import { allowedAny } from "../common.js";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { z } from "zod";
-import { taskCheckInBody, taskCommentBody, taskCreateBody, taskUpdateBody } from "@workspace/contracts";
+import { taskCheckInBody, taskCommentBody, taskCreateBody, taskUpdateBody } from "@workaio/contracts";
 import { addDependency, removeDependency, shiftDependents, timeline } from "../gantt.js";
 import {
   addComment,
@@ -46,9 +46,38 @@ export class TasksController extends WorkControllerBase {
 
   /** My work: assigned to me or owned by me, open first, cursor by (due_at, id). */
   @Get("tasks")
-  async myTasks(@Req() req: Request, @Query("scope") scope?: string, @Query("status") status?: string, @Query("cursor") cursor?: string, @Query("projectId") projectId?: string) {
+  async myTasks(
+    @Req() req: Request,
+    @Query("scope") scope?: string,
+    @Query("status") status?: string,
+    @Query("cursor") cursor?: string,
+    @Query("projectId") projectId?: string,
+    @Query("only") only?: string,
+  ) {
     const p = requirePrincipal(req);
     assertAllowed(p, "task.read");
+    // "Đội của tôi": what my reporting line (everyone, for someone who follows the company) has open, soonest due
+    // first; `only` narrows it to what Home's team tile counts (late, blocked, done this week).
+    if (scope === "team") {
+      const { people } = await this.myPeople(p);
+      const ids = people.map((x) => x.userId).filter((id) => id !== p.id);
+      if (!ids.length) return { tasks: [], nextCursor: null };
+      const open = "status IN ('todo','in_progress','review')";
+      const which =
+        only === "late"
+          ? `${open} AND due_at < now()`
+          : only === "blocked"
+            ? `${open} AND blocked_reason IS NOT NULL`
+            : only === "done"
+              ? "status = 'done' AND completed_at > now() - interval '7 days'"
+              : open;
+      return withTransaction(this.pool, async (c) => {
+        const r = await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE assignee_id = ANY($1::text[]) AND ${which} ORDER BY coalesce(due_at, 'infinity'), id LIMIT 300`, [
+          ids,
+        ]);
+        return { tasks: r.rows.filter((t) => canReadTask(p, t)).map(taskDto), nextCursor: null };
+      });
+    }
     // "Việc của tôi": assigned to me, plus my own to-dos nobody is assigned to yet.
     const who = scope === "owned" ? "owner_id = $1" : "(assignee_id = $1 OR (owner_id = $1 AND assignee_id IS NULL))";
     return withTransaction(this.pool, async (c) => {

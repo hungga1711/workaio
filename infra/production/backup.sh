@@ -1,6 +1,6 @@
 #!/bin/sh
-# Backs up a running workspace (this directory's compose project) into BACKUP_DIR/workspace-<date>/:
-#   db.dump       the `workspace` database (every module schema, search included), pg_dump custom format (compressed)
+# Backs up a running installation (this directory's compose project) into BACKUP_DIR/workaio-<date>/:
+#   db.dump       the application's database (every module schema, search included), pg_dump custom format (compressed)
 #   files.tgz     uploaded files: the local files (`data` volume), or the bundled SeaweedFS data (--profile s3)
 #   env           this directory's .env; secrets.env: the secrets the `init` job generated (when .env left them empty)
 #   manifest.txt  date, image, storage, sizes
@@ -12,11 +12,24 @@
 # Keep a copy off this server. Restore with ./restore.sh <backup dir> (docs/runbooks/backup-restore.md).
 set -eu
 cd "$(dirname "$0")"
+# An installation made before 1.2 runs as the compose project `workspace-prod` with the database `workspace`: its
+# volumes and data are under those names, so .env keeps both (a new installation is `workaio` twice).
+legacy_names() {
+  [ -z "${COMPOSE_PROJECT_NAME:-}" ] || return 0
+  if [ -f .env ] && grep -q '^COMPOSE_PROJECT_NAME=' .env; then return 0; fi
+  [ -n "$(docker volume ls -q --filter label=com.docker.compose.project=workspace-prod --filter label=com.docker.compose.volume=pgdata 2> /dev/null)" ] || return 0
+  (umask 077 && printf 'COMPOSE_PROJECT_NAME=workspace-prod\nPG_DATABASE=workspace\n' >> .env)
+  echo "Found an installation made before 1.2: keeping its compose project (workspace-prod) and database (workspace) in .env" >&2
+}
+legacy_names
+# The application's database: `workaio`, or what .env names (`workspace` on installations made before 1.2).
+db=${PG_DATABASE:-$(sed -n 's/^PG_DATABASE=//p' .env 2> /dev/null | tail -n 1)}
+db=${db:-workaio}
 
 dest=${1:-${BACKUP_DIR:-./backups}}
 keep=${BACKUP_KEEP_DAYS:-14}
 stamp=$(date +%Y%m%d-%H%M%S)
-out="$dest/workspace-$stamp"
+out="$dest/workaio-$stamp"
 umask 077
 mkdir -p "$out"
 
@@ -36,7 +49,7 @@ dc exec -T postgres pg_isready -U postgres -q || {
 }
 
 echo "backup: database"
-dc exec -T postgres pg_dump -U postgres -d workspace -Fc -Z 6 > "$out/db.dump.part"
+dc exec -T postgres pg_dump -U postgres -d "$db" -Fc -Z 6 > "$out/db.dump.part"
 mv "$out/db.dump.part" "$out/db.dump"
 
 # shellcheck disable=SC2016 # expanded by the app container's shell, not here
@@ -62,5 +75,5 @@ in_app 'cat /run/workspace/secrets.env' > "$out/secrets.env" 2> /dev/null || rm 
 } > "$out/manifest.txt"
 
 # Older backups go (only directories this script made).
-find "$dest" -maxdepth 1 -type d -name 'workspace-*' -mtime +"$keep" -exec rm -rf {} + 2> /dev/null || true
+find "$dest" -maxdepth 1 -type d \( -name 'workaio-*' -o -name 'workspace-*' \) -mtime +"$keep" -exec rm -rf {} + 2> /dev/null || true
 echo "backup: done → $out"

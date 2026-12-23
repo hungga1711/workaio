@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Post, Req } from "@nestjs/common";
-import { parse, requirePrincipal } from "@workspace/service-kit";
-import { runWithContext, withTransaction } from "@workspace/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
+import { runWithContext, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 import { Forbidden, membership, postMessage } from "../domain.js";

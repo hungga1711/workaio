@@ -1,13 +1,13 @@
 import { BadRequestException, Controller, ForbiddenException, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { assertAllowed } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { seesEveryone, type Person } from "../followup.js";
 import { resolveRef } from "../ref.js";
 import { canReadTask } from "../tasks.js";
 import { departmentAccess } from "../people-access.js";
 import { attention, doneThisWeek, parseScope, velocity, type Velocity, type VelocityScope } from "../velocity.js";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 
 import { WorkControllerBase } from "./base.controller.js";
 import { guard, member } from "./common.js";

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
-import { migrate, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import { LocalProvider } from "../../src/modules/ai/providers.js";
 import {
@@ -68,7 +68,7 @@ const beat = (p: Principal, device: string, extra: Record<string, unknown> = {})
   });
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
   const { deps } = depsFromEnv(new LocalProvider());
   pool = deps.pool;
   gateway = new WorkspaceGateway(pool, {}, 0);

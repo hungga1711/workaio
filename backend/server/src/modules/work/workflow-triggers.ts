@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { newId, runWithContext, withTransaction, workspaceTimeZone, type Principal } from "@workspace/shared";
-import { logger } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, workspaceTimeZone, type Principal } from "@workaio/shared";
+import { logger } from "@workaio/service-kit";
 import { activity } from "./common.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
 import { canReadTask, createTask, getTask, onTaskChange, type TaskRow } from "./tasks.js";

@@ -2,8 +2,8 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { Request, Response } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import { POOL } from "./identity.controller.js";
 import { audit, emit } from "./repo.js";
 

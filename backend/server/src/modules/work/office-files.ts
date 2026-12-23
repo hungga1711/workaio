@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { withTransaction, type Principal } from "@workspace/shared";
-import type { ObjectStorage } from "@workspace/service-kit";
+import { withTransaction, type Principal } from "@workaio/shared";
+import type { ObjectStorage } from "@workaio/service-kit";
 import { canReadDriveItem, finishDriveUpload, requestDriveUpload } from "./drive.js";
 import { confirmUpload, downloadUrl, requestUpload } from "./files.js";
 import { getTask } from "./tasks.js";

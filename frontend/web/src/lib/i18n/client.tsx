@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale } from "./config";
 import { tFrom, type Messages } from "./core";
 import { makeFormat } from "@/lib/format";
 import { setWorkspaceTimeZone } from "@/lib/timezone";
+import { pinNowForHydration, releaseNow } from "@/lib/now";
 
 const LocaleCtx = createContext<Locale>(DEFAULT_LOCALE);
 const MessagesCtx = createContext<Messages | null>(null);
@@ -27,16 +28,26 @@ export function I18nProvider({
   messages,
   timeZone,
   features,
+  renderedAt,
   children,
 }: {
   locale: Locale;
   messages: Messages;
   timeZone?: string;
   features?: AppFeatures;
+  /** When the server drew this page (the root layout only): relative times hydrate against it (lib/now.ts). */
+  renderedAt?: number;
   children: React.ReactNode;
 }) {
   // The workspace's zone, set before any child formats a date (lib/timezone.ts).
   setWorkspaceTimeZone(timeZone);
+  if (renderedAt !== undefined) pinNowForHydration(renderedAt);
+  useEffect(() => {
+    if (renderedAt === undefined) return;
+    // After the page has loaded, with room for what streams in last.
+    const id = setTimeout(releaseNow, 4000);
+    return () => clearTimeout(id);
+  }, [renderedAt]);
   const inherited = useContext(FeaturesCtx);
   return (
     <LocaleCtx.Provider value={locale}>

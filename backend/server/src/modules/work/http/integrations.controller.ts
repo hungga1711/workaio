@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";

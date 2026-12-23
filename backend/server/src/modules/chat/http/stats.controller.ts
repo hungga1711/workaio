@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
-import { isTimeZone, withTransaction, workspaceTimeZone } from "@workspace/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { isTimeZone, withTransaction, workspaceTimeZone } from "@workaio/shared";
 import type { Request } from "express";
 
 import { ChatControllerBase } from "./base.controller.js";

@@ -1,6 +1,6 @@
 import { SignJWT } from "jose";
 import type { Pool, PoolClient } from "pg";
-import { recordAudit, withTransaction } from "@workspace/shared";
+import { recordAudit, withTransaction } from "@workaio/shared";
 import { checkPassword } from "./passwords.js";
 import { decrypt, randomToken, sha256 } from "./crypto.js";
 import type { SigningKeys } from "./keys.js";

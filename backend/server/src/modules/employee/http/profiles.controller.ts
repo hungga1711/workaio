@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Put, Query, Req } from "@nestjs/common";
-import { assertAllowed, decodeNameCursor, encodeNameCursor, parse, requirePrincipal } from "@workspace/service-kit";
-import { withTransaction, workspaceTimeZone } from "@workspace/shared";
+import { assertAllowed, decodeNameCursor, encodeNameCursor, parse, requirePrincipal } from "@workaio/service-kit";
+import { withTransaction, workspaceTimeZone } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 

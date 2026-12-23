@@ -1,11 +1,11 @@
 # `search` schema
 
 Owner: `backend/server/src/modules/search`. Unified search (messages, channels, files, people, tasks, projects,
-documents) on Postgres full-text search ([ADR 0013](../adr/0013-postgres-full-text-search.md)). A derived copy:
+documents) on Postgres full-text search ([why](../architecture/decisions.md#search-in-postgres)). A derived copy:
 identity, chat and work stay the source of truth, the indexer keeps it in sync from their events, and
 `reindex` rebuilds it from them.
 
-Schema `search` of the `workspace` database; the server connects as `workspace_search`. Baseline:
+Schema `search` of the `workaio` database; the server connects as `workspace_search`. Baseline:
 `backend/server/migrations/search/001_baseline.sql`; later files in the same folder (`002_kind_candidates.sql`,
 `003_passages.sql`). The baseline also creates the extensions in `public`.
 

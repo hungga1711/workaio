@@ -27,7 +27,7 @@ export interface Session {
 const secure = config.appUrl.startsWith("https://");
 const g = globalThis as unknown as { __wosPool?: pg.Pool };
 // One small pool per web process (kept on globalThis so dev reloads do not open another).
-const db = () => (g.__wosPool ??= new pg.Pool({ connectionString: process.env.WEB_DATABASE_URL ?? "postgres://workspace_web:app_pw@localhost:5432/workspace", max: 5 }));
+const db = () => (g.__wosPool ??= new pg.Pool({ connectionString: process.env.WEB_DATABASE_URL ?? "postgres://workspace_web:app_pw@localhost:5432/workaio", max: 5 }));
 // Store keys are hashes of the cookie value, so a database dump does not yield usable cookies.
 const storeKey = (sid: string) => `websess:${createHash("sha256").update(`${config.sessionSecret}:${sid}`).digest("hex")}`;
 

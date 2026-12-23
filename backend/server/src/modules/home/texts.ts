@@ -154,7 +154,7 @@ const vi = {
       `${overdue} việc trễ hạn · ${risk ? `${risk} việc có nguy cơ trễ · ` : ""}${stale} việc lâu chưa cập nhật · ${blocked} việc bị chặn · ${done} việc xong trong 7 ngày.`,
     teamWhy: { late: "trễ hạn", risk: "có nguy cơ trễ", stale: "lâu chưa cập nhật", blocked: "bị chặn" } as Record<string, string>,
     teamSubject: (overdue: number) => (overdue ? `Đầu tuần: đội có ${overdue} việc trễ hạn` : "Đầu tuần: đội của bạn đang đúng tiến độ"),
-    teamOpen: "Xem tiến độ của đội",
+    teamOpen: "Mở Trang chủ",
     myWeek: (done: number, doing: number, late: number) => `Tuần qua bạn đã xong ${done} việc · ${doing} việc đang làm${late ? ` · ${late} việc trễ hạn` : ""}.`,
   },
 };
@@ -244,7 +244,7 @@ const en: Texts = {
       `${overdue} overdue · ${risk ? `${risk} at risk · ` : ""}${stale} not updated lately · ${blocked} blocked · ${done} done in the last 7 days.`,
     teamWhy: { late: "overdue", risk: "at risk", stale: "not updated lately", blocked: "blocked" },
     teamSubject: (overdue) => (overdue ? `This week: ${overdue} overdue ${overdue === 1 ? "task" : "tasks"} in your team` : "This week: your team is on track"),
-    teamOpen: "See team progress",
+    teamOpen: "Open Home",
     myWeek: (done, doing, late) => `Last week you finished ${done} ${done === 1 ? "task" : "tasks"} · ${doing} in progress${late ? ` · ${late} overdue` : ""}.`,
   },
 };
@@ -349,7 +349,7 @@ const zh: Texts = {
       `${overdue} 个逾期 · ${risk ? `${risk} 个有逾期风险 · ` : ""}${stale} 个长期未更新 · ${blocked} 个被阻塞 · 近 7 天完成 ${done} 个。`,
     teamWhy: { late: "逾期", risk: "有逾期风险", stale: "长期未更新", blocked: "被阻塞" },
     teamSubject: (overdue) => (overdue ? `本周：团队有 ${overdue} 个逾期任务` : "本周：团队进度正常"),
-    teamOpen: "查看团队进度",
+    teamOpen: "打开首页",
     myWeek: (done, doing, late) => `上周你完成了 ${done} 个任务 · ${doing} 个进行中${late ? ` · ${late} 个逾期` : ""}。`,
   },
 };
@@ -438,7 +438,7 @@ const es: Texts = {
       `${overdue} vencidas · ${risk ? `${risk} en riesgo · ` : ""}${stale} sin actualizar hace tiempo · ${blocked} bloqueadas · ${done} terminadas en los últimos 7 días.`,
     teamWhy: { late: "vencida", risk: "en riesgo", stale: "sin actualizar", blocked: "bloqueada" },
     teamSubject: (overdue) => (overdue ? `Esta semana: ${overdue} ${overdue === 1 ? "tarea vencida" : "tareas vencidas"} en tu equipo` : "Esta semana: tu equipo va al día"),
-    teamOpen: "Ver el avance del equipo",
+    teamOpen: "Abrir Inicio",
     myWeek: (done, doing, late) => `La semana pasada terminaste ${done} ${done === 1 ? "tarea" : "tareas"} · ${doing} en curso${late ? ` · ${late} vencidas` : ""}.`,
   },
 };

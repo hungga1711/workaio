@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { newId, type Principal } from "@workspace/shared";
+import { newId, type Principal } from "@workaio/shared";
 import { activity, allowedAny, requireAny } from "./common.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
 import { canReadTask, getTask, TASK_COLS, type TaskRow } from "./tasks.js";
@@ -599,7 +599,8 @@ export async function updateProcess(c: PoolClient, p: Principal, id: string, b: 
   return oneProcess(c, p, id);
 }
 
-/** The new way starts today (or stops: back to measuring the current way only). */
+/** The new way starts today (or stops: back to measuring the current way only). Going live again starts a new "after"
+ * period from that day: what changed while it was stopped would muddy the old one. The web asks before stopping. */
 export async function setLive(c: PoolClient, p: Principal, id: string, live: boolean) {
   const x = await getProcess(c, id);
   if (!canEditProcess(p, x)) throw new Forbidden("only the process's owner or an AI manager can change it");

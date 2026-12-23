@@ -722,7 +722,7 @@ export function PageView({
               <h2 id="children-h" className="mb-3 text-sm font-semibold">
                 {t("docs.page.children", { count: ctx.children.length })}
               </h2>
-              <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+              <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-2 p-0 sm:grid-cols-2">
                 {ctx.children.map((c) => (
                   <li key={c.id}>
                     <Link

@@ -1,8 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { demoLogin, mfaLogin, passwordLogin, safeNext, type LoginError } from "@/lib/auth";
-import { config } from "@/lib/config";
+import { mfaLogin, passwordLogin, safeNext, type LoginError } from "@/lib/auth";
 
 export interface LoginState {
   error: LoginError | null;
@@ -23,15 +22,6 @@ export async function verifyCode(prev: LoginState, form: FormData): Promise<Logi
   const r = await mfaLogin(String(form.get("code") ?? "").trim());
   if (!r.ok) return r.error === "expired" ? { error: "expired", email: prev.email } : { error: r.error, email: prev.email, mfa: true };
   redirect(afterLogin(r.mustChangePassword, String(form.get("next") ?? "")));
-}
-
-/** Demo quick sign-in (DEMO_MODE=1): one button per seeded role, straight into the app. */
-export async function demoSignIn(form: FormData): Promise<void> {
-  const as = String(form.get("as") ?? "");
-  if (!config.demoMode || (as !== "owner" && as !== "manager" && as !== "staff")) redirect("/login");
-  if (!(await demoLogin(as))) redirect("/login?notice=demo_failed");
-  // Each role lands where AI Insights shows best from that side.
-  redirect(as === "staff" ? "/app/me?tab=ai" : as === "owner" ? "/app/ai/adoption/usage" : "/app");
 }
 
 /** A temporary password (set by an admin or the inviter) is replaced before anything else; the gateway enforces it too. */

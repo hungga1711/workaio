@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { asKnown, type EventEnvelope } from "@workspace/contracts";
-import { WORKSPACE_TZ_SQL } from "@workspace/shared";
+import { asKnown, type EventEnvelope } from "@workaio/contracts";
+import { WORKSPACE_TZ_SQL } from "@workaio/shared";
 
 export const DELEGATION_TOPICS = ["workspace.work.delegation"];
 

@@ -3,8 +3,8 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { appendToOutbox, newId, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, logger, requirePrincipal } from "@workspace/service-kit";
+import { appendToOutbox, newId, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, logger, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "../ai.controller.js";
 import { guardAi } from "../budgets.js";
 import { departmentOf, type Deps } from "../runtime.js";

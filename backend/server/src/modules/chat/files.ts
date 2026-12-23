@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { inlineSafe, newId, runWithContext, uploadRefusal, withTransaction, type Principal } from "@workspace/shared";
-import { logger, objectKey, type ObjectStorage } from "@workspace/service-kit";
+import { inlineSafe, newId, runWithContext, uploadRefusal, withTransaction, type Principal } from "@workaio/shared";
+import { logger, objectKey, type ObjectStorage } from "@workaio/service-kit";
 import { assertCanRead, assertMember, Forbidden, Invalid, NotFound } from "./domain.js";
 
 const MAX_CHAT_FILE_BYTES = 50 * 1024 * 1024;

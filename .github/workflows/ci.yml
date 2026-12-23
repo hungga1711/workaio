@@ -34,9 +34,9 @@ jobs:
         run: pnpm format:check
       - name: Shell scripts
         run: git ls-files -z '*.sh' | xargs -0 shellcheck -S style
-      - name: Event catalog in sync with @workspace/contracts
+      - name: Event catalog in sync with @workaio/contracts
         run: node tooling/scripts/events-catalog.mjs --check
-      - name: OpenAPI document in sync with @workspace/contracts
+      - name: OpenAPI document in sync with @workaio/contracts
         run: node tooling/scripts/openapi.mjs --check
       - name: Typecheck
         run: pnpm -r typecheck
@@ -50,7 +50,7 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/test-stack
       - name: Unit + integration tests (real Postgres/S3)
-        # On workspace_test; a suite that needs first-run setup empties it first (one workspace per installation).
+        # On workaio_test; a suite that needs first-run setup empties it first (one workspace per installation).
         run: pnpm -r --workspace-concurrency=1 test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
@@ -97,7 +97,7 @@ jobs:
         # Cross-Origin-Opener-Policy (all of the app's) then matches (hover: none), so hover-only controls such as the
         # message toolbar never appear. Xvfb gives the browser a pointer, like the desktops the specs drive.
         run: |
-          (cd frontend/web && TEST_FIXTURES=1 GATEWAY_URL=http://localhost:4100 WEB_DATABASE_URL=postgres://workspace_web:app_pw@localhost:5432/workspace_test pnpm start > web.log 2>&1 &)
+          (cd frontend/web && TEST_FIXTURES=1 GATEWAY_URL=http://localhost:4100 WEB_DATABASE_URL=postgres://workspace_web:app_pw@localhost:5432/workaio_test pnpm start > web.log 2>&1 &)
           npx --yes wait-on@8.0.3 -t 120000 http://localhost:3000
           cd frontend/web && GATEWAY_URL=http://localhost:4100 MAIL_OUTBOX_DIR=$RUNNER_TEMP/mail xvfb-run -a npx playwright test --headed --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

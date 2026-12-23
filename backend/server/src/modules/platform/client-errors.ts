@@ -3,8 +3,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Par
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { newId } from "@workspace/shared";
-import { assertAllowed, parse, pruneInBatches, requirePrincipal } from "@workspace/service-kit";
+import { newId } from "@workaio/shared";
+import { assertAllowed, parse, pruneInBatches, requirePrincipal } from "@workaio/service-kit";
 import { POOL } from "./common.js";
 
 /** A stack frame as the web app resolved it (source-mapped when the build's maps were found, else the raw line). */

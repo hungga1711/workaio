@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { objectKey, type ObjectStorage } from "@workspace/service-kit";
-import { newId, recordAudit, uploadRefusal, type Principal } from "@workspace/shared";
+import { objectKey, type ObjectStorage } from "@workaio/service-kit";
+import { newId, recordAudit, uploadRefusal, type Principal } from "@workaio/shared";
 import { activity, allowedAny } from "./common.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
 import { knowledgeChanged } from "./knowledge.js";

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { balanceSql } from "./seed-demo-balance.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const URL_ = process.env.SEED_DATABASE_URL ?? process.env.MIGRATE_DATABASE_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workspace";
+const URL_ = process.env.SEED_DATABASE_URL ?? process.env.MIGRATE_DATABASE_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workaio";
 const i = process.argv.indexOf("--anchor");
 const anchor = i > 0 ? process.argv[i + 1] : null;
 if (anchor !== null && Number.isNaN(Date.parse(anchor ?? ""))) {

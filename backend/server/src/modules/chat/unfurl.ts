@@ -2,9 +2,9 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import type { Pool, PoolClient } from "pg";
-import { payloadOf, type EventEnvelope } from "@workspace/contracts";
-import { isPrivateAddress, logger, publicOnlyLookup } from "@workspace/service-kit";
-import { newId } from "@workspace/shared";
+import { payloadOf, type EventEnvelope } from "@workaio/contracts";
+import { isPrivateAddress, logger, publicOnlyLookup } from "@workaio/service-kit";
+import { newId } from "@workaio/shared";
 
 /**
  * Link previews: a card (site, title, description, thumbnail) under a message for each of its first three http(s)

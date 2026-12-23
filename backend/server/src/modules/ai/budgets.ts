@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
 import type { Pool, PoolClient } from "pg";
-import { appendToOutbox, getRequestContext, newId, withTransaction } from "@workspace/shared";
-import { ServiceCallError } from "@workspace/service-kit";
+import { appendToOutbox, getRequestContext, newId, withTransaction } from "@workaio/shared";
+import { ServiceCallError } from "@workaio/service-kit";
 import { ProviderError } from "./gateway.js";
 import { bumpHourlyStats } from "./hourly-stats.js";
 

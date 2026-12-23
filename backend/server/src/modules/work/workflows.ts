@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { newId, recordAudit, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { logger, type ObjectStorage, type ServiceClient } from "@workspace/service-kit";
+import { newId, recordAudit, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { logger, type ObjectStorage, type ServiceClient } from "@workaio/service-kit";
 import { activity, allowedAny, emit, requireAny } from "./common.js";
 import { answersText, cleanAnswers, composePrompt, mayAskInRun, normalizeQuestions, parseAsk, partialAnswers, type AskQuestion, type AskRound } from "./agent-ask.js";
 import { createDoc, shareDoc } from "./documents.js";

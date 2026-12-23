@@ -1,29 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { localAdoption, localProgress, localTaskPrompt } from "./hub-local.js";
+import { localAdoption, localTaskPrompt } from "./hub-local.js";
 
-describe("built-in model for AI › Tiến độ and Áp dụng AI", () => {
-  it("reads the team's facts and drafts a nudge per person", () => {
-    const r = JSON.parse(
-      localProgress(
-        {
-          scope: "team",
-          people: 3,
-          totals: { open: 9, overdue: 2, blocked: 1, done7: 4 },
-          attention: [{ userId: "u1", name: "Tom Becker", reasons: [{ kind: "blocked", count: 1 }], open: 3 }],
-        },
-        "en",
-      ),
-    );
-    expect(r.summary).toContain("2 late and 1 blocked");
-    expect(r.people).toEqual([{ userId: "u1", why: "Tom Becker: 1 blocked task.", nudge: expect.stringContaining("Hi Tom") }]);
-  });
-
-  it("gives one person next steps instead of nudges", () => {
-    const r = JSON.parse(localProgress({ scope: "self", attention: [{ userId: "me", name: "", reasons: [{ kind: "overdue", count: 2 }], open: 4 }] }, "vi"));
-    expect(r.people).toEqual([]);
-    expect(r.next[0]).toMatch(/việc trễ/);
-  });
-
+describe("built-in model for AI › Áp dụng AI", () => {
   it("turns suggestions into ideas with a prompt", () => {
     const r = JSON.parse(
       localAdoption(

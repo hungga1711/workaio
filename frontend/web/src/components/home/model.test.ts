@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  AI_MIN_GROUP,
-  AI_MIN_SAMPLE,
-  aiComparison,
-  aiWeek,
-  approvalQueue,
-  todayItems,
-  dayOffset,
-  deptBars,
-  homeRole,
-  needsReview,
-  planHome,
-  waited,
-  weekItems,
-  type PendingApproval,
-} from "./model";
+import { AI_MIN_GROUP, aiWeek, approvalQueue, todayItems, dayOffset, deptBars, homeRole, needsReview, planHome, waited, weekItems, type PendingApproval } from "./model";
 
 const now = Date.parse("2026-10-16T09:00:00Z");
 const hoursAgo = (h: number) => new Date(now - h * 3600_000).toISOString();
@@ -84,9 +69,9 @@ describe("approvals", () => {
 describe("this week", () => {
   it("links each number to its Tiến độ view", () => {
     const [done, late, blocked, ai] = weekItems({ done7: 13, overdue: 7, blocked: 3 }, { totals: { people: 11, active: 8 } });
-    expect(done).toMatchObject({ value: 13, href: "/app/ai/progress" });
-    expect(late).toMatchObject({ value: 7, href: "/app/ai/progress" });
-    expect(blocked).toMatchObject({ value: 3, href: "/app/ai/progress" });
+    expect(done).toMatchObject({ value: 13, href: "/app/work/tasks?scope=team&only=done" });
+    expect(late).toMatchObject({ value: 7, href: "/app/work/tasks?scope=team&only=late" });
+    expect(blocked).toMatchObject({ value: 3, href: "/app/work/tasks?scope=team&only=blocked" });
     expect(ai).toMatchObject({ value: 8, of: 11, href: "/app/ai/adoption/usage" });
   });
 
@@ -170,14 +155,5 @@ describe("todayItems", () => {
   });
   it("never reads as all clear when a source failed", () => {
     expect(todayItems({ people: null, waiting: null, safety: null }).map((i) => i.kind)).toEqual(["failed", "failed"]);
-  });
-});
-
-describe("aiComparison", () => {
-  const g = (done: number, dated: number, onTime: number) => ({ done, dated, onTime });
-  it("compares on-time rates only with enough tasks in both groups", () => {
-    expect(aiComparison({ assisted: g(25, AI_MIN_SAMPLE, 18), other: g(40, 30, 15) })?.rates).toEqual({ withAi: 90, without: 50 });
-    expect(aiComparison({ assisted: g(5, 5, 5), other: g(40, 30, 15) })).toEqual({ withAi: 5, without: 40, rates: null });
-    expect(aiComparison(null)).toBeNull();
   });
 });

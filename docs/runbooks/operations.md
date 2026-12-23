@@ -4,7 +4,7 @@ For operators of a self-hosted installation. The install guide is [infra/product
 
 > What has been verified on the current layout is in the status note of `infra/production/README.md`. Rehearse every procedure here on a staging copy first.
 
-**Conventions.** All commands run in `infra/production/` (where `docker-compose.yml` and `.env` live). The compose project is `workspace-prod`, so volumes are `workspace-prod_pgdata`, `_data`, `_secrets`, `_s3data`, `_caddydata`, `_caddyconfig`. Optional parts (`s3`, `meet`, `pgbouncer`) are listed in `COMPOSE_PROFILES` in `.env`, so a plain `docker compose up -d` starts them. Tools that need the running server (`dlq`, `reindex`) run inside the app container: `docker compose exec app /app/infra/production/entrypoint.sh <tool> …`.
+**Conventions.** All commands run in `infra/production/` (where `docker-compose.yml` and `.env` live). The compose project is `workaio`, so volumes are `workaio_pgdata`, `_data`, `_secrets`, `_s3data`, `_caddydata`, `_caddyconfig`. Optional parts (`s3`, `meet`, `pgbouncer`) are listed in `COMPOSE_PROFILES` in `.env`, so a plain `docker compose up -d` starts them. Tools that need the running server (`dlq`, `reindex`) run inside the app container: `docker compose exec app /app/infra/production/entrypoint.sh <tool> …`. An installation made before 1.2 keeps `COMPOSE_PROJECT_NAME=workspace-prod` and `PG_DATABASE=workspace` in `.env` (the scripts write them when they find its volumes): read `workspace-prod_…` and `-d workspace` for the names below.
 
 ```bash
 cd /path/to/workspace/infra/production
@@ -36,7 +36,7 @@ a restore: [backup-restore.md](backup-restore.md).
 
 Restore caveats an operator should know:
 
-- To restore a single module from a backup's `db.dump`: `pg_restore -U postgres -d workspace -n work --clean db.dump`
+- To restore a single module from a backup's `db.dump`: `pg_restore -U postgres -d workaio -n work --clean db.dump`
   brings back the `work` schema alone.
 - Projections (home feed, search, employee master data) reflect the backup only where their own tables were restored
   (they all live in Postgres). Events in the restored outboxes that a group missed can be re-sent with
@@ -108,7 +108,7 @@ Postgres uses more as data grows (page cache). Disk grows with files (`data` or 
 `search` schema holds a copy of searchable text); outboxes keep `EVENT_RETENTION_DAYS` (3) of events.
 
 **Concurrent users** (load test 2026-10-15, before the backend became one process, so indicative only; whole stack limited to 2 CPU / 4 GB, method and full table in
-`infra/production/README.md` §10, scripts in `tooling/loadtest/`):
+`infra/production/README.md` §10):
 
 - realistic use (socket open, one action every 30–60 s): **875 people at once pass** in a 6,000-person workspace
   (HTTP p95 429 ms, chat delivery p95 108 ms), 940 fail; **1,000 pass** in a 2,000-person workspace (p95 171 ms,
@@ -117,7 +117,7 @@ Postgres uses more as data grows (page cache). Disk grows with files (`data` or 
 - the three limits that test found (the member directory in every page, the task-rank lookup under the task-code
   lock, project task counts) are fixed since. Watch the `app` container's CPU near 100 % of one core (the web app is one Node thread) and Home latency first (one
   `app` container per installation: scale up, not out).
-- Cloud vCPUs are usually 1.3–1.7× slower per core than the reference; measure with `tooling/loadtest/cpu-bench.mjs`.
+- Cloud vCPUs are usually 1.3–1.7× slower per core than the reference.
 
 ### Connections
 
@@ -150,7 +150,7 @@ processes never deliver the same row at once.
 
 A consumer that cannot handle an event retries five times (about 3 s), then records it in its module schema's
 `dead_events` table (group, topic, event, reason) and moves on. A malformed entry or a payload that does not match
-its schema in `@workspace/contracts` is recorded at once.
+its schema in `@workaio/contracts` is recorded at once.
 
 ```bash
 alias wx='docker compose exec app /app/infra/production/entrypoint.sh'
@@ -214,6 +214,3 @@ maintenance role (the module roles may not delete history such as audit rows or 
 | Webhook deliveries (each webhook keeps its newest) | `WEBHOOK_DELIVERIES_RETENTION_DAYS` | 30 |
 | Dead-lettered events, every module | `DEAD_EVENTS_RETENTION_DAYS` | 90 |
 | Consumer dedupe ledgers, outboxes | `PROCESSED_EVENTS_RETENTION_DAYS`, `EVENT_RETENTION_DAYS` | 30, 3 |
-
-How a workspace behaves with a million rows in its big tables, and which queries were tuned for it:
-[tooling/loadtest/million-rows/README.md](../../tooling/loadtest/million-rows/README.md).

@@ -50,6 +50,8 @@ export function ProcessDetail({
   const dir = useDirectory();
 
   const goLive = async (live: boolean) => {
+    // Going live again starts a new "after" from today: the period measured so far is set aside, so say so first.
+    if (!live && !window.confirm(t("processes.stopConfirm"))) return;
     setBusy(true);
     try {
       setP(await api<Process>(`work/processes/${p.id}/live`, { method: "POST", body: { live } }));

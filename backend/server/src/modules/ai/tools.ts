@@ -5,8 +5,8 @@ import { afterCall, cachedRead } from "./tool-cache.js";
 import { deptMatches } from "./ground.js";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { authorize, dayKey, featureDisabled, type DeployFeature, DEFAULT_TIME_ZONE, newId, withTransaction, recordAudit, type Principal } from "@workspace/shared";
-import { logger, ServiceCallError, type ServiceClient } from "@workspace/service-kit";
+import { authorize, dayKey, featureDisabled, type DeployFeature, DEFAULT_TIME_ZONE, newId, withTransaction, recordAudit, type Principal } from "@workaio/shared";
+import { logger, ServiceCallError, type ServiceClient } from "@workaio/service-kit";
 
 /**
  * Tool execution:
@@ -660,7 +660,7 @@ export const TOOLS: Tool[] = [
       return {
         ok: true,
         content: lines.join("\n") || (en ? "[leave] You have no leave allowance this year." : "[phép] Bạn chưa được cấp ngày phép năm nay."),
-        sources: [{ type: "employee", id: ctx.principal.id, title: en ? "My leave" : "Nghỉ phép của tôi", url: "/app/me?tab=leave" }],
+        sources: [{ type: "employee", id: ctx.principal.id, title: en ? "My leave" : "Nghỉ phép của tôi", url: "/app/time?tab=leave" }],
       };
     },
   },

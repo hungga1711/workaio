@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import type { Loc } from "./locale.js";
 import { ToolProblem, type Source, type ToolContext, type Tool } from "./tools.js";
 

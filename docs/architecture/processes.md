@@ -2,7 +2,7 @@
 
 AI › Processes (`/app/ai/processes`) is where a company redesigns its recurring work around AI and sees whether it
 helped. Buying ChatGPT or Claude seats changes nothing by itself; this is the loop that does
-([ADR-0028](../adr/0028-ai-first.md)):
+([why](decisions.md#ai-integrated-first)):
 
 1. **Design.** A process is one recurring job ("Answer a customer ticket", "Launch post", "Fix a reported bug")
    written as steps, each done by AI, by a person with AI, by a person, or an approval, optionally by a named person.

@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, PRINCIPAL_HEADER, signInternalToken, type Mail, type ServiceClient } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { migrate, PRINCIPAL_HEADER, signInternalToken, type Mail, type ServiceClient } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createAiApp } from "../../src/modules/ai/app.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "../../src/modules/ai/providers.js";
 import type { Deps } from "../../src/modules/ai/runtime.js";
@@ -16,7 +16,7 @@ import { sendWeeklyReports } from "../../src/modules/ai/report.js";
  * library, the capability map, provider imports and the weekly report. Other services are stubs.
  */
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const DB = process.env.WX_TEST_DB ?? "workspace_test";
+const DB = process.env.WX_TEST_DB ?? "workaio_test";
 const admin = newId();
 const staff = newId();
 const other = newId();

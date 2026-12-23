@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
-import { withTransaction } from "@workspace/shared";
-import { requirePrincipal } from "@workspace/service-kit";
+import { withTransaction } from "@workaio/shared";
+import { requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { aiAudience } from "./audience.js";
 import { priceOf } from "./local-usage-report.js";

@@ -1,6 +1,6 @@
 import { ForbiddenException, Inject, NotFoundException } from "@nestjs/common";
-import { requirePrincipal, type ObjectStorage, type ServiceClient } from "@workspace/service-kit";
-import { authorize, runWithContext, withTransaction } from "@workspace/shared";
+import { requirePrincipal, type ObjectStorage, type ServiceClient } from "@workaio/service-kit";
+import { authorize, runWithContext, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { seesEveryone, type Person } from "../followup.js";
@@ -29,7 +29,7 @@ export abstract class WorkControllerBase {
   }
 
   /** The caller's reporting line, asked of the employee module as the caller (it cannot be widened here). */
-  protected async myPeople(p: import("@workspace/shared").Principal): Promise<{ scope: "reports" | "everyone" | "none"; people: Person[] }> {
+  protected async myPeople(p: import("@workaio/shared").Principal): Promise<{ scope: "reports" | "everyone" | "none"; people: Person[] }> {
     const r = await this.employee.request<{ reports: Person[] }>("GET", "/me/reports", undefined, p).catch(() => ({ reports: [] as Person[] }));
     if (r.reports.length) return { scope: "reports", people: r.reports };
     if (!seesEveryone(p)) return { scope: "none", people: [] };

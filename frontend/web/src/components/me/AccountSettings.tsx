@@ -2,10 +2,10 @@
 
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { Avatar, useDirectory } from "@/lib/people";
-import { btn, btnPrimary, btnSm, cx, input } from "@/lib/ui";
+import { btn, btnPrimary, cx, input } from "@/lib/ui";
 import { BellIcon, BotIcon, CameraIcon, MeIcon, PlaneIcon, ShieldIcon, SparkleIcon } from "@/components/app/icons";
 
 /** Hồ sơ của tôi's sections: a menu on the left, one at a time. */
@@ -182,17 +182,9 @@ export function ProfileForm({ initial, onPhoto, onSave }: { initial: ProfileValu
   );
 }
 
-/**
- * Giao diện: light or dark, applied at once; and the desktop app, when the admin built one for this server and gave
- * its download link (Admin › Settings). "Open in app" carries this server's address too, so even a copy built without
- * it connects without anyone typing it (frontend/desktop). Hidden inside the app itself and on phones.
- */
-export function ThemeCard({ desktopDownload }: { desktopDownload: string | null }) {
+/** Giao diện: light or dark, applied at once. */
+export function ThemeCard() {
   const t = useT();
-  const [openInApp, setOpenInApp] = useState<string | null>(null);
-  useEffect(() => {
-    if (desktopDownload && !("__TAURI_INTERNALS__" in window)) setOpenInApp(`workspace://open?server=${encodeURIComponent(location.origin)}&path=%2Fapp`);
-  }, [desktopDownload]);
   return (
     <SettingsCard>
       <SettingRow label={t("theme.title")}>
@@ -200,20 +192,6 @@ export function ThemeCard({ desktopDownload }: { desktopDownload: string | null 
           <ThemeToggle />
         </span>
       </SettingRow>
-      {openInApp ? (
-        <div className="max-md:hidden">
-          <SettingRow label={t("desktopApp.title")} hint={t("desktopApp.hint")}>
-            <span className="flex gap-2 sm:justify-end">
-              <a href={desktopDownload ?? undefined} target="_blank" rel="noreferrer" className={cx(btn, btnSm, "no-underline")}>
-                {t("desktopApp.download")}
-              </a>
-              <a href={openInApp} className={cx(btn, btnSm, "no-underline")}>
-                {t("desktopApp.open")}
-              </a>
-            </span>
-          </SettingRow>
-        </div>
-      ) : null}
     </SettingsCard>
   );
 }

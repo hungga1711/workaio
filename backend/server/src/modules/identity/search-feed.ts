@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Param, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import type { Pool } from "pg";
-import { feedEvent, page, readSearchFeed, type FeedSource } from "@workspace/service-kit";
+import { feedEvent, page, readSearchFeed, type FeedSource } from "@workaio/service-kit";
 import { POOL } from "./identity.controller.js";
 
 /** People, as search knows them: active members (identity.member.joined.v1). */

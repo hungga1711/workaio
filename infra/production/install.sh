@@ -20,7 +20,7 @@
 #   --dir PATH               WORKSPACE_DIR: where to install when not run from a checkout [./workspace]
 #   --version TAG            WORKSPACE_VERSION: image tag and files to download [latest release: main/latest]
 #   --no-start               write the files and .env only
-# Also read: WORKSPACE_IMAGE (image to run), WORKSPACE_RAW_URL (where the compose files are downloaded from),
+# Also read: WORKAIO_IMAGE (image to run), WORKSPACE_RAW_URL (where the compose files are downloaded from),
 # TLS, HTTP_PORT, HTTPS_PORT, WEB_HOST_PORT, API_HOST_PORT, BIND_ADDRESS (written into .env when set). A port another program
 # already uses is asked for again (the next free one with --non-interactive), e.g. curl … | HTTP_PORT=8080 sh
 set -eu
@@ -94,6 +94,16 @@ fi
 umask 077
 [ -f .env ] || cp .env.example .env
 chmod 600 .env
+# An installation made before 1.2 runs as the compose project `workspace-prod` with the database `workspace`: its
+# volumes and data are under those names, so .env keeps both (a new installation is `workaio` twice).
+legacy_names() {
+  [ -z "${COMPOSE_PROJECT_NAME:-}" ] || return 0
+  if [ -f .env ] && grep -q '^COMPOSE_PROJECT_NAME=' .env; then return 0; fi
+  [ -n "$(docker volume ls -q --filter label=com.docker.compose.project=workspace-prod --filter label=com.docker.compose.volume=pgdata 2> /dev/null)" ] || return 0
+  (umask 077 && printf 'COMPOSE_PROJECT_NAME=workspace-prod\nPG_DATABASE=workspace\n' >> .env)
+  echo "Found an installation made before 1.2: keeping its compose project (workspace-prod) and database (workspace) in .env" >&2
+}
+legacy_names
 
 get() { sed -n "s/^$1=//p" .env | tail -n 1; }
 set_var() {
@@ -123,11 +133,12 @@ previous=""
 # The compose project: COMPOSE_PROJECT_NAME from the environment or .env, else the `name:` in docker-compose.yml.
 project=${COMPOSE_PROJECT_NAME:-$(get COMPOSE_PROJECT_NAME)}
 # The image the stack runs (set into .env further down): a .env just copied from .env.example names none yet, and
-# compose would fall back to workspace:local, which a server does not have.
-default_image() { if [ "$FROM_CHECKOUT" = 1 ]; then echo workspace:local; else echo "ghcr.io/$OWNER/workaio:${VERSION:-latest}"; fi; }
-if [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=${project:-workspace-prod}" --filter label=com.docker.compose.volume=secrets)" ]; then
-  read_image=${WORKSPACE_IMAGE:-$(get WORKSPACE_IMAGE)}
-  previous=$(WORKSPACE_IMAGE=${read_image:-$(default_image)} docker compose run --rm --no-deps -T --entrypoint cat init /run/workspace/secrets.env 2> /dev/null || true)
+# compose would fall back to workaio:local, which a server does not have.
+default_image() { if [ "$FROM_CHECKOUT" = 1 ]; then echo workaio:local; else echo "ghcr.io/$OWNER/workaio:${VERSION:-latest}"; fi; }
+if [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=${project:-workaio}" --filter label=com.docker.compose.volume=secrets)" ]; then
+  read_image=${WORKAIO_IMAGE:-$(get WORKAIO_IMAGE)}
+  read_image=${read_image:-$(get WORKSPACE_IMAGE)}
+  previous=$(WORKAIO_IMAGE=${read_image:-$(default_image)} docker compose run --rm --no-deps -T --entrypoint cat init /run/workspace/secrets.env 2> /dev/null || true)
   [ -z "$previous" ] || say "Found the secrets of an earlier install in its Docker volume: reusing them in .env"
 fi
 for v in INTERNAL_TOKEN_SECRET SESSION_SECRET AUTH_SECRET POSTGRES_PASSWORD PG_OWNER_PASSWORD PG_APP_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
@@ -166,7 +177,7 @@ for pair in WEB_PORT:WEB_HOST_PORT API_PORT:API_HOST_PORT; do
   sed "/^$old=/d" .env > .env.tmp && cat .env.tmp > .env && rm -f .env.tmp
 done
 
-for v in TLS HTTP_PORT HTTPS_PORT WEB_HOST_PORT API_HOST_PORT BIND_ADDRESS WORKSPACE_IMAGE; do
+for v in TLS HTTP_PORT HTTPS_PORT WEB_HOST_PORT API_HOST_PORT BIND_ADDRESS WORKAIO_IMAGE; do
   eval "val=\${$v:-}"
   [ -z "$val" ] || set_var "$v" "$val"
 done
@@ -235,10 +246,12 @@ for p in $profiles; do case "$p" in s3) ;; *) keep="$keep $p" ;; esac done
 # shellcheck disable=SC2086 # word splitting trims and joins the list
 set_var COMPOSE_PROFILES "$(echo $keep | tr ' ' ',')"
 
-image=$(get WORKSPACE_IMAGE)
+# An .env written before 1.2 names the image as WORKSPACE_IMAGE: keep that image under the new name.
+image=$(get WORKAIO_IMAGE)
 if [ -z "$image" ]; then
-  image=$(default_image)
-  set_var WORKSPACE_IMAGE "$image"
+  image=$(get WORKSPACE_IMAGE)
+  image=${image:-$(default_image)}
+  set_var WORKAIO_IMAGE "$image"
 fi
 say "Configured $DIR/.env (APP_URL=$url, files: ${files:-local disk}, profiles: $(get COMPOSE_PROFILES))"
 
@@ -345,14 +358,17 @@ SQL
   drawn=0
 }
 
+# The application's database: `workaio`, or what .env names (`workspace` on installations made before 1.2).
+db_name() { d=${PG_DATABASE:-$(get PG_DATABASE)}; echo "${d:-workaio}"; }
+
 check_database() {
   found=$(docker compose exec -T postgres psql -U postgres -d postgres -Atc \
-    "select (select count(*) from pg_roles where rolname = 'workspace_owner') || ',' || (select count(*) from pg_database where datname = 'workspace')" 2> /dev/null || true)
+    "select (select count(*) from pg_roles where rolname = 'workspace_owner') || ',' || (select count(*) from pg_database where datname = '$(db_name)')" 2> /dev/null || true)
   case "$found" in
     1,1)
       # Over the container's own address: loopback is trusted without a password, the app's network is not.
-      if ! docker compose exec -T -e PGPASSWORD="$(get PG_OWNER_PASSWORD)" postgres sh -c \
-        'psql -h "$(hostname -i | cut -d" " -f1)" -U workspace_owner -d workspace -Atc "select 1"' > /dev/null 2>&1; then
+      if ! docker compose exec -T -e PGPASSWORD="$(get PG_OWNER_PASSWORD)" -e PGDATABASE="$(db_name)" postgres sh -c \
+        'psql -h "$(hostname -i | cut -d" " -f1)" -U workspace_owner -d "$PGDATABASE" -Atc "select 1"' > /dev/null 2>&1; then
         resync_passwords
       fi
       db_checked=1 ;;
@@ -427,12 +443,12 @@ if [ "$tls" = off ]; then caddy_ports="port ${http_port:-80}"; else caddy_ports=
 row "Web" "$url (through Caddy, $caddy_ports)"
 row "Web app" "http://$local_host:$(get WEB_HOST_PORT | grep . || echo 3000) (direct, $reach)"
 row "API" "http://$local_host:$(get API_HOST_PORT | grep . || echo 4000) (direct, $reach)$([ -n "$(get API_DOCS)" ] && echo "; docs at $url/api/docs")"
-row "Database" "Postgres 16, inside Docker only (not published). Database workspace, user workspace_owner,"
-row "" "password PG_OWNER_PASSWORD in .env. Shell: docker compose exec postgres psql -U postgres -d workspace"
+row "Database" "Postgres 16, inside Docker only (not published). Database $(db_name), user workspace_owner,"
+row "" "password PG_OWNER_PASSWORD in .env. Shell: docker compose exec postgres psql -U postgres -d $(db_name)"
 if [ -n "$files" ]; then
   row "Files" "S3 at $(get S3_ENDPOINT) (bucket $(get S3_BUCKET | grep . || echo workspace-files))"
 else
-  row "Files" "on this server's disk (Docker volume ${project:-workspace-prod}_data)"
+  row "Files" "on this server's disk (Docker volume ${project:-workaio}_data)"
 fi
 if [ -n "$mail_host" ]; then
   row "Email" "via $mail_host, from $(get MAIL_FROM)"

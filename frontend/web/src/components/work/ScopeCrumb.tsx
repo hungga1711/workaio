@@ -13,7 +13,7 @@ import { ArrowRightIcon, ChevronRightIcon } from "@/components/app/icons";
 import type { Project } from "./types";
 import { SCOPE_COOKIE, scopeCookieValue } from "./scopeCookie";
 
-export type Scope = "mine" | "owned" | "projects" | { project: string };
+export type Scope = "mine" | "owned" | "team" | "projects" | { project: string };
 
 const value = (s: Scope) => (typeof s === "string" ? `scope:${s}` : s.project);
 
@@ -23,19 +23,28 @@ const value = (s: Scope) => (typeof s === "string" ? `scope:${s}` : s.project);
  * "Dự án › Tuyển dụng 2026 ▾": "Dự án" goes back to every project, the name switches to another one, and the menu's
  * last row opens the project's own page. It also remembers the scope, so Việc reopens where this person left it.
  */
-export function ScopeCrumb({ scope, projects }: { scope: Scope; projects: Project[] }) {
+export function ScopeCrumb({
+  scope,
+  projects,
+  team = false,
+}: {
+  scope: Scope;
+  projects: Project[];
+  /** The viewer follows other people's work: offer "My team". */ team?: boolean;
+}) {
   const t = useT();
   const router = useRouter();
   const { me } = useDirectory();
   const key = value(scope);
   useEffect(() => {
-    if (!me) return;
+    // The team's list is a look, not a place to come back to: the remembered scope stays as it was.
+    if (!me || scope === "team") return;
     document.cookie = `${SCOPE_COOKIE}=${scopeCookieValue(me, scope)}; path=/; max-age=31536000; samesite=lax`;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the scope's identity
   }, [me, key]);
   if (scope === "projects") return null;
   // "Việc của tôi" is one tab: what was handed to me and what I handed out are two sides of it.
-  if (scope === "mine" || scope === "owned")
+  if (scope === "mine" || scope === "owned" || scope === "team")
     return (
       <Segmented
         label={t("work.page.scopeMine")}
@@ -43,6 +52,7 @@ export function ScopeCrumb({ scope, projects }: { scope: Scope; projects: Projec
         options={[
           { value: "mine", label: t("work.page.mineAssigned"), href: "/app/work/tasks?scope=assigned" },
           { value: "owned", label: t("work.page.mineOwned"), href: "/app/work/tasks?scope=owned" },
+          ...(team || scope === "team" ? [{ value: "team", label: t("work.page.mineTeam"), href: "/app/work/tasks?scope=team" }] : []),
         ]}
       />
     );

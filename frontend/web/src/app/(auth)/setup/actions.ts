@@ -35,7 +35,6 @@ export async function setup(_prev: SetupState, form: FormData): Promise<SetupSta
     // The two AI switches (checkboxes: present only when ticked), kept as strings so a failed submit re-ticks them.
     aiAssistant: form.get("aiAssistant") ? "1" : "",
     aiMonitoring: form.get("aiMonitoring") ? "1" : "",
-    mode: form.get("mode") === "insights" ? "insights" : "full",
   };
   // The company's language: the radio on the form (it also set the cookie), else whatever this page is shown in.
   const chosen = form.get("locale");
@@ -51,9 +50,7 @@ export async function setup(_prev: SetupState, form: FormData): Promise<SetupSta
         country: isCountry(fields.country) ? fields.country : undefined,
         setupToken: fields.setupToken || undefined,
         aiAssistant: fields.aiAssistant === "1",
-        // AI Insights only needs the extension's records: the platform turns monitoring on with it.
-        aiMonitoring: fields.aiMonitoring === "1" || fields.mode === "insights",
-        mode: fields.mode,
+        aiMonitoring: fields.aiMonitoring === "1",
         password: String(form.get("password") ?? ""),
         locale,
       },

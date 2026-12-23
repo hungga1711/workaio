@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import type { Principal } from "@workspace/shared";
-import type { ObjectStorage } from "@workspace/service-kit";
+import type { Principal } from "@workaio/shared";
+import type { ObjectStorage } from "@workaio/service-kit";
 import { canReadDoc, docText, getDoc } from "../documents.js";
 import { Forbidden } from "../errors.js";
 import { RESOURCES_MAX } from "./render.js";

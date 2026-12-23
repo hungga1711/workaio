@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import type { EventEnvelope } from "@workspace/contracts";
-import { DEFAULT_TIME_ZONE, isTimeZone } from "@workspace/shared";
+import type { EventEnvelope } from "@workaio/contracts";
+import { DEFAULT_TIME_ZONE, isTimeZone } from "@workaio/shared";
 import { defaultFormats } from "./codes.js";
 
 /** Projection of the workspace settings (code formats, timezone). Version-gated: older events never overwrite newer state. */

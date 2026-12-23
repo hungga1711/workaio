@@ -36,7 +36,7 @@ import type { LeaveItem, RequestTemplate } from "@/components/work/OpsView";
 import { workTabs } from "./tabs";
 import { SCOPE_COOKIE, rememberedScope, scopeParams } from "./scope";
 import type { GoalsData } from "@/components/work/GoalsView";
-import { canManageTeams } from "@/lib/viewer";
+import { canManageTeams, progressAccess } from "@/lib/viewer";
 import { dayParam } from "@/components/ui/datePages";
 import type { Approval, CalEvent, FieldDef, Project, Task } from "@/components/work/types";
 import type { Metadata } from "next";
@@ -49,6 +49,7 @@ export async function workMetadata(tab: WorkTabKey): Promise<Metadata> {
 }
 
 export type WorkSearch = {
+  only?: string;
   u?: string;
   new?: string;
   scope?: string;
@@ -121,18 +122,21 @@ async function WorkTab(tab: WorkTabKey, sp: WorkSearch) {
     const find = (id?: string) => projects.projects.find((p) => p.id === id)?.id;
     // A remembered project that is gone (archived, removed, no longer shared) falls back to my tasks.
     const gone = !explicit && q.project !== undefined && !find(q.project);
-    const sub = q.view === "projects" ? "projects" : q.scope === "owned" ? "owned" : gone || q.scope === "assigned" || q.view === "mine" ? "mine" : "board";
+    const sub =
+      q.view === "projects" ? "projects" : q.scope === "owned" ? "owned" : q.scope === "team" ? "team" : gone || q.scope === "assigned" || q.view === "mine" ? "mine" : "board";
     // Old links without a project (?tab=board, ?view=list) still open a board: the last one viewed, else the first.
     const projectId = sub === "board" ? (find(q.project) ?? find(lastBoard) ?? projects.projects[0]?.id) : undefined;
     let inner: React.ReactNode;
-    const scope: Scope = projectId ? { project: projectId } : sub === "owned" ? "owned" : sub === "mine" ? "mine" : "projects";
+    const scope: Scope = projectId ? { project: projectId } : sub === "owned" ? "owned" : sub === "team" ? "team" : sub === "mine" ? "mine" : "projects";
     let views: React.ReactNode = null;
+    // "My team" is offered next to my own two lists to whoever follows other people's work.
+    const followsTeam = typeof scope === "string" && scope !== "projects" ? (await progressAccess()) === "team" : false;
     // One row above the content (drawn by the view's own toolbar): what to look at, the scope as the title, on the
     // left; search, filters, display, how to see it and + Việc mới on the right.
     const lead = (
       <>
         {/* The tabs above name the section; an open project adds its crumb (Dự án › Tên dự án ▾) to switch projects. */}
-        <ScopeCrumb scope={scope} projects={projects.projects} />
+        <ScopeCrumb scope={scope} projects={projects.projects} team={followsTeam} />
       </>
     );
     if (projectId) {
@@ -201,9 +205,19 @@ async function WorkTab(tab: WorkTabKey, sp: WorkSearch) {
       const list = (await gw<{ projects: Project[] }>(q.archived === "1" ? "/api/work/projects?status=archived" : "/api/work/projects?preview=1")).projects;
       inner = <ProjectList projects={list} openNew={sp.new === "project"} archived={q.archived === "1"} lead={lead} canManageTeams={await canManageTeams()} />;
     } else {
-      const kind = sub === "owned" ? "owned" : "assigned";
+      const only = sub === "team" && ["late", "blocked", "done"].includes(q.only ?? "") ? `&only=${q.only}` : "";
+      const kind = sub === "owned" ? "owned" : sub === "team" ? `team${only}` : "assigned";
       const tasks = await gw<{ tasks: Task[] }>(`/api/work/tasks?scope=${kind}`);
-      inner = <TaskList tasks={tasks.tasks} projects={projects.projects} openNew={sp.new === "task"} fields={fields} lead={lead} exportHref={`/app/work/export?scope=${kind}`} />;
+      inner = (
+        <TaskList
+          tasks={tasks.tasks}
+          projects={projects.projects}
+          openNew={sp.new === "task"}
+          fields={fields}
+          lead={lead}
+          {...(sub === "team" ? {} : { exportHref: `/app/work/export?scope=${kind}` })}
+        />
+      );
     }
     body = (
       <>

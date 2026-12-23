@@ -23,7 +23,7 @@ import { featureLabel } from "@/lib/ai-labels";
 import { usd } from "@/lib/ai-spend";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { workspaceTimeZone } from "@/lib/timezone";
-import { Effect, HeavyLight, UsedFor, pct, sumUp, type Outcomes } from "./AiEffect";
+import { HeavyLight, UsedFor, pct, sumUp, type Outcomes } from "./AiEffect";
 import { AiHelpfulCard, type HelpfulBreakdown } from "./AiHelpfulCard";
 import { AiSafetyCard } from "./AiSafetyCard";
 import { AiCapabilityCard } from "@/components/ai-insights/AiCapabilityCard";
@@ -170,6 +170,9 @@ export function AiOversightView({ data, outcomes }: { data: AiOversight; outcome
             value={String(data.days)}
             options={[7, 30, 90].map((d) => ({ value: String(d), label: t("aiw.o.days", { count: d }), href: `/app/ai/adoption/usage?days=${d}` }))}
           />
+          <Link href={`/app/ai/adoption/report?days=${data.days === 7 ? 7 : 30}`} className={cx(btn, btnSm, "no-underline")}>
+            {t("aiHub.adoption.nav.report")}
+          </Link>
           {data.canEditPolicy ? (
             // The policy is set in Admin › AI › Privacy, with the safety net and retention.
             <Link href="/admin/workspace/ai/privacy" className={cx(btn, btnSm, "no-underline")} title={t(`aiw.detailShort.${data.policy.detail}`)}>
@@ -218,7 +221,6 @@ export function AiOversightView({ data, outcomes }: { data: AiOversight; outcome
         />
       </div>
 
-      {outcomes ? <Effect outcomes={outcomes} weekly={data.weekly} /> : null}
       {data.helpful ? <AiHelpfulCard helpful={data.helpful} custom={custom} /> : null}
       <DailyChart daily={data.daily} days={data.days} {...(data.timeZone ? { timeZone: data.timeZone } : {})} />
       <UsedFor features={data.features} subjects={data.subjects ?? []} topics={top(topics, 6)} custom={custom} />

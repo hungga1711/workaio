@@ -69,8 +69,8 @@ cd workaio/infra/production
 docker compose up -d
 ```
 
-No `.env` is needed: secrets are generated on first start. Without `WORKSPACE_IMAGE` the first start builds the
-image from source, which takes several minutes; `WORKSPACE_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose up -d`
+No `.env` is needed: secrets are generated on first start. Without `WORKAIO_IMAGE` the first start builds the
+image from source, which takes several minutes; `WORKAIO_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose up -d`
 pulls the published one instead. Open `http://localhost` and take the setup token from
 `docker compose logs app | grep "setup token"`.
 
@@ -95,19 +95,12 @@ for v in INTERNAL_TOKEN_SECRET SESSION_SECRET AUTH_SECRET POSTGRES_PASSWORD PG_O
   sed -i "s|^$v=.*|$v=$(openssl rand -hex 32)|" .env
 done
 nano .env                                   # APP_URL, APP_DOMAIN, LETSENCRYPT_EMAIL
-WORKSPACE_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose pull   # or: docker compose build
+WORKAIO_IMAGE=ghcr.io/hungga1711/workaio:1.0.0 docker compose pull   # or: docker compose build
 docker compose up -d
 ```
 
 A secret left empty is generated once into the `secrets` volume; a value in `.env` always wins. Start order is
 handled by health checks: secrets, then Postgres, then `app` (which runs the migrations), then Caddy.
-
-## Hosting platforms
-
-Platforms that deploy a compose file themselves have ready templates in
-[infra/templates](https://github.com/hungga1711/workaio/blob/main/infra/templates/README.md): plain Compose,
-Coolify, Portainer, Railway, Unraid and CasaOS. All use one image and three containers, with nothing to bind-mount;
-the platform's own proxy terminates TLS in front.
 
 ## Next
 

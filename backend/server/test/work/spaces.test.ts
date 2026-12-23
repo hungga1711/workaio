@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { docText, readableHtml, sanitizeDoc } from "../../src/modules/work/documents.js";
 import { resetTestDatabase } from "../test-db.js";
@@ -42,10 +42,10 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
-  const pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 10 });
+  const pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 10 });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");

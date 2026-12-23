@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
-import { authorize, runWithContext, withTransaction } from "@workspace/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { authorize, runWithContext, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
-import { calendarEventCreateBody, calendarEventUpdateBody, calendarRespondBody } from "@workspace/contracts";
+import { calendarEventCreateBody, calendarEventUpdateBody, calendarRespondBody } from "@workaio/contracts";
 import { createEvent, deleteEvent, listEvents, respond, updateEvent } from "../calendar.js";
 import { createFeed, deleteFeed, feedIcs, feedOwner, hasFeed } from "../feeds.js";
 

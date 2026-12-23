@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { featureDisabled } from "@workspace/shared";
+import { featureDisabled } from "@workaio/shared";
 import type { AnswerBlock } from "./answer-blocks.js";
 import type { Loc } from "./locale.js";
 import { ToolProblem, type AttachedFile, type Source, type Tool, type ToolContext } from "./tools.js";

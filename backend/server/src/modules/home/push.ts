@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import webpush from "web-push";
-import { newId, runWithContext, withTransaction, currentRequestId } from "@workspace/shared";
-import { logger } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, currentRequestId } from "@workaio/shared";
+import { logger } from "@workaio/service-kit";
 import { textsFor } from "./texts.js";
 
 export interface PushSender {

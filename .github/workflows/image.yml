@@ -41,7 +41,7 @@ jobs:
           context: .
           file: infra/docker/Dockerfile
           load: true
-          tags: workspace:local
+          tags: workaio:local
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke-test the production compose
@@ -54,7 +54,7 @@ jobs:
           # the summary it prints last must be there.
           # On other host ports than 3000/4000: those settings once reached the container and moved the web app off
           # the port Caddy and the health check call.
-          cat install.sh | WORKSPACE_IMAGE=workspace:local WEB_HOST_PORT=3100 API_HOST_PORT=4100 sh -s -- --non-interactive \
+          cat install.sh | WORKAIO_IMAGE=workaio:local WEB_HOST_PORT=3100 API_HOST_PORT=4100 sh -s -- --non-interactive \
             --app-domain localhost --files-domain "" --email "" | tee /tmp/install.log
           grep -q "Next: create the company" /tmp/install.log
           grep -q "Start over" /tmp/install.log
@@ -92,9 +92,9 @@ jobs:
           legacy="ghcr.io/$owner/workspace"
           sha=$(git rev-parse --short=12 HEAD)
           for name in "$image" "$legacy"; do
-            docker tag workspace:local "$name:$sha" && docker push "$name:$sha"
-            if [ "$LATEST" = true ]; then docker tag workspace:local "$name:latest" && docker push "$name:latest"; fi
-            if [ -n "$VERSION" ]; then docker tag workspace:local "$name:$VERSION" && docker push "$name:$VERSION"; fi
+            docker tag workaio:local "$name:$sha" && docker push "$name:$sha"
+            if [ "$LATEST" = true ]; then docker tag workaio:local "$name:latest" && docker push "$name:latest"; fi
+            if [ -n "$VERSION" ]; then docker tag workaio:local "$name:$VERSION" && docker push "$name:$VERSION"; fi
           done
           # Every tag points at the same manifest; sign and attest it once, by digest.
           # The local build's own name can be listed first; take the digest under the registry's name.

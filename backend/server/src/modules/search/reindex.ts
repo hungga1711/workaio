@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
-import { checkEvent, type EventEnvelope } from "@workspace/contracts";
-import { indexDocs, type FeedPage, type KnowledgeDoc, type SearchDoc } from "@workspace/service-kit";
-import { runWithContext, withTransaction } from "@workspace/shared";
+import { checkEvent, type EventEnvelope } from "@workaio/contracts";
+import { indexDocs, type FeedPage, type KnowledgeDoc, type SearchDoc } from "@workaio/service-kit";
+import { runWithContext, withTransaction } from "@workaio/shared";
 import { know, toActions } from "./indexer.js";
 
 /**

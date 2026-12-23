@@ -35,7 +35,7 @@ import {
 import { composeResources } from "./workflows/resources.js";
 import { readableAs, textOf, unzip } from "./workflows/extract.js";
 import { linkTarget } from "./workflows/links.js";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 
 const task = { code: "T-1", title: "Launch post", description: "Write it" };
 const parts = (over: Partial<PromptParts> = {}): PromptParts => ({ task, context: "", steps: [], index: 0, fields: [], inputs: {}, resources: "", ...over });

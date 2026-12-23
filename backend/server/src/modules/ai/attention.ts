@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, Inject, Req } from "@nestjs/common";
 import type { Request } from "express";
-import { authorize, withTransaction } from "@workspace/shared";
-import { requirePrincipal } from "@workspace/service-kit";
+import { authorize, withTransaction } from "@workaio/shared";
+import { requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import type { Deps } from "./runtime.js";
 

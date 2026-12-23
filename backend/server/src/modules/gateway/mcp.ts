@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { logger } from "@workspace/service-kit";
+import { logger } from "@workaio/service-kit";
 import { callTool, TOOLS, toolsFor, type ToolContext } from "./mcp-tools.js";
 import { listResources, PROMPTS, promptMessages, readResource, RESOURCE_TEMPLATES } from "./mcp-extras.js";
 
@@ -19,7 +19,7 @@ let toolList: Promise<ListedTool[]> | null = null;
 
 /** JSON Schema of every tool's input, from the same zod schemas the modules parse (computed once). */
 export function listTools() {
-  toolList ??= import("@workspace/contracts/openapi").then(({ jsonSchema }) =>
+  toolList ??= import("@workaio/contracts/openapi").then(({ jsonSchema }) =>
     TOOLS.map((t) => ({
       name: t.name,
       title: t.title,

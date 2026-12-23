@@ -1,6 +1,5 @@
-import { env, envInt, MODULE_NAMES, moduleUrl, ServiceClient } from "@workspace/service-kit";
+import { env, envInt, MODULE_NAMES, moduleUrl, ServiceClient } from "@workaio/service-kit";
 import { createGateway } from "./gateway.js";
-import { demoConfigFromEnv } from "./demo.js";
 
 /**
  * The public edge: sign-in sessions, workspace resolution, rate limits, routing `/api/<module>/…`.
@@ -31,7 +30,6 @@ export function startGateway() {
     },
     trustProxy: process.env.TRUST_PROXY ?? "loopback",
     apiDocs: process.env.API_DOCS === "1",
-    demo: demoConfigFromEnv(),
     // Where MCP clients reach this installation (the OAuth metadata names them); the app first.
     publicOrigins: [process.env.APP_URL, process.env.PUBLIC_API_URL]
       .flatMap((u) => {

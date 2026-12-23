@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aboutWorkspace, blockedIntent, datesLine, deptMatches, groundedIn, lateIntent, renderBlocked, renderLate } from "./ground.js";
 import { closeTruncated, dataAsAnswer, guardAnswer, parseJson, routeIntent } from "./runtime.js";
-import { readingFromText, withIds } from "./progress-brief.js";
 
 describe("lateIntent", () => {
   it("reads a person's late question", () => {
@@ -145,20 +144,6 @@ describe("parseJson", () => {
       next: ["Call Tessa", "Re-plan"],
     });
     expect(closeTruncated('{"a": 1, "b":')).toBe('{"a": 1}');
-  });
-});
-
-describe("progress reading fallbacks", () => {
-  it("turns prose into a summary and next steps", () => {
-    expect(readingFromText("The team is behind on billing.\n\n1. Call Tessa\n2. **Move** the release")).toEqual({
-      summary: "The team is behind on billing.",
-      people: [],
-      next: ["Call Tessa", "Move the release"],
-    });
-  });
-  it("maps a name back to its userId", () => {
-    const r = withIds({ people: [{ userId: "Tessa Byrne", why: "late", nudge: "hi" }] }, [{ userId: "u1", displayName: "Tessa Byrne" }]);
-    expect(r.people?.[0]?.userId).toBe("u1");
   });
 });
 

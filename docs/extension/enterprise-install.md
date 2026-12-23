@@ -79,7 +79,7 @@ The same profile as Chrome with the payload domain `com.microsoft.Edge` and the 
 
 ## Before the store listing is live
 
-For a pilot, self-host the package: build `workspace-ai.zip` (`pnpm --filter @workspace/web ext:zip`), pack it as a
+For a pilot, self-host the package: build `workspace-ai.zip` (`pnpm --filter @workaio/web ext:zip`), pack it as a
 `.crx` with Chrome's "Pack extension", serve it with an update manifest from your own HTTPS server, and use that
 manifest URL in `ExtensionInstallForcelist` instead of the store URL. Chrome on Windows and macOS only accepts
 self-hosted extensions on managed (enrolled) devices.

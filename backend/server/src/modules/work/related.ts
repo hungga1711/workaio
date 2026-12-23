@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { authorize, type Principal } from "@workspace/shared";
+import { authorize, type Principal } from "@workaio/shared";
 import { canReadDoc, DOC_SELECT, type DocRow } from "./documents.js";
 import { canReadTask, getTask, TASK_COLS, type TaskRow } from "./tasks.js";
 

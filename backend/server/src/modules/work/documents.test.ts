@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { canEditDoc, canReadDoc, noNul, type DocRow } from "./documents.js";
 
 const who = (id: string, grants: Principal["grants"] = []): Principal => ({ type: "user", id, teamIds: [], departmentId: null, grants });

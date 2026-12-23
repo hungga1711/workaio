@@ -2,9 +2,9 @@ import { Body, Controller, ForbiddenException, Inject, NotFoundException, Post, 
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { authorize, newId, runWithContext, withTransaction } from "@workspace/shared";
-import { parse, requirePrincipal } from "@workspace/service-kit";
-import type { Principal } from "@workspace/shared";
+import { authorize, newId, runWithContext, withTransaction } from "@workaio/shared";
+import { parse, requirePrincipal } from "@workaio/service-kit";
+import type { Principal } from "@workaio/shared";
 import { DEPS } from "./ai.controller.js";
 import { linkConversation, tasksByCode } from "./me-insights.js";
 import { alertFlagged, hash, policyOf, recordTurn, summarizeConversation } from "./activity.js";

@@ -1,8 +1,8 @@
 import type { Server, Socket } from "socket.io";
 import type { Pool, PoolClient } from "pg";
 import * as Y from "yjs";
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { logger, PRINCIPAL_HEADER, serviceFetch, signInternalToken } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { logger, PRINCIPAL_HEADER, serviceFetch, signInternalToken } from "@workaio/service-kit";
 
 /**
  * Live whiteboards (ADR 0024): the docs relay (collab.ts) for Excalidraw scenes. Everyone in a board's room shares

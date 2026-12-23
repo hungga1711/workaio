@@ -77,9 +77,8 @@ test("AI connections: self-hosted model tested, saved as default, used by the as
     expect(JSON.stringify(await sent.json())).toContain("Xin chào từ Ollama nội bộ.");
     expect(llm.asked.some((q) => q.includes("kế hoạch tuần này"))).toBe(true);
 
-    // The boss sees what the company AI is used for, and the effectiveness comparison.
+    // The boss sees what the company AI is used for.
     await owner.goto("/app/ai/adoption/usage?days=7");
-    await expect(owner.getByRole("heading", { name: "AI và kết quả" })).toBeVisible();
     const used = owner.getByRole("region", { name: "AI của công ty dùng cho" });
     await expect(used.getByText("Trợ lý AI")).toBeVisible();
 
@@ -115,9 +114,6 @@ test("AI connections: self-hosted model tested, saved as default, used by the as
       const now = (await (await api(owner, "work/followup/outcomes?days=7")).json()).withAi;
       expect(now.assisted.done).toBe(before.assisted.done + 1);
     }).toPass({ timeout: 60_000 });
-    await owner.goto("/app/ai/adoption/usage?days=7");
-    // The side-by-side comparison only shows with 20+ tasks per side; the counts are always there.
-    await expect(owner.getByTestId("with-ai-yes")).toContainText("1 việc");
 
     // Budget: a 10-token monthly limit for the owner stops their next question, with a message saying whose limit.
     await owner.goto("/admin/workspace/ai/cost");

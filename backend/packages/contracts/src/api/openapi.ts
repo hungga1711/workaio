@@ -4,7 +4,7 @@ import { API_VERSION, PUBLIC_API, type ApiOperation } from "./public-api.js";
 
 /**
  * OpenAPI 3.1 document of the public API, built from PUBLIC_API. Kept in its own entry point
- * (`@workspace/contracts/openapi`) so code that only needs the schemas never loads the JSON Schema converter.
+ * (`@workaio/contracts/openapi`) so code that only needs the schemas never loads the JSON Schema converter.
  */
 
 type Json = Record<string, unknown>;

@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { asKnown, type EventEnvelope } from "@workspace/contracts";
-import { projectWorkspaceTimeZone } from "@workspace/shared";
+import { asKnown, type EventEnvelope } from "@workaio/contracts";
+import { projectWorkspaceTimeZone } from "@workaio/shared";
 
 // The platform topic carries the workspace's time zone (workspace_settings), handled here too.
 export const PROFILE_TOPICS = ["workspace.identity.member", "workspace.platform.workspace"];

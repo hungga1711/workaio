@@ -1,8 +1,8 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
-import { authorize, runWithContext, withTransaction, type Principal } from "@workspace/shared";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
+import { authorize, runWithContext, withTransaction, type Principal } from "@workaio/shared";
 import { requirePrincipal } from "./nest.js";
 
 /**

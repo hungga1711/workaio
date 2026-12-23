@@ -1,5 +1,5 @@
 import { Inject } from "@nestjs/common";
-import { type ObjectStorage } from "@workspace/service-kit";
+import { type ObjectStorage } from "@workaio/service-kit";
 import type { Pool } from "pg";
 import type { Realtime } from "../realtime.js";
 

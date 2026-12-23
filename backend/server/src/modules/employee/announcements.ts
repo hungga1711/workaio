@@ -2,10 +2,10 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, N
 import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { appendToOutbox, authorize, getRequestContext, newId, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
+import { appendToOutbox, authorize, getRequestContext, newId, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { POOL } from "./http/common.js";
-import type { EventPayloadInput, EventType } from "@workspace/contracts";
+import type { EventPayloadInput, EventType } from "@workaio/contracts";
 
 const CATEGORIES = ["general", "event", "policy", "learning", "wellness", "celebration", "program"] as const;
 const iso = z.string().datetime({ offset: true });

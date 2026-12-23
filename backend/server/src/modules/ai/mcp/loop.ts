@@ -1,9 +1,9 @@
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { addBlocks, type AnswerBlock } from "../answer-blocks.js";
 import type { ModelMessage, ModelResponse, ModelStream } from "../providers.js";
 import { ProviderError } from "../gateway.js";
 import { departmentOf, meteredGenerate, routeIntent, textToolCalls, untrusted, type Deps, type Subject } from "../runtime.js";
-import { withTransaction, workspaceTimeZone } from "@workspace/shared";
+import { withTransaction, workspaceTimeZone } from "@workaio/shared";
 import { externalTools, type ExternalTools, type ToolUse } from "./client.js";
 import type { Loc } from "../locale.js";
 import type { AttachedFile, Source } from "../tools.js";

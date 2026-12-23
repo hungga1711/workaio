@@ -8,5 +8,5 @@
   (`@theme inline`); use token utilities (`bg-surface`, `text-ink-2`, `bg-signal-wash`, …), never raw hex values,
   new `.css` files, or `style={{}}` for static styling (dynamic values such as a bar width are fine).
 - Scope: self-hosted, single workspace; no public site, billing, plans or platform admin; an AI-integrated workspace
-  where new features may assume a connected AI ([ADR-0028](docs/adr/0028-ai-first.md)). Roadmap: [TODOS.md](TODOS.md).
+  where new features may assume a connected AI ([why](docs/architecture/decisions.md#ai-integrated-first)). Roadmap: [TODOS.md](TODOS.md).
 - Area rules: [backend/AGENTS.md](backend/AGENTS.md), [frontend/web/AGENTS.md](frontend/web/AGENTS.md), [infra/AGENTS.md](infra/AGENTS.md).

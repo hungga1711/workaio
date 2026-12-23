@@ -12,11 +12,11 @@ staff do with AI: the company's own AI (connected in Admin › AI connections) a
 
 Non-negotiables:
 
-1. **AI-integrated first.** New features may assume a connected AI ([ADR-0028](docs/adr/0028-ai-first.md)): processes redesigned with AI, tasks handed to agents, what agents did, and whether it helped. What already works without AI (chat, tasks, docs, calendar, time) keeps working; `DISABLED_FEATURES=ai` still gives the plain workspace.
+1. **AI-integrated first.** New features may assume a connected AI ([why](docs/architecture/decisions.md#ai-integrated-first)): processes redesigned with AI, tasks handed to agents, what agents did, and whether it helped. What already works without AI (chat, tasks, docs, calendar, time) keeps working; `DISABLED_FEATURES=ai` still gives the plain workspace.
 2. **No SaaS concepts.** No public site, billing, plans, trials or platform admin.
-3. **One workspace.** No workspace column, row-level security or workspace selector anywhere ([ADR-0023](docs/adr/0023-one-workspace-data-model.md)); a second company is a second installation.
+3. **One workspace.** No workspace column, row-level security or workspace selector anywhere ([why](docs/architecture/decisions.md#one-workspace)); a second company is a second installation.
 4. **Fast and light.** Route JS budgets are gated in CI; heavy client code loads on demand.
-5. **Chat and tasks are the product; the rest is optional.** A deployment can leave out docs, whiteboards, calendar, time (attendance and leave) and AI with `DISABLED_FEATURES` ([ADR-0026](docs/adr/0026-deploy-time-feature-flags.md)); every screen must still make sense without them.
+5. **Chat and tasks are the product; the rest is optional.** A deployment can leave out docs, whiteboards, calendar, time (attendance and leave) and AI with `DISABLED_FEATURES` ([why](docs/architecture/decisions.md#optional-features-at-deploy-time)); every screen must still make sense without them.
 
 ## Repository map
 
@@ -25,12 +25,12 @@ Non-negotiables:
 | `backend/server/` | The backend: one process hosting every module (`src/modules/<module>/`, one Postgres schema and role each, one database): gateway, identity, platform, search, chat, home, work, employee, ai. Modules never import each other's code (lint-enforced) | [backend/AGENTS.md](backend/AGENTS.md) |
 | `backend/packages/` | `contracts` (events), `shared` (request context, transactions, authz, outbox), `service-kit` (Nest, event bus, storage, email), `testkit` | [backend/AGENTS.md](backend/AGENTS.md) |
 | `frontend/web/` | Next.js 15 app (BFF + UI) | [frontend/web/AGENTS.md](frontend/web/AGENTS.md) |
-| `frontend/desktop/` | Tauri desktop app: loads the company's server (the same web app), adds notifications, downloads, links in the browser, `workspace://` links from the web app. No UI of its own beyond the connect page | [frontend/desktop/README.md](frontend/desktop/README.md) |
 | `frontend/browser-extension/` | MV3 extension that records AI prompts on ChatGPT/Claude/Gemini/Copilot, with a notice | [frontend/browser-extension/README.md](frontend/browser-extension/README.md) |
 | `infra/local/` | Docker Compose for development (Postgres, S3, LiveKit; PgBouncer optional) | [infra/AGENTS.md](infra/AGENTS.md) |
 | `infra/production/`, `infra/docker/` | Production compose (postgres, one `app` container, Caddy), backups; the single Dockerfile (Alpine, bundled server) | [infra/AGENTS.md](infra/AGENTS.md) |
 | `tooling/` | Shared tsconfig, dev scripts (run the server, migrate, seed) | [tooling/README.md](tooling/README.md) |
-| `docs/` | System design, database, events, ADRs, runbooks, diagrams | [docs/README.md](docs/README.md) |
+| `docs/` | Architecture, why it is built this way, database, events, feature internals, runbooks, diagrams | [docs/README.md](docs/README.md) |
+| `website/` | The public site (Next.js, Fumadocs): landing page, user docs, the live demo's build | [website/README.md](website/README.md) |
 
 ## Commands
 
@@ -38,9 +38,9 @@ Non-negotiables:
 pnpm install && pnpm build:packages          # once per clone, and after changing backend/packages
 pnpm infra:up && pnpm migrate
 pnpm dev:server                              # the backend server (every module, one process) in watch mode
-pnpm --filter @workspace/web dev             # web on :3000 (Turbopack, warms the main screens; DEV_BUNDLER=webpack to fall back)
+pnpm --filter @workaio/web dev             # web on :3000 (Turbopack, warms the main screens; DEV_BUNDLER=webpack to fall back)
 pnpm typecheck && pnpm lint && pnpm format:check
-pnpm -r test                                 # integration tests need infra running (own database: workspace_test)
+pnpm -r test                                 # integration tests need infra running (own database: workaio_test)
 ```
 
 ## Conventions (all areas)
@@ -59,5 +59,5 @@ pnpm -r test                                 # integration tests need infra runn
 
 - How the system fits together: [docs/architecture/system-design.md](docs/architecture/system-design.md)
 - Tables and schemas: [docs/database/](docs/database/README.md) · Events and topics: [docs/events/](docs/events/README.md)
-- Why it is built this way: [docs/adr/](docs/adr/README.md) · Running it: [docs/runbooks/](docs/runbooks/)
+- Why it is built this way: [docs/architecture/decisions.md](docs/architecture/decisions.md) · Running it: [docs/runbooks/](docs/runbooks/)
 - UI rules: [DESIGN.md](DESIGN.md) · Roadmap: [TODOS.md](TODOS.md)

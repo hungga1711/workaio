@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import { logger } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { logger } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import type { ToolSpec } from "../providers.js";
 import { headerOf, mayUse, SERVER_COLS, seal, settingOf, unseal, type McpToolInfo, type ServerRow } from "./store.js";
 import { refreshTokens, type OAuthMeta } from "./oauth.js";

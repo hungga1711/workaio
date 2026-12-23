@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-import { newId, runWithContext, withTransaction } from "@workspace/shared";
+import { newId, runWithContext, withTransaction } from "@workaio/shared";
 import { migrate } from "../src/migrate.js";
 import { deleteDoc, indexDocs, search, searchPool, type SearchDoc, type SearchQuery } from "../src/search.js";
 
-const pool = searchPool("postgres://workspace_search:app_pw@localhost:5432/workspace");
+const pool = searchPool("postgres://workspace_search:app_pw@localhost:5432/workaio");
 const general = newId();
 const finance = newId();
 const at = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -31,7 +31,7 @@ const find = (q: Partial<SearchQuery> & { text: string }) => tx((c) => search(c,
 const bodies = async (q: Partial<SearchQuery> & { text: string }) => (await find(q)).hits.map((h) => h.body);
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace", fileURLToPath(new URL("../../../server/migrations/search", import.meta.url)), "search");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio", fileURLToPath(new URL("../../../server/migrations/search", import.meta.url)), "search");
   await tx((c) =>
     indexDocs(c, [
       doc({ body: "Kế hoạch thanh toán dự án Alpha" }),

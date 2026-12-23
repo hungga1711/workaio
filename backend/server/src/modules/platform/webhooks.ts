@@ -3,9 +3,9 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, N
 import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import type { EventEnvelope } from "@workspace/contracts";
-import { getRequestContext, newId, runWithContext, withTransaction } from "@workspace/shared";
-import { assertAllowed, checkPublicUrl, logger, requestPublic, requirePrincipal } from "@workspace/service-kit";
+import type { EventEnvelope } from "@workaio/contracts";
+import { getRequestContext, newId, runWithContext, withTransaction } from "@workaio/shared";
+import { assertAllowed, checkPublicUrl, logger, requestPublic, requirePrincipal } from "@workaio/service-kit";
 import { audit, POOL } from "./common.js";
 
 /** Every webhook change is audited: webhooks send workspace data out of workspace. */

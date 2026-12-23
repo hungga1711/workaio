@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import express from "express";
-import { ServiceClient, verifyInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
+import { ServiceClient, verifyInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
 import { createGateway } from "../../src/modules/gateway/gateway.js";
 
 const SECRET = "dev-internal-secret-change-me-32bytes!";

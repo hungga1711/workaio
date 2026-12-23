@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import type { INestApplication } from "@nestjs/common";
-import { migrate, PRINCIPAL_HEADER, signInternalToken } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, PRINCIPAL_HEADER, signInternalToken } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createPlatformApp, depsFromEnv } from "../../src/modules/platform/app.js";
 
 // Browser errors (Admin › Lỗi trình duyệt): a person's report is stored under their own id, an admin reads it by
 // code and in groups, and a Manager without workspace.configure is refused.
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test";
+const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
 const deps = depsFromEnv();
 const owner = new pg.Client({ connectionString: `${OWNER}?options=-c%20search_path%3Dplatform` });
 let app: INestApplication;

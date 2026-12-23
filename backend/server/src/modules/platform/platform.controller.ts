@@ -2,8 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { DEFAULT_TIME_ZONE, featureDisabled, getRequestContext, isTimeZone, newId, passwordProblem, runWithContext, withTransaction } from "@workspace/shared";
-import { assertAllowed, parse, requirePrincipal, type ServiceClient } from "@workspace/service-kit";
+import { DEFAULT_TIME_ZONE, featureDisabled, getRequestContext, isTimeZone, newId, passwordProblem, runWithContext, withTransaction } from "@workaio/shared";
+import { assertAllowed, parse, requirePrincipal, type ServiceClient } from "@workaio/service-kit";
 import { WORKSPACE_NAME_MAX, defaultConfig, effectiveFeatures, meetEnabledFromEnv, readWorkspaceConfig, withCodeDefaults, workspaceConfigSchema } from "./config.js";
 import { POOL, IDENTITY, isPlatform, audit, configChanges, emit } from "./common.js";
 import { setupToken, setupTokenMatches, setupTokenRequired } from "./setup-token.js";
@@ -77,7 +77,6 @@ export class PlatformController {
         // TEST_FIXTURES=1 (test installations), where the AI suites need them on without changing every fixture.
         aiAssistant: z.boolean().optional(),
         aiMonitoring: z.boolean().optional(),
-        mode: z.enum(["full", "insights"]).optional(),
       }),
       body,
     );
@@ -106,14 +105,11 @@ export class PlatformController {
       country?: string | undefined;
       aiAssistant?: boolean | undefined;
       aiMonitoring?: boolean | undefined;
-      mode?: "full" | "insights" | undefined;
     },
   ) {
     const testMode = process.env.TEST_FIXTURES === "1";
-    // AI Insights only is pointless without the extension's records: choosing it turns monitoring on.
-    const insights = b.mode === "insights";
-    const ai = { assistant: b.aiAssistant ?? testMode, monitoring: insights || (b.aiMonitoring ?? testMode) };
-    const config = defaultConfig(b.companyName, b.locale, b.timezone, ai, b.country ?? null, b.mode ?? "full");
+    const ai = { assistant: b.aiAssistant ?? testMode, monitoring: b.aiMonitoring ?? testMode };
+    const config = defaultConfig(b.companyName, b.locale, b.timezone, ai, b.country ?? null);
     const actor = `signup:${b.ownerEmail}`;
     const ctx = { actorId: actor, requestId: req.requestId ?? newId() };
     await runWithContext(ctx, () =>

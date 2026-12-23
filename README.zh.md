@@ -2,90 +2,83 @@
 
 <h1 align="center">Workaio</h1>
 
-<p align="center"><strong>任务、频道和公司自己的 AI，集中在一个自托管应用里。看清谁在做什么，以及 AI 是否有帮助。</strong></p>
+<p align="center"><strong>用 AI 重新设计工作。</strong><br>任务、聊天和公司的 AI，在一个应用里，运行在你自己的服务器上。</p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.es.md">Español</a></p>
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <a href="https://github.com/hungga1711/workaio/pkgs/container/workaio"><img alt="Container image" src="https://img.shields.io/badge/ghcr.io-hungga1711%2Fworkaio-blue?logo=docker"></a>
+  <a href="https://github.com/hungga1711/workaio/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/hungga1711/workaio?style=flat"></a>
+</p>
 
-![Workaio：任务、聊天和文档，一次自托管安装。项目看板、一个任务以及在其上运行的 AI 工作流](docs/assets/hero.png)
+<p align="center">
+  <a href="https://workaio.hungga1711.dev/live-demo"><strong>试用在线演示</strong></a> ·
+  <a href="#一行安装">安装</a> ·
+  <a href="https://workaio.hungga1711.dev/docs">文档</a> ·
+  <a href="#参与贡献">参与贡献</a>
+  <br>
+  <a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.es.md">Español</a>
+</p>
 
-本译文概括 [README.md](README.md)；两者不一致时，以英文版为准。
+![Workaio：AI › 流程，一个流程的前后对比，以及智能体在任务上的运行](docs/assets/hero.png)
 
-## 用来做什么
+你的团队已经在为 ChatGPT 或 Claude 付费。Workaio 让它变成新的工作方式：由你决定哪些步骤交给 AI，把整项任务交给智能体，
+并从工作本身看出是否更快了。
 
-每次安装在公司自己的服务器上运行一家公司的工作：
+## 一行安装
 
-- **任务和项目：** 看板、列表、时间线、子任务、依赖、重复任务、目标。
-- **频道和会议：** 频道、话题回复、引用任务，以及带议程、纪要和待办事项的会议。
-- **审批和考勤：** 请假、采购、付款和出差审批；上下班打卡；按国家设置节假日和工作周。
-- **文档和白板**，支持多人实时编辑。
-- **公司自己的 AI（可选）：** 接入 API 密钥、任意兼容 OpenAI 的服务器，或在你自己电脑上运行的模型。询问任务、
-  人员和请假情况；让它创建和更新任务、总结频道、阅读网页，生成 Word、Excel 和 PowerPoint 文件。每次修改都要
-  你确认。
-- **AI Insights（可选，默认关闭）：** 通过浏览器扩展并在每个被记录的页面上显示提示，了解大家用 ChatGPT、Claude、
-  Gemini 和 Copilot 做什么、哪些敏感数据在发送前被拦下，以及借助 AI 的任务是否完成得更快。
+需要一台装有 Docker 的服务器，2 核 CPU、2 GB 内存、20 GB 磁盘。
 
-对负责人：**首页** 显示谁卡住了及原因、等你决定的事项和本周的 AI 使用情况。**进度** 显示每个人和每个部门。
-不会向我们或任何第三方发送任何数据；没有 AI 时所有功能照常可用。界面支持英语、越南语、中文和西班牙语。
+```bash
+curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
+```
 
-**在线演示：[workaio.hungga1711.dev/live-demo](https://workaio.hungga1711.dev/live-demo)**，在浏览器里浏览整个应用，无需注册。界面是真实的，数据来自一家虚构公司；背后没有服务器，
-所做的操作不会保存（英文）。
+打开它输出的地址，创建公司，邀请团队，在 **AI › 连接** 中接入 AI。一个镜像、一个 Postgres，无需外部服务。
+备份、升级、HTTPS 和所有设置：[自托管指南](infra/production/README.md)。
 
-https://github.com/user-attachments/assets/2c138cb5-2642-4455-aca1-fa205fef1153
+## 你能得到什么
 
-## 安装
+### 重新设计流程，然后衡量它
 
-需要一台常开的电脑或服务器：**2 核 CPU、2 GB 内存、20 GB 磁盘**。公司使用请准备一台 Linux 服务器（任意云 VPS）
-和一个指向它的域名。只想试用，自己的笔记本电脑就够了。
+选择重复的工作（"回复客户工单"、"修复报告的缺陷"），安排每一步由谁来做（AI、人、智能体、审批），然后切换到新方式。
+Workaio 用真实任务对比前后的完成时间、按时率和 AI 占比，任务太少时会直说无法判断。
 
-1. **安装 Docker。** Linux：`curl -fsSL https://get.docker.com | sh`。macOS 或 Windows：安装
-   [Docker Desktop](https://www.docker.com/products/docker-desktop/)（macOS 上也可以用 [OrbStack](https://orbstack.dev)）。
-   用 `docker compose version` 检查。
-2. **运行安装程序：**
+![一个流程的前后对比](docs/assets/readme/processes.png)
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/hungga1711/workaio/main/infra/production/install.sh | sh
-   ```
+### 把任务交给智能体，看它工作
 
-   它会问四件事：域名（`work.yourcompany.com`，试用填 `localhost`）、文件域名（留空：文件保存在服务器磁盘上）、
-   用于 HTTPS 证书通知的邮箱（`localhost` 时留空）和 SMTP 邮件服务器（可跳过，之后在 管理 › 设置与功能 中添加）。
-   它把所有密码和密钥生成到 `workaio/.env`，启动应用，并打印 `/setup` 地址和一个令牌。
-3. **创建公司。** 打开该地址，输入令牌，填写公司名称，选择国家（节假日、年假、币种和工作周随之设置），创建
-   负责人账号。然后在 **管理 › 成员** 邀请同事。
-4. **接入 AI（可选）。** 不接 AI 一切照常可用。要使用 AI 功能（问答、工作流、聊天和任务里的 AI），先在
-   **AI › 连接**（`/app/ai/connect`）接入 AI：
-   1. **连接这台电脑。** 在装有 Claude Code、Codex、Gemini CLI、Ollama 或 LM Studio（以及 Node.js）的电脑上，把
-      页面给出的那一行粘贴到终端（Windows：PowerShell）。显示 “Connected” 后点 **重新检查**。
-   2. **在“问答”卡片里选择由哪个 AI 回答：**
-      - **公司 AI，全员使用。** 管理员点 **用 … 回答全公司的问题**：所有成员的问题都由那台电脑上的 AI 回答，
-        所以请保持它开机。若想改用 API 密钥、兼容 OpenAI 的服务器或服务器上的模型，在 **管理 › AI 连接** 添加。
-      - **自己的 AI。** 有自己 AI 账号的人用同样方式连接自己的电脑，并在 **我的问题使用** 里选它。什么都不连接的人
-        使用公司 AI。
+把任务指派给一个工作流。智能体逐步执行，不确定时询问同事，在你设定的地方等待审批，并把结果放回任务上。
+智能体地图展示每一步的输入、输出和等待时长。
 
-其他运行方式：[Coolify、Portainer、Railway、Unraid 和 CasaOS 模板](infra/templates/README.md)，或使用你自己的
-反向代理（[自托管指南](infra/production/README.md)）。
+![智能体在任务上的逐步运行](docs/assets/readme/agent-map.png)
 
-## 正式使用前
+### 团队所需，一处齐全
 
-- **先配好 DNS。** 安装前让域名指向服务器并开放 80 和 443 端口；HTTPS 证书自动申请，两者都满足前会失败。
-- **妥善保管 `workaio/.env`。** 其中有数据库密码和加密已保存密钥的密钥。丢失它就无法访问数据。
-- **备份。** `workaio/backup.sh` 备份数据库、文件和 `.env`；每天运行一次（例如用 cron），并把结果复制到服务器
-  以外。用 `restore.sh` 恢复。见 [备份](docs/runbooks/backup-restore.md)。
-- **升级** 用 `workaio/upgrade.sh <版本>`：它先备份，拉取新版本，迁移数据库；新版本无法启动时自动回滚。
-- **没有 SMTP** 就没人收到邮件：在 管理 › 成员 中复制每个邀请链接并自行发送。
-- **AI 是可选的。** 没有接入 AI 时，AI 页面会隐藏，其余功能照常使用。AI 密钥加密保存在你的服务器上。
-- **AI Insights 会记录员工的提示词**，前提是公司开启且每个人安装了扩展；请先告知员工。它发送的内容：
-  [docs/extension/what-is-sent.md](docs/extension/what-is-sent.md)。
-- **不用的功能可以去掉**：在 `.env` 中设置 `DISABLED_FEATURES`：`docs`、`whiteboards`、`calendar`、`time`、`ai`。
-  频道和任务始终开启。
-- **视频会议** 需要 LiveKit 和额外端口（TCP 7881、UDP 50000–50100）：在 `.env` 中设置 `COMPOSE_PROFILES=meet`。
-- 所有配置项见 [`infra/production/.env.example`](infra/production/.env.example)；完整指南见
-  [infra/production/README.md](infra/production/README.md)。
+首页显示谁需要帮助、什么在等你决定，以及团队本周如何使用 AI。周围是：任务和项目、聊天和通话、会议、申请和审批、
+考勤和请假、文档和白板。可以就其中任何内容提问 AI，它只按提问者自己的权限作答。
+
+![首页：今天、本周 AI、会议、任务和团队](docs/assets/readme/home.png)
+
+### 你的 AI，你的数据
+
+- **任意 AI：** API 密钥（OpenAI、Anthropic、Gemini…）、兼容 OpenAI 的服务器，或员工电脑上的 Claude Code、Codex 和
+  Ollama，粘贴一行即可接入。
+- **你的服务器：** 不向我们或任何第三方发送数据。一次安装就是一家公司。
+- **安全网：** 敏感数据在到达 AI 之前被遮盖或拦截，每次 AI 调用都有记录。
+- **开源：** MIT 许可。可以使用、修改，也可以为他人托管。
 
 ## 参与贡献
 
-欢迎报告问题、提出想法和提交 pull request。从源码运行：[README.md](README.md#contributing) 和
-[CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请私下报告：[SECURITY.md](SECURITY.md)。
+```bash
+git clone https://github.com/hungga1711/workaio && cd workaio
+pnpm install && pnpm build:packages && cp .env.example .env
+pnpm infra:up && pnpm migrate
+pnpm dev:server                          # backend :4000
+pnpm --filter @workaio/web dev         # http://localhost:3000/setup
+```
+
+先读 [CONTRIBUTING.md](CONTRIBUTING.md)，再看 [docs/](docs/README.md) 了解它是如何构建的。
+安全问题：[SECURITY.md](SECURITY.md)。
 
 ## 许可证
 
-[MIT](LICENSE)。第三方组件：[NOTICE.md](NOTICE.md)。
+[MIT](LICENSE)

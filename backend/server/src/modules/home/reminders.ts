@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { currentRequestId, newId, runWithContext, withTransaction } from "@workspace/shared";
+import { currentRequestId, newId, runWithContext, withTransaction } from "@workaio/shared";
 import { dueAt, msg, textsFor } from "./texts.js";
 
 /**

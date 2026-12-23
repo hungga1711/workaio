@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Grant, Principal } from "@workspace/shared";
+import type { Grant, Principal } from "@workaio/shared";
 import { hubItems, runItems, syncItems, triggerItems, type FireLite, type RunLite, type RunnerLite, type SyncLite } from "./attention.js";
 
 const now = Date.parse("2026-11-13T10:00:00Z");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { signInternalToken, verifyInternalToken } from "../src/internal-token.js";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 
 const principal: Principal = {
   type: "user",

@@ -15,11 +15,8 @@ import { ManagerLine } from "@/components/home/ManagerLine";
 import { PushPrompt, StartChecklist } from "@/components/home/HomeLazy";
 import { AttendanceToday } from "@/components/home/AttendanceToday";
 import { AiThisWeek, TodayBrief } from "@/components/home/TodayBrief";
-import dynamic from "next/dynamic";
 
-// Only the AI Insights only home shows the pace block: its code loads there, not on every Home.
-const Velocity = dynamic(() => import("@/components/work/Velocity").then((m) => m.Velocity));
-import { homeRole, todayItems, type AiDone, type AiWeek, type DeptNumbers, type StuckPerson, type TeamTotals } from "@/components/home/model";
+import { homeRole, todayItems, type AiWeek, type DeptNumbers, type StuckPerson, type TeamTotals } from "@/components/home/model";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -63,7 +60,7 @@ interface Home {
 interface Workspace {
   workspace: { name: string; created_at: string };
   config: { timezone: string; home: { sections: { announcements: boolean } } };
-  features?: { attendance?: boolean; insightsOnly?: boolean } & Partial<Record<Feature, boolean>>;
+  features?: { attendance?: boolean } & Partial<Record<Feature, boolean>>;
 }
 interface Team {
   scope: string;
@@ -163,11 +160,10 @@ export default async function HomePage() {
     r === "manager" && has("ai") ? safe(gw<{ asks: unknown[]; approvals?: unknown[] }>("/api/work/agent-questions/open")) : null,
   );
   const safetyP = monitoringP.then((m) => (m ? safe(gw<{ total: { warn: number; redact: number; block: number } }>("/api/ai/oversight/safety?days=7")) : null));
-  const outcomesP = monitoringP.then((m) => (m ? safe(gw<{ withAi: { assisted: AiDone; other: AiDone } }>("/api/work/followup/outcomes?days=7")) : null));
   // Staff: leave left and, on the first day, who the manager is; everyone, when the company clocks in: today's attendance.
   const meP = Promise.all([roleP, wsP]).then(([r, w]) => (r === "staff" || w.features?.attendance ? safe(gw<Me>("/api/employee/me")) : null));
 
-  const [team, role, home, ws, session, summary, events, mentionData, ai, projects, me, asks, safety, outcomes, monitoring, aiNow] = await Promise.all([
+  const [team, role, home, ws, session, summary, events, mentionData, ai, projects, me, asks, safety, monitoring, aiNow] = await Promise.all([
     teamP,
     roleP,
     homeP,
@@ -181,7 +177,6 @@ export default async function HomePage() {
     meP,
     asksP,
     safetyP,
-    outcomesP,
     monitoringP,
     aiStatus(),
   ]);
@@ -282,7 +277,7 @@ export default async function HomePage() {
       safety: safety ? { blocked: safety.total.block, redacted: safety.total.redact, warned: safety.total.warn } : null,
     });
     // Awaited, not left as an element: the tile draws nothing for a small group, and its column must not stay blank.
-    const aiTile = monitoring ? await AiThisWeek({ ai, withAi: outcomes?.withAi ?? null }) : null;
+    const aiTile = monitoring ? await AiThisWeek({ ai }) : null;
     const todayTile = await TodayBrief({ items });
     brief =
       todayTile || aiTile ? (
@@ -313,24 +308,6 @@ export default async function HomePage() {
         </>
       );
   }
-
-  // AI Insights only (Admin › Settings): the week's AI use and the synced tasks' pace lead; chat, meetings and
-  // requests are not part of this mode.
-  // Company-wide numbers only for whoever may read them (the owner with direct reports still may): asked, not guessed.
-  const companyPace = ws.features?.insightsOnly && role === "manager" ? (await safe(gw<unknown>("/api/work/velocity?scope=workspace&weeks=1"))) !== null : false;
-  if (ws.features?.insightsOnly && role === "manager")
-    return (
-      <div className="flex w-full flex-col gap-6 max-md:gap-4">
-        <header className="min-w-0">
-          <h1 data-page-title="" className="font-display m-0 text-balance text-[28px]/[1.15] font-semibold tracking-[-0.035em] max-sm:text-2xl/[1.2]">
-            {f.greeting(tz)}
-            {firstName ? `, ${firstName}` : ""}
-          </h1>
-        </header>
-        {brief}
-        {companyPace ? <Velocity scope="workspace" showAttention title={t("home.insights.pace")} /> : null}
-      </div>
-    );
 
   return (
     <div className="flex w-full flex-col gap-6 max-md:gap-4">

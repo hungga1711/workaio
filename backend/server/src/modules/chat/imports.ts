@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { newId, type Principal } from "@workspace/shared";
+import { newId, type Principal } from "@workaio/shared";
 import { emit } from "./domain.js";
 
 export interface ImportedMessage {

@@ -5,7 +5,7 @@ company's own workspace server. This page lists exactly what leaves the browser,
 written from the code in [`frontend/browser-extension/`](../../frontend/browser-extension/) (`content.js`,
 `background.js`, `hint.js`); if the two ever disagree, the code is right and this page has a bug.
 
-Principles behind it: [ADR 0020](../adr/0020-ai-insights-principles.md). The feature as a whole, who sees what and
+Principles behind it: [why](../architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts). The feature as a whole, who sees what and
 the policy templates: [docs/ai-insights.md](../ai-insights.md).
 
 ## When it runs

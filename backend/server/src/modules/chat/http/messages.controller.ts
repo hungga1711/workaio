@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
-import { authorize, recordAudit, withTransaction } from "@workspace/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { authorize, recordAudit, withTransaction } from "@workaio/shared";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { assertCanRead, assertMember, emit, Forbidden, Invalid, loadMessage, NotFound, parseMentions, postMessage, selectMessages } from "../domain.js";

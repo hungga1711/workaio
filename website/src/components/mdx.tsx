@@ -3,9 +3,8 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import type { MDXComponents } from "mdx/types";
 import { DIAGRAMS as BASE } from "@/components/diagrams";
-import { ADVANCED_DIAGRAMS } from "@/components/diagrams/advanced";
 
-const DIAGRAMS = { ...BASE, ...ADVANCED_DIAGRAMS };
+const DIAGRAMS = BASE;
 
 /** An architecture diagram, drawn inline so it follows the theme (src/components/diagrams). */
 function Diagram({ name, caption }: { name: keyof typeof DIAGRAMS; caption?: string }) {

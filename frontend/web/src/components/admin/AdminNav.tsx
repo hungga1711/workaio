@@ -13,7 +13,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client";
 import { attentionSources } from "./attention-sources";
 import { canOpen, sectionFeature } from "./page-perms";
-import { ArrowRightIcon, BotIcon, ChartIcon, ClockIcon, ListIcon, MegaphoneIcon, SettingsIcon, ShieldIcon, UsersIcon, WorkIcon } from "@/components/app/icons";
+import { ArrowRightIcon, BotIcon, ChartIcon, ClockIcon, LinkIcon, ListIcon, MegaphoneIcon, SettingsIcon, ShieldIcon, UsersIcon, WorkIcon } from "@/components/app/icons";
 
 interface Page {
   href: string;
@@ -31,8 +31,8 @@ interface Section {
 }
 
 /**
- * Ten entries in three groups. Related pages share one entry and switch with tabs:
- * members and roles, timesheets/leave/holidays, AI connections and agents, sign-in/integrations/activity log.
+ * Eleven entries in three groups. Related pages share one entry and switch with tabs:
+ * members and roles, timesheets/leave/holidays, AI, integrations (API, task sync, agents, MCP), security (sign-in, logs).
  */
 const GROUPS = (tx: T): { label: string; items: Section[] }[] => [
   { label: "", items: [{ href: "/admin/workspace", label: tx("admin.adminnav.tong_quan"), Icon: ChartIcon }] },
@@ -85,7 +85,7 @@ const GROUPS = (tx: T): { label: string; items: Section[] }[] => [
         tone: "violet",
         desc: tx("admin.adminnav.d_ai"),
         // Connection · Insights · Privacy · Cost & limits · Danger zone. Agents (identities that act for people) live
-        // with sign-in and API access under Security, next to MCP access, not here.
+        // under Integrations, next to MCP access, not here.
         pages: [
           { href: "/admin/workspace/ai", label: tx("admin.adminnav.ket_noi_ai") },
           { href: "/admin/workspace/ai/insights", label: tx("admin.adminnav.aiInsightsTab") },
@@ -95,17 +95,27 @@ const GROUPS = (tx: T): { label: string; items: Section[] }[] => [
         ],
       },
       {
+        // Everything that lets something outside act here or reach in: API keys and webhooks, task sync, agents, MCP.
+        href: "/admin/workspace/integrations",
+        label: tx("admin.adminnav.tich_hop"),
+        Icon: LinkIcon,
+        tone: "sky",
+        desc: tx("admin.adminnav.d_integrations"),
+        pages: [
+          { href: "/admin/workspace/integrations", label: tx("admin.adminnav.api_webhooks") },
+          { href: "/admin/workspace/integrations/task-sync", label: tx("taskSync.title") },
+          { href: "/admin/workspace/agents", label: tx("admin.adminnav.agents") },
+          { href: "/admin/workspace/mcp", label: tx("mcpServer.admin.nav") },
+        ],
+      },
+      {
         href: "/admin/workspace/security",
-        label: tx("admin.adminnav.bao_mat_tich_hop"),
+        label: tx("admin.adminnav.bao_mat"),
         Icon: ShieldIcon,
         tone: "green",
         desc: tx("admin.adminnav.d_security"),
         pages: [
           { href: "/admin/workspace/security", label: tx("admin.adminnav.dang_nhap") },
-          { href: "/admin/workspace/integrations", label: tx("admin.adminnav.api_webhooks") },
-          { href: "/admin/workspace/integrations/task-sync", label: tx("taskSync.title") },
-          { href: "/admin/workspace/agents", label: tx("admin.adminnav.agents") },
-          { href: "/admin/workspace/mcp", label: tx("mcpServer.admin.nav") },
           { href: "/admin/workspace/audit", label: tx("admin.adminnav.nhat_ky") },
           { href: "/admin/workspace/errors", label: tx("admin.adminnav.loi_trinh_duyet") },
         ],

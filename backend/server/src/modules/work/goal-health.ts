@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, startOfDay } from "@workspace/shared";
+import { DEFAULT_TIME_ZONE, startOfDay } from "@workaio/shared";
 
 /*
  * One health rule for projects, key results and goals (no Nest, no database: unit-tested in goal-health.test.ts).

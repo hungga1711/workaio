@@ -12,7 +12,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import type { NextFunction, Request, Response } from "express";
-import { runWithRequestId, runWithContext, MissingRequestContextError, type Principal, authorize, type Resource } from "@workspace/shared";
+import { runWithRequestId, runWithContext, MissingRequestContextError, type Principal, authorize, type Resource } from "@workaio/shared";
 import { PRINCIPAL_HEADER, verifyInternalToken } from "./internal-token.js";
 import { logger } from "./logger.js";
 import { REQUEST_ID_HEADER, requestIdFrom } from "./request-id.js";

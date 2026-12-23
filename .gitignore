@@ -25,9 +25,6 @@ frontend/web/public/downloads/
 # The whiteboard's fonts, copied from @excalidraw/excalidraw on install (their licence files are committed).
 frontend/web/public/excalidraw/**/*.woff2
 
-# Load-test sessions (cookies) and raw results (tooling/loadtest/README.md)
-tooling/loadtest/data/
-tooling/loadtest/results/
 
 # Demo seed credentials (tooling/scripts/seed-demo.mjs)
 .seed-demo.json

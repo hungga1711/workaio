@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import type { EventEnvelope } from "@workspace/contracts";
+import type { EventEnvelope } from "@workaio/contracts";
 import {
   consumeEvents,
   deleteDoc,
@@ -13,8 +13,8 @@ import {
   type KnowledgeDoc,
   type PassageType,
   type SearchDoc,
-} from "@workspace/service-kit";
-import { withTransaction } from "@workspace/shared";
+} from "@workaio/service-kit";
+import { withTransaction } from "@workaio/shared";
 
 /**
  *   owning module's outbox ─► event bus workspace.<domain>.<entity> ─► this consumer ─► the `search` schema
@@ -307,7 +307,7 @@ async function applyActions(c: PoolClient, e: EventEnvelope, fetch?: FetchKnowle
 }
 
 /**
- * The shared consumer loop (service-kit consumeEvents): payloads validated against @workspace/contracts,
+ * The shared consumer loop (service-kit consumeEvents): payloads validated against @workaio/contracts,
  * retries with backoff, then dead letters, so a failing write never blocks the other events. Each event is applied in one
  * transaction.
  */

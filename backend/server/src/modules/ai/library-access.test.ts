@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { canDelete, canEdit, canManageAudience, canSee, manageScope, type PromptRow } from "./library-access.js";
 
 const P = (id: string, departmentId: string | null, grants: Principal["grants"] = []): Principal => ({ type: "user", id, teamIds: [], departmentId, grants });

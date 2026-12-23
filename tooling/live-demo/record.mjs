@@ -130,7 +130,7 @@ function add(href) {
 }
 
 const SEEDS =
-  "/app/home /app/work /app/work/tasks /app/work/tasks?view=projects /app/work/tasks?scope=assigned /app/work/tasks?scope=owned /app/work/docs?view=files /app/work/docs?view=files&section=recent /app/work/docs?view=files&section=starred /app/ai/workflows?tab=runs /app/ai/workflows?tab=performance /app/work/goals /app/work/calendar /app/work/docs /app/work/whiteboards /app/work/ops /app/chat /app/chat/general /app/chat/browse /app/chat/mentions /app/chat/saved /app/chat/threads /app/chat/unreads /app/ai /app/ai/ask /app/ai/connect /app/ai/processes /app/ai/progress /app/ai/adoption /app/ai/adoption/how /app/ai/adoption/library /app/ai/adoption/report /app/ai/adoption/usage /app/ai/workflows /app/ai/workflows/new /app/announcements /app/me /app/me/people /app/search /app/time /app/welcome /admin/workspace".split(
+  "/app/home /app/work /app/work/tasks /app/work/tasks?view=projects /app/work/tasks?scope=assigned /app/work/tasks?scope=owned /app/work/tasks?scope=team /app/work/tasks?scope=team&only=late /app/work/tasks?scope=team&only=blocked /app/work/tasks?scope=team&only=done /app/work/docs?view=files /app/work/docs?view=files&section=recent /app/work/docs?view=files&section=starred /app/ai/workflows?tab=runs /app/ai/workflows?tab=performance /app/work/goals /app/work/calendar /app/work/docs /app/work/whiteboards /app/work/ops /app/chat /app/chat/general /app/chat/browse /app/chat/mentions /app/chat/saved /app/chat/threads /app/chat/unreads /app/ai /app/ai/ask /app/ai/connect /app/ai/processes /app/ai/adoption /app/ai/adoption/library /app/ai/adoption/report /app/ai/adoption/usage /app/ai/workflows /app/ai/workflows/new /app/announcements /app/me /app/me/people /app/search /app/time /app/welcome /admin/workspace".split(
     " ",
   );
 
@@ -241,6 +241,10 @@ try {
     }
     await page.close();
   };
+  await Promise.all([work(), work(), work(), work()]);
+  // A task a screen names only after a click (a folded group, a project's expanded row) is linked from there too:
+  // every task the answers mention gets its page.
+  for (const { b, e } of get.values()) if (!e) for (const m of b.matchAll(/"code":"(T-\d+)"/g)) add(`/app/work/tasks/${m[1]}`);
   await Promise.all([work(), work(), work(), work()]);
   console.log(`pass 1: ${urls.size} addresses, ${get.size} answers`);
   // Pass 2: click through a couple of screens of each kind, writes refused.

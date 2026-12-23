@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { secretBox } from "@workspace/service-kit";
+import { secretBox } from "@workaio/service-kit";
 import { AnthropicProvider, type ModelBackend } from "./providers.js";
 import { DEFAULTS, GeminiProvider, OpenAiProvider, ProviderError } from "./gateway.js";
 import { DeviceBackend, parseDeviceUrl } from "./device-hub.js";

@@ -47,12 +47,6 @@ export const WORK_TAB_ALIAS: Record<string, string> = {
 export const TASK_TABS: readonly string[] = ["tasks", "goals"];
 
 /**
- * Tiến độ moved: its overview and team views live on as AI › Tiến độ, a person's page as
- * /app/work/people/:id. Old links and emails (?tab=overview, ?tab=team&u=…) land there.
- */
-export const RETIRED_PROGRESS_TABS: readonly string[] = ["overview", "team", "progress", "tien-do", "followup", "theo-doi"];
-
-/**
  * The sub-view tabs of a Work destination (Sự kiện · Cuộc họp, Trang · Tệp; never the destination's own name) for its `PageHeader`, as `Tabs` items.
  * `t` is the client `useT()` or the server `getT()`; keys and URLs are the ones every old link uses.
  */

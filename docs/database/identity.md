@@ -3,7 +3,7 @@
 Owner: `backend/server/src/modules/identity`. Membership, roles and permissions, teams, AI agent principals, API keys,
 accounts and sign-in, OAuth for MCP clients, the SMTP settings and identity's admin audit log.
 
-Schema `identity` of the `workspace` database; the server connects as `workspace_identity` (`IDENTITY_DATABASE_URL`,
+Schema `identity` of the `workaio` database; the server connects as `workspace_identity` (`IDENTITY_DATABASE_URL`,
 pool of 10, `backend/server/src/modules/identity/app.ts`). Baseline:
 `backend/server/migrations/identity/001_baseline.sql`; later files in the same folder (`002_mcp_oauth.sql`,
 `003_audit_trail_backfill.sql`, `004_ai_prompt_manage.sql`, `005_mail_settings.sql`, `006_drop_sso_scim.sql`).
@@ -183,7 +183,7 @@ Index `account_tokens_user_idx (user_id, purpose) WHERE used_at IS NULL`.
 
 ## Sign-in
 
-The identity module authenticates people itself ([ADR-0014](../adr/0014-own-authentication.md)); code in
+The identity module authenticates people itself ([why](../architecture/decisions.md#own-authentication)); code in
 `identity/auth/`. These tables hold accounts and sign-ins; only the identity module reads them. Secrets are hashed
 (bcrypt cost 12 for passwords, `auth/passwords.ts`; SHA-256 for 256-bit tokens and recovery codes) or encrypted
 (AES-256-GCM, key `AUTH_SECRET` or derived from `INTERNAL_TOKEN_SECRET`: `v1.<iv>.<tag>.<data>`, `auth/crypto.ts`).

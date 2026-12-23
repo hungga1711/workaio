@@ -1,6 +1,6 @@
 import { request as httpsRequest } from "node:https";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
-import { checkPublicUrl, logger, publicOnlyLookup, requestPublic, secretBox } from "@workspace/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
+import { checkPublicUrl, logger, publicOnlyLookup, requestPublic, secretBox } from "@workaio/service-kit";
 import type { Pool, PoolClient } from "pg";
 import { Invalid, NotFound } from "../errors.js";
 import { canReadTask, getTask, type TaskRow } from "../tasks.js";

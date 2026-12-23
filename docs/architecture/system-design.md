@@ -1,10 +1,10 @@
-# workspace — System Design
+# System design
 
-Status: current as of 2026-11-19: one server process hosting every module, no Valkey ([ADR-0021](../adr/0021-one-server-no-valkey.md)), no OpenTelemetry ([ADR-0022](../adr/0022-no-opentelemetry.md)), one workspace in the data model ([ADR-0023](../adr/0023-one-workspace-data-model.md)), deploy-time feature flags ([ADR-0026](../adr/0026-deploy-time-feature-flags.md)).
+Status: current as of 2026-11-19: one server process hosting every module, no Valkey ([why](decisions.md#one-server-process)), no OpenTelemetry ([why](decisions.md#logs-not-tracing-smtp-only)), one workspace in the data model ([why](decisions.md#one-workspace)), deploy-time feature flags ([why](decisions.md#optional-features-at-deploy-time)).
 Audience: engineers who change the system, operators who run it, reviewers who audit it.
 Everything below is grounded in code; paths are relative to the repository root.
 
-Related: [overview](overview.md) (one-page entry point) · [ADRs](../adr/README.md) · [database](../database/README.md) · [events](../events/README.md) · [local development](../runbooks/local-development.md) · [operations](../runbooks/operations.md)
+Related: [overview](overview.md) (one-page entry point) · [decisions](decisions.md) · [database](../database/README.md) · [events](../events/README.md) · [local development](../runbooks/local-development.md) · [operations](../runbooks/operations.md)
 
 ---
 
@@ -26,18 +26,18 @@ workspace is a self-hosted work-management suite (chat, tasks/projects, document
 **Goals**
 
 - One installation = one company workspace, created once at `/setup` (`frontend/web/src/app/(auth)/setup/page.tsx`, `backend/server/src/modules/platform/platform.controller.ts`); in production `/setup` also asks for a setup token only the operator can read (`SETUP_TOKEN`, or one generated and printed to the log, `platform/setup-token.ts`).
-- Every feature works without an AI provider; AI is optional and brought by the company.
+- AI-integrated first: the AI is the company's own, and new features may assume it is connected; chat, tasks, docs, calendar and time work without it.
 - Module boundaries enforced by the database: each module's role reaches only its own schema.
 - Runs on one server with Docker Compose (`infra/production/docker-compose.yml`: Postgres, one `app` container, Caddy), sized in `infra/production/README.md`.
-- Traceable end to end: one request id across HTTP and event hops (no tracing export, [ADR-0022](../adr/0022-no-opentelemetry.md)).
-- Transparent AI oversight: employees see exactly what managers see about their AI use; nobody but the person reads their prompts ([ADR-0027](../adr/0027-nobody-reads-prompts.md)).
-- Chat and tasks are the product: a deployment can leave out docs, whiteboards, calendar, time (attendance and leave) and AI with `DISABLED_FEATURES` ([ADR-0026](../adr/0026-deploy-time-feature-flags.md); list and parser in `backend/packages/shared/src/deploy-features.ts`).
+- Traceable end to end: one request id across HTTP and event hops (no tracing export, [why](decisions.md#logs-not-tracing-smtp-only)).
+- Transparent AI oversight: employees see exactly what managers see about their AI use; nobody but the person reads their prompts ([why](decisions.md#ai-insights-consent-and-nobody-reads-prompts)).
+- Chat and tasks are the product: a deployment can leave out docs, whiteboards, calendar, time (attendance and leave) and AI with `DISABLED_FEATURES` ([why](decisions.md#optional-features-at-deploy-time); list and parser in `backend/packages/shared/src/deploy-features.ts`).
 
 **Non-goals (this edition)**
 
 - Multi-workspace SaaS, billing, plans, platform admin. There are no plans, seat limits, meeting caps or storage quotas; the only switches are the operator's `DISABLED_FEATURES` (the gateway answers 404 for those routes, `DEPLOY_ROUTES`), the admin's AI switches (`aiRouteFeature`) and the attendance module switch (`MODULE_WRITES` refuses its writes), all in `backend/server/src/modules/gateway/gateway.ts`. An installation holds exactly one workspace: setup refuses a second, the workspace table holds one row, and the gateway finds it itself (clients never name a workspace).
 - Horizontal scaling: one `app` container per installation; events, caches and Socket.IO fan-out are in its memory (§15).
-- Native mobile apps: the web app is a PWA. The desktop app (`frontend/desktop`, Tauri) only loads the company's server, the same web app.
+- Native mobile and desktop apps: the web app is a PWA, installable from the browser.
 - Meeting recording in production compose (LiveKit Egress exists locally under the `recording` profile only).
 
 ## 3. Quality attributes
@@ -45,12 +45,12 @@ workspace is a self-hosted work-management suite (chat, tasks/projects, document
 | Attribute | Target / mechanism | Evidence |
 |---|---|---|
 | Self-hosted | One image; the `app` command runs the server and the web app in one container | `infra/docker/Dockerfile`, `infra/production/entrypoint.sh` |
-| One workspace per install | No workspace column, no row-level security, no workspace id in requests or events ([ADR-0023](../adr/0023-one-workspace-data-model.md)); module roles (`workspace_<module>`) are not owners and reach only their own schema | `infra/local/postgres/init.sql`, `backend/server/migrations/<module>/001_baseline.sql` |
+| One workspace per install | No workspace column, no row-level security, no workspace id in requests or events ([why](decisions.md#one-workspace)); module roles (`workspace_<module>`) are not owners and reach only their own schema | `infra/local/postgres/init.sql`, `backend/server/migrations/<module>/001_baseline.sql` |
 | Works without AI | the ai module reports `configured:false`; generative routes answer `503 ai_not_configured`; web hides AI UI; monitoring/oversight never gated | `backend/server/src/modules/ai/status.ts`, `app.ts` (`requireAiConfigured`) |
 | Degrades instead of failing | Model gateway falls back to `local:local-extractive` by default when a hosted vendor fails | `backend/server/src/modules/ai/gateway.ts`, `.env.example` (`AI_FALLBACK`) |
-| Performance | One initial-JS ceiling of 200 KB gzip for each critical route (login, setup, home, chat, work tabs, project, AI ask/progress/adoption, whiteboard); forbidden heavy libs per route; CWV in E2E: LCP < 2.5 s, CLS < 0.1, TTFB < 800 ms | `frontend/web/scripts/check-bundle-budget.mjs`, `frontend/web/e2e/perf.spec.ts` |
+| Performance | One initial-JS ceiling of 200 KB gzip for each critical route (login, setup, home, chat, work tabs, project, AI processes/ask/adoption, whiteboard); forbidden heavy libs per route; CWV in E2E: LCP < 2.5 s, CLS < 0.1, TTFB < 800 ms | `frontend/web/scripts/check-bundle-budget.mjs`, `frontend/web/e2e/perf.spec.ts` |
 | Lazy heavy deps | Socket.IO, dnd-kit, the assistant UI and the whiteboard editor (Excalidraw) load on demand; the budget script forbids them on the routes that must not carry them | same as above |
-| Privacy / Decree 13 transparency | AI policy `topic` or `summary` (default `summary`, responses not captured, 180-day retention); nobody but the person reads their prompts ([ADR-0027](../adr/0027-nobody-reads-prompts.md)); `GET /oversight/me` shows the person their stats, the policy and exactly what managers see; policy changes notify everyone; extension shows a notice on every monitored page and records nothing before the code is pasted | `backend/server/src/modules/ai/activity.ts`, `backend/server/migrations/ai/013_read_policy_no_full.sql`, `frontend/browser-extension/README.md` |
+| Privacy / Decree 13 transparency | AI policy `topic` or `summary` (default `summary`, responses not captured, 180-day retention); nobody but the person reads their prompts ([why](decisions.md#ai-insights-consent-and-nobody-reads-prompts)); `GET /oversight/me` shows the person their stats, the policy and exactly what managers see; policy changes notify everyone; extension shows a notice on every monitored page and records nothing before the code is pasted | `backend/server/src/modules/ai/activity.ts`, `backend/server/migrations/ai/013_read_policy_no_full.sql`, `frontend/browser-extension/README.md` |
 | Security | Tokens never in browser JS; CSRF header; CSP; signed internal principal; encrypted AI keys | §13 |
 | Operability | `/health` on the server (and on each module under `/<module>/health` on the internal port), compose health checks, forward-only migrations applied at start | `infra/production/docker-compose.yml`, `backend/packages/service-kit/src/migrate.ts` |
 
@@ -66,7 +66,7 @@ workspace is a self-hosted work-management suite (chat, tasks/projects, document
 
 ### 4.1 The server and its modules
 
-The backend is **one Node 22 process**, `backend/server` ([ADR-0021](../adr/0021-one-server-no-valkey.md)), hosting **modules**:
+The backend is **one Node 22 process**, `backend/server` ([why](decisions.md#one-server-process)), hosting **modules**:
 
 | Port | What answers |
 |---|---|
@@ -81,7 +81,7 @@ A module is a folder `backend/server/src/modules/<module>/` with its own NestJS 
 | identity `src/modules/identity` | :4001`/identity` | Sign-in (passwords, access/refresh tokens, two-step codes; `auth/`), members, roles, grants, teams, agents, API keys, MCP OAuth clients, mail settings, sign-in log, audit | `members`, `roles`, `permissions`, `teams`, `agents`, `api-keys`, `oauth`, `mcp`, `security`, `mail`, `audit`, `attention`, `me`, `workspace/owner`, `internal/*` (auth, resolve, api-keys/resolve, oauth/resolve, accounts) | `identity.member`, `identity.team` | — |
 | platform `src/modules/platform` | :4001`/platform` | The workspace row and versioned config, first-run setup, master data, logo, outbound webhooks, the audit trail (`audit/`), browser error reports | `setup`, `signup`, `workspace` (config, logo, webhooks, audit), `master-data`, `audit`, `client-errors`, `attention`, `internal/workspace` | `platform.workspace` | `platform-webhooks` (`WEBHOOK_EVENTS`, `webhooks.ts`), `platform-audit` |
 | chat `src/modules/chat` | :4001`/chat` | Channels, DMs, messages, threads, reactions, pins, saved, files, scheduled messages, 1:1 calls, imports, unified search endpoint; **Socket.IO realtime** and the Yjs co-editing relays for docs and whiteboards (`realtime.ts`, `collab.ts`, `whiteboard-collab.ts`) | `channels`, `messages`, `dms`, `threads`, `calls`, `files`, `search`, `scheduled`, `imports`, `presence`, `statuses`, `saved`, `mentions` | `chat.message`, `chat.channel`, `chat.user` | `chat-onboarding`, `chat-unfurl` (link previews) |
-| work `src/modules/work` | :4001`/work` | Projects, tasks (blockers, custom fields, Gantt, ranks, templates, dependencies), docs/spaces (versioned), whiteboards, drive and files, calendar and meetings (agenda, minutes, action items), LiveKit rooms, approvals and request templates, decisions, goals/key results, follow-up and outcomes, handover, reports, agent workflows and runs ([agent-workflows.md](agent-workflows.md)), task sync and integrations ([hub](../integrations/hub.md)) | `projects`, `tasks`, `docs`, `spaces`, `whiteboards`, `drive`, `files`, `calendar`, `meetings`, `meet`, `approvals`, `request-templates`, `decisions`, `goals`, `key-results`, `followup`, `insights`, `reports`, `handover`, `custom-fields`, `workflows`, `runs`, `runner`, `agent-questions`, `task-sync`, `integrations`, `attention`, `internal/*` | `work.task`, `.project`, `.document`, `.whiteboard`, `.approval`, `.calendar`, `.decision`, `.delegation`, `.run`, `.knowledge` | `work-settings`, `work-ai-assists` (`ai.usage`, [ADR-0011](../adr/0011-ai-usage-linked-to-work.md)) |
+| work `src/modules/work` | :4001`/work` | Projects, tasks (blockers, custom fields, Gantt, ranks, templates, dependencies), docs/spaces (versioned), whiteboards, drive and files, calendar and meetings (agenda, minutes, action items), LiveKit rooms, approvals and request templates, decisions, goals/key results, follow-up and outcomes, handover, reports, agent workflows and runs ([agent-workflows.md](agent-workflows.md)), task sync and integrations ([hub](../integrations/hub.md)) | `projects`, `tasks`, `docs`, `spaces`, `whiteboards`, `drive`, `files`, `calendar`, `meetings`, `meet`, `approvals`, `request-templates`, `decisions`, `goals`, `key-results`, `followup`, `insights`, `reports`, `handover`, `custom-fields`, `workflows`, `runs`, `runner`, `agent-questions`, `task-sync`, `integrations`, `attention`, `internal/*` | `work.task`, `.project`, `.document`, `.whiteboard`, `.approval`, `.calendar`, `.decision`, `.delegation`, `.run`, `.knowledge` | `work-settings`, `work-ai-assists` (`ai.usage`, [why](decisions.md#ai-use-linked-to-the-work)) |
 | home `src/modules/home` | :4001`/home` | Home read model ("Needs you"), activity since last visit, notification inbox and settings, reminders, daily email digest, Web Push | `home`, `notifications`, `reminders`, `push`, `prefs` | — | `home-projector`: the 15 topics of `HOME_TOPICS` (`projector.ts`) |
 | employee `src/modules/employee` | :4001`/employee` | Profiles, departments and reporting lines, attendance, leave, holidays, announcements, delegations, availability; master data (resynced from platform at start) | `employees`, `departments`, `attendance`, `leave`, `holidays`, `announcements`, `availability`, `handover`, `master-data`, `settings`, `me` | `employee.leave`, `.announcement`, `.attendance`, `.holiday`, `.profile` | `employee-profiles`, `employee-delegations` |
 | ai `src/modules/ai` | :4001`/ai` | Model gateway and the company's connections, Trợ lý AI, @AI ask, translate, summaries, extraction, agents with tool use, MCP client ([mcp-client.md](../integrations/mcp-client.md)), people's own computers (`local-connect.ts`), usage metering with cost per model and monthly budgets, AI activity intake (extension) and oversight, AI policy and retention | `status`, `ask`, `translate`, `threads/:id/summarize`, `agents/:id/invoke`, `extract`, `usage`, `connections*`, `spend*`, `assistant/*`, `tasks/*`, `local/*`, `mcp/*`, `monitor/connection`, `oversight*`, `insights`, `policy`, `adoption`, `progress`, `internal/*` | `ai.quota`, `.agent`, `.activity`, `.usage`, `.connection` | `ai-settings`, `ai-tool-cache` (`tool-cache.ts`) |
@@ -101,7 +101,7 @@ Event names, envelopes and the full producer/consumer matrix are documented in [
 
 ### 4.3 Infrastructure
 
-Postgres 16.4 (PgBouncer 1.23 optional), SeaweedFS 3.80 (S3 API, optional; local disk by default in production), LiveKit 1.13.7 (optional), Caddy 2.8 (reverse proxy, automatic Let's Encrypt). No message broker or cache server ([ADR-0021](../adr/0021-one-server-no-valkey.md)); the only Valkey left is the one LiveKit Egress needs, in `infra/local`'s `recording` profile. The application image is `alpine:3.21` with Alpine's Node.js 22, the server bundled by esbuild (`infra/docker/Dockerfile`, `tooling/scripts/bundle-backend.mjs`); its `app` command runs the server and the web app in one container.
+Postgres 16.4 (PgBouncer 1.23 optional), SeaweedFS 3.80 (S3 API, optional; local disk by default in production), LiveKit 1.13.7 (optional), Caddy 2.8 (reverse proxy, automatic Let's Encrypt). No message broker or cache server ([why](decisions.md#one-server-process)); the only Valkey left is the one LiveKit Egress needs, in `infra/local`'s `recording` profile. The application image is `alpine:3.21` with Alpine's Node.js 22, the server bundled by esbuild (`infra/docker/Dockerfile`, `tooling/scripts/bundle-backend.mjs`); its `app` command runs the server and the web app in one container.
 
 ## 5. Request path
 
@@ -128,7 +128,7 @@ Key properties:
 
 ### 6.1 Authentication
 
-The identity module authenticates people itself (`backend/server/src/modules/identity/auth/`; [ADR-0014](../adr/0014-own-authentication.md), which replaced Keycloak):
+The identity module authenticates people itself (`backend/server/src/modules/identity/auth/`; [why](decisions.md#own-authentication), which replaced Keycloak):
 
 | Piece | How |
 |---|---|
@@ -157,7 +157,7 @@ Authorization is application-owned and identical in every module (`backend/packa
 
 ### 6.3 Boundaries (defence in depth)
 
-One installation holds one workspace, so there is nothing to isolate between workspaces ([ADR-0023](../adr/0023-one-workspace-data-model.md)).
+One installation holds one workspace, so there is nothing to isolate between workspaces ([why](decisions.md#one-workspace)).
 What keeps data where it belongs:
 
 | Layer | Mechanism |
@@ -177,12 +177,12 @@ What keeps data where it belongs:
 - Offboarding closes the person's sockets; reconnecting needs a new ticket, which the gateway refuses.
 - Live document co-editing: Yjs updates kept in Postgres per doc (`collab_drafts` in the chat schema, kept a day, renewed while open) and relayed by the chat module; joining requires the work module to confirm edit permission (`collab.ts`). Whiteboards are relayed the same way (`whiteboard-collab.ts`).
 - Public routing: Caddy sends `APP_DOMAIN/socket.io/*` to the server (:4000) with the WebSocket upgrade (`infra/production/caddy/Caddyfile`).
-- See [ADR-0008](../adr/0008-socketio-realtime-chat-service.md).
+- See [why](decisions.md#realtime-with-socketio).
 
 ## 8. Search
 
 - Producers write domain events through the outbox; the **search** module consumes `INDEXED_TOPICS` and upserts rows of `search_documents` in the Postgres `search` schema ([database/search.md](../database/search.md), `backend/packages/service-kit/src/search.ts`), keyed `(type, id)`; an older event never overwrites a newer row. One event may produce several documents (a message plus attached files). People are in container `people`, visible to every member. Long texts (tasks with their comments, documents, meetings, events, files, approvals) are also cut into passages (`search_passages`, about 1,000 characters each, `splitPassages`) for the AI's retrieval; the indexer reads the text from the work module (`internal/knowledge`) when an event says it changed.
-- Matching: diacritics folded (`unaccent`), no stemming, title weighted over body, the last word as a prefix, typos of unknown words corrected from the workspace vocabulary (`pg_trgm`, `levenshtein`). Ranking: the 1,000 most recent matches by `ts_rank` on title + body opening. p95 29 ms on 100k documents ([ADR 0013](../adr/0013-postgres-full-text-search.md)).
+- Matching: diacritics folded (`unaccent`), no stemming, title weighted over body, the last word as a prefix, typos of unknown words corrected from the workspace vocabulary (`pg_trgm`, `levenshtein`). Ranking: the 1,000 most recent matches by `ts_rank` on title + body opening. p95 29 ms on 100k documents ([why](decisions.md#search-in-postgres)).
 - Query path: the chat module exposes the unified search endpoint, filters on the caller's current containers, and rechecks the top-K hits against owning modules as the same user.
 - The `search` schema is a **rebuildable projection**; the owning schemas are the source of truth. `reindex` rebuilds it from them (operations runbook §9).
 
@@ -198,7 +198,7 @@ What keeps data where it belongs:
 - LiveKit (open-source WebRTC SFU). The work module (`backend/server/src/modules/work/rooms.ts`) keeps rooms, the guest lobby and recordings, and signs short-lived join tokens; media flows browser ⇄ SFU, never through the server.
 - Guests join via unguessable codes `abc-defg-hij` on public gateway routes, rate-limited per IP; waiting guests poll `/status`.
 - 1:1 calls ring through the chat module (`calls.ts`, `CALL_RING_MS`).
-- Production: `--profile meet`, `LIVEKIT_URL=wss://meet…`, TCP 7881 + UDP 50000–50100 open. Recording (Egress) is local-only (`--profile recording`). See [ADR-0009](../adr/0009-livekit-meetings.md).
+- Production: `--profile meet`, `LIVEKIT_URL=wss://meet…`, TCP 7881 + UDP 50000–50100 open. Recording (Egress) is local-only (`--profile recording`). See [why](decisions.md#meetings-with-livekit).
 
 ## 11. AI architecture
 
@@ -229,7 +229,7 @@ What keeps data where it belongs:
 
 ### 11.3 Metering and budgets (`runtime.ts`, `budgets.ts`)
 
-- Budgets (`ai_budgets`): monthly token and/or USD limits for the workspace, a department or a person, set by admins; checked before every model call (429 `ai_budget_exceeded`), warnings at 80 % and 100 % once per month. Cost comes from admin-entered prices per connection and model (`ai_usage_costed`). Each call records the work it served (task, document, meeting…); calls on tasks reach work module as `ai.usage.recorded.v1` ([ADR-0011](../adr/0011-ai-usage-linked-to-work.md)).
+- Budgets (`ai_budgets`): monthly token and/or USD limits for the workspace, a department or a person, set by admins; checked before every model call (429 `ai_budget_exceeded`), warnings at 80 % and 100 % once per month. Cost comes from admin-entered prices per connection and model (`ai_usage_costed`). Each call records the work it served (task, document, meeting…); calls on tasks reach work module as `ai.usage.recorded.v1` ([why](decisions.md#ai-use-linked-to-the-work)).
 - Every model call goes through `meteredGenerate` and writes `ai_usage` (user, agent, feature, model, input/output tokens); `GET /usage` reports it.
 - Automatic calls (`AUTOMATIC_FEATURES` in `metrics.ts`: `brief`, `ai_activity_summary`, `ai_topics`) are excluded from "someone used AI" statistics.
 
@@ -237,7 +237,7 @@ What keeps data where it belongs:
 
 - The executor checks the tool's permission against the **effective principal** (agent ∩ asker), then the tool calls the owning module *as that principal*, which authorizes again (scope, membership). A tool outside the feature's allow-list is denied like a missing permission.
 - All content from messages, documents and tasks is wrapped in `<untrusted_content>` and the system prompt forbids following instructions inside it. Authorization never depends on model output.
-- Tests: `backend/server/test/ai/ai-security.test.ts`; offline eval harness `backend/server/evals` (`pnpm --filter @workspace/server eval`).
+- Tests: `backend/server/test/ai/ai-security.test.ts`; offline eval harness `backend/server/evals` (`pnpm --filter @workaio/server eval`).
 
 ### 11.4a Hỏi AI về task (`task-chat.ts`, `task-brief.ts`; work `related.ts`)
 
@@ -255,17 +255,17 @@ What keeps data where it belongs:
 
 - **Sources** (`SOURCES` in `insight.ts`): `company` (Trợ lý AI), the AI sites the extension recognises (ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek and others) and `import` (vendor exports). Each conversation keeps a topic (`classifyTopic`), a one-line summary, and sensitive-data flags (`detectSensitive`, `redact`).
 - **Extension intake**: person creates a connection code (`POST monitor/connection`; new code revokes the old; stored hashed in `ai_monitor_tokens`). Extension posts batches to the gateway `/api/ai-monitor/events` with `Bearer aim_…`; the gateway rate-limits and forwards to `internal/monitor/events`, which resolves the code to a person. Nothing is recorded before the code is pasted, and only on send; a notice is shown on every monitored page (`frontend/browser-extension/README.md`).
-- **Policy** (`GET/PUT policy`, `ai.policy.manage`): `detail` = `topic | summary` (default `summary`; `full` was removed, [ADR-0027](../adr/0027-nobody-reads-prompts.md)), `captureResponses` (default false), `retentionDays` 7–730 (default 180), `sensitiveMode` `warn | redact | block` (default `warn`). A change is announced to everyone through `ai.policy.changed.v1`.
+- **Policy** (`GET/PUT policy`, `ai.policy.manage`): `detail` = `topic | summary` (default `summary`; `full` was removed, [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts)), `captureResponses` (default false), `retentionDays` 7–730 (default 180), `sensitiveMode` `warn | redact | block` (default `warn`). A change is announced to everyone through `ai.policy.changed.v1`.
 - **Who sees what**: admins see everyone; managers see their reporting line. Rows carry the tool, topic, counts, sensitive-data kinds and, under `summary`, only the one line the AI wrote: never a title or a prompt. Nobody but the person reads their prompts (`ai_content_views` is no longer written). `GET oversight/me` shows the person the policy, their 30-day stats, their extension status and exactly what a manager sees about them (`managerSees`); they can export their data and ask for deletion. This is the Decree 13/2023 (personal data protection) transparency posture: notice, purpose-bounded detail level, retention.
 - **Retention**: hourly `ai_prune_expired(5000)` (SECURITY DEFINER) deletes conversations older than the policy's retention.
-- See [ADR-0006](../adr/0006-optional-ai-company-gateway.md), [ADR-0007](../adr/0007-ai-oversight-extension-transparency.md), [ADR-0020](../adr/0020-ai-insights-principles.md) and [ADR-0027](../adr/0027-nobody-reads-prompts.md); product view in [ai-insights.md](../ai-insights.md).
+- See [why](decisions.md#ai-integrated-first), [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts), [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts) and [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts); product view in [ai-insights.md](../ai-insights.md).
 
 ## 12. Observability
 
 - **Request id** minted by the browser `api()` or web middleware (`^[\w-]{8,64}$`), forwarded as `x-request-id`, signed into the internal token, bound in AsyncLocalStorage in every module, echoed in responses and error bodies (`requestId`).
 - **Events** carry `requestId` in the envelope (it travels with the outbox row); consumers handle and log under it. An event without a request id is refused by `appendToOutbox`.
-- **Logs**: pino JSON on stdout with `requestId`, `actorId`; the web app's server errors are JSON lines too (`frontend/web/src/instrumentation.ts`, by error digest). No tracing or metrics export ([ADR-0022](../adr/0022-no-opentelemetry.md)).
-- **Audit trail**: who did what across every module, from where, in one append-only table (`platform.audit_trail`, fed by domain events and `recordAudit`, private content excluded), shown in Admin › Nhật ký: [audit-log.md](audit-log.md), [ADR-0025](../adr/0025-audit-trail.md).
+- **Logs**: pino JSON on stdout with `requestId`, `actorId`; the web app's server errors are JSON lines too (`frontend/web/src/instrumentation.ts`, by error digest). No tracing or metrics export ([why](decisions.md#logs-not-tracing-smtp-only)).
+- **Audit trail**: who did what across every module, from where, in one append-only table (`platform.audit_trail`, fed by domain events and `recordAudit`, private content excluded), shown in Admin › Nhật ký: [audit-log.md](audit-log.md), [why](decisions.md#one-audit-trail).
 - **Health**: `/health` on both ports; waiting dead letters with `dlq list`.
 - **Browser**: `/api/rum` (web vitals) and `/api/client-errors` (grouped in the platform module, `client-errors.ts`).
 
@@ -283,7 +283,7 @@ What keeps data where it belongs:
 
 ## 14. Data and events (summary)
 
-One Postgres database with a schema and a login role per module ([ADR-0015](../adr/0015-single-database-schema-per-module.md)); transactional outbox (INSERT in the business transaction, NOTIFY on commit) delivered by each module's relay, inside the server process, to every consumer group of the topic `workspace.<aggregatetype>`, marked published once they all handled it and kept `EVENT_RETENTION_DAYS` (3) as the replay copy; consumer groups are registered in `@workspace/contracts`; every event type and payload is registered in `@workspace/contracts` and checked on write and read; consumers are idempotent (`processed_events`, pruned daily), retry with exponential backoff (5 attempts; waits 200, 400, 800, 1600 ms), then go to the consuming module's `dead_events` table (`dlq replay <group>` asks the running server to re-drive them); malformed or invalid events go there directly; no ordering guarantee. Details: [database](../database/README.md), [events](../events/README.md), [ADR-0023](../adr/0023-one-workspace-data-model.md), [ADR-0021](../adr/0021-one-server-no-valkey.md).
+One Postgres database with a schema and a login role per module ([why](decisions.md#one-database-a-schema-per-module)); transactional outbox (INSERT in the business transaction, NOTIFY on commit) delivered by each module's relay, inside the server process, to every consumer group of the topic `workspace.<aggregatetype>`, marked published once they all handled it and kept `EVENT_RETENTION_DAYS` (3) as the replay copy; consumer groups are registered in `@workaio/contracts`; every event type and payload is registered in `@workaio/contracts` and checked on write and read; consumers are idempotent (`processed_events`, pruned daily), retry with exponential backoff (5 attempts; waits 200, 400, 800, 1600 ms), then go to the consuming module's `dead_events` table (`dlq replay <group>` asks the running server to re-drive them); malformed or invalid events go there directly; no ordering guarantee. Details: [database](../database/README.md), [events](../events/README.md), [why](decisions.md#one-workspace), [why](decisions.md#one-server-process).
 
 ## 15. Scalability and failure modes
 
@@ -315,7 +315,6 @@ One Postgres database with a schema and a login role per module ([ADR-0015](../a
 Notes:
 
 - Everything is one image; `infra/production/entrypoint.sh` maps the first argument to what runs: `app` (migrations, then the server and the web app), `server`, `web` (which runs `web-config.mjs` to write public URLs and CSP before `node server.js`), `migrate`, `dlq` or `reindex`.
-- Other ways to install (Coolify, Portainer, CasaOS, Unraid, Railway) are templates in `infra/templates/`.
 - Start order is enforced by compose health checks and `service_completed_successfully` conditions.
 - `restart: unless-stopped` on every long-running container.
 - Status: what has been verified end to end is in the status note of `infra/production/README.md`.
@@ -326,9 +325,9 @@ Notes:
 | Level | What | Where / how |
 |---|---|---|
 | Unit | authz, internal tokens, request ids, outbox, ranks, calendar recurrence, AI gateway routing/fallback, insight classification, texts | `backend/packages/shared/src/authz.test.ts`, `backend/packages/service-kit/test/*.test.ts`, `backend/server/src/modules/*/*.test.ts`, `backend/server/test/ai/gateway.test.ts` |
-| Integration with real infra | The server's tests (one directory per module under `backend/server/test/`) run against the real Postgres (each module's own role) and S3 from `infra/local`; transactions and request context (`backend/packages/shared/test/transaction.test.ts`), event pipeline e2e (relay, groups, dead letters, replay), in-process module calls (`backend/packages/service-kit/test/in-process.test.ts`), search e2e, storage e2e, AI security, connections, quota, retention | `pnpm -r test` on `workspace_test`, with a test server (`pnpm test:server`, :4100/:4101, `tooling/scripts/test-db.mjs`) for the suites that talk to the running stack (CI: `--workspace-concurrency=1`) |
+| Integration with real infra | The server's tests (one directory per module under `backend/server/test/`) run against the real Postgres (each module's own role) and S3 from `infra/local`; transactions and request context (`backend/packages/shared/test/transaction.test.ts`), event pipeline e2e (relay, groups, dead letters, replay), in-process module calls (`backend/packages/service-kit/test/in-process.test.ts`), search e2e, storage e2e, AI security, connections, quota, retention | `pnpm -r test` on `workaio_test`, with a test server (`pnpm test:server`, :4100/:4101, `tooling/scripts/test-db.mjs`) for the suites that talk to the running stack (CI: `--workspace-concurrency=1`) |
 | Browser E2E | 60 Playwright specs (headless Chromium, 1 worker): setup, auth, chat, work, docs, meetings, offboarding, AI extension/oversight/scope, search, ops | `frontend/web/e2e`, `playwright.config.ts` |
-| Performance | Route JS budgets (fail on growth >~3 %, forbidden libs) after `next build`; CWV assertions in `perf.spec.ts`; board-scale spec | `pnpm --filter @workspace/web budget` |
+| Performance | Route JS budgets (fail on growth >~3 %, forbidden libs) after `next build`; CWV assertions in `perf.spec.ts`; board-scale spec | `pnpm --filter @workaio/web budget` |
 | Accessibility | axe checks | `frontend/web/e2e/a11y.spec.ts` |
 | Security | CSP, security headers, AI permission scope | `frontend/web/e2e/csp.spec.ts`, `security.spec.ts`, `ai-scope.spec.ts`, `backend/server/test/ai/ai-security.test.ts` |
 | AI quality | Offline evals | `backend/server/evals` |

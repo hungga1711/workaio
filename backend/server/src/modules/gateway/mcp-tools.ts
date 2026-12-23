@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { featureDisabled, type DeployFeature, type Principal } from "@workspace/shared";
+import { featureDisabled, type DeployFeature, type Principal } from "@workaio/shared";
 import {
   approvalDecisionBody,
   approvalRequestBody,
@@ -14,7 +14,7 @@ import {
   taskCreateBody,
   taskStatus,
   taskUpdateBody,
-} from "@workspace/contracts";
+} from "@workaio/contracts";
 
 /**
  * The MCP tools. Each one is a few calls to the public API, made by the gateway as the caller (`call` signs the

@@ -21,7 +21,7 @@ module; the per-schema pages list every table:
 ## 1. One database, a schema per module
 
 - **One Postgres server, one database (`workspace`), one schema per module**: `identity`, `platform`, `chat`,
-  `work`, `home`, `employee`, `ai`, `search`, plus `web` for the web app's sessions ([ADR-0015](../adr/0015-single-database-schema-per-module.md)). The
+  `work`, `home`, `employee`, `ai`, `search`, plus `web` for the web app's sessions ([why](../architecture/decisions.md#one-database-a-schema-per-module)). The
   migrations create the schemas; `public` holds only the extensions (`unaccent`, `pg_trgm`, `fuzzystrmatch`) and
   only the owner may create there.
 - **Modules never touch each other's schema.** Each module has its own login role that can use its own schema
@@ -32,7 +32,7 @@ module; the per-schema pages list every table:
   `search` schema (documents and two lookup functions) through `workspace_search_reader`.
 - Production runs `postgres:16.4-alpine` with `max_connections=200` (`infra/production/docker-compose.yml`), and
   `jit = off` on the database (`platform/006_no_jit.sql`; applied only where `workspace_owner` owns the database). No
-  logical replication: each module delivers its own outbox ([ADR-0021](../adr/0021-one-server-no-valkey.md)).
+  logical replication: each module delivers its own outbox ([why](../architecture/decisions.md#one-server-process)).
 
 ### The `web` schema
 
@@ -56,10 +56,9 @@ before the modules start, and last by `migrate`). Code: `frontend/web/src/lib/se
 | `workspace_maintenance` | `NOLOGIN`; `USAGE, CREATE` on each module schema (not `web`) | Owns the narrow `SECURITY DEFINER` functions that do what the module role may not (section 6), with the table grants they need; reads and replays `dead_events`. Nobody connects as it. |
 
 Bootstrap: `infra/local/postgres/init.sql` (dev password `app_pw` for every module role, `owner_pw` for the owner;
-the database itself comes from `POSTGRES_DB=workspace`) and `infra/production/postgres/init.sh` (creates `workspace`
-owned by `workspace_owner`; `PG_OWNER_PASSWORD`, and one `PG_APP_PASSWORD` shared by every module role). The image
-copies `init.sh` to `/app/infra/bootstrap/postgres-init.sh` for the one-click templates (`infra/docker/Dockerfile`).
-It only runs on an empty data directory (docker-entrypoint-initdb.d). Development also has `workspace_app`
+the database itself comes from `POSTGRES_DB=workaio`) and `infra/production/postgres/init.sh` (creates `PG_DATABASE`, `workaio`,
+owned by `workspace_owner`; `PG_OWNER_PASSWORD`, and one `PG_APP_PASSWORD` shared by every module role). It only
+runs on an empty data directory (docker-entrypoint-initdb.d). Development also has `workspace_app`
 (password `app_pw`), used only by the shared package's tests in schema `public`.
 
 ### Connections and PgBouncer (optional)
@@ -84,8 +83,8 @@ after it): the modules never `SET` anything outside a transaction.
 
 ## 2. One workspace
 
-An installation holds exactly one workspace ([ADR-0005](../adr/0005-single-workspace-self-hosted.md)), and the
-data model says so ([ADR-0023](../adr/0023-one-workspace-data-model.md)): no table has a workspace column, no table has
+An installation holds exactly one workspace ([why](../architecture/decisions.md#one-workspace)), and the
+data model says so ([why](../architecture/decisions.md#one-workspace)): no table has a workspace column, no table has
 row-level security, and no request or event carries a workspace id. Keys are the entity's own (`PRIMARY KEY (id)`,
 `UNIQUE (code)`, `UNIQUE (dm_key)`); foreign keys inside a schema point at those keys.
 
@@ -181,7 +180,7 @@ Indexes: `outbox_unpublished_idx (created_at) WHERE published_at IS NULL`, `outb
 `search` and `web` have no outbox. Six modules start a relay (`startEvents`); home has the table and functions but
 writes no events and starts no relay.
 
-`appendToOutbox(client, event)` (`outbox.ts`) validates the event against the registry in `@workspace/contracts`
+`appendToOutbox(client, event)` (`outbox.ts`) validates the event against the registry in `@workaio/contracts`
 and the envelope (requires a request id), `INSERT`s
 the row **in the caller's transaction**; a statement trigger (`outbox_notify`) sends `NOTIFY workspace_outbox_<schema>` (each module's relay listens on its own channel),
 delivered on commit, so a rolled-back transaction emits nothing. The module's relay (service-kit `startEvents`)
@@ -231,7 +230,7 @@ module calls it daily in batches (`scheduleProcessedEventsPrune`), keeping `PROC
   `user_prefs.last_push_date`).
 - **Time zone.** Postgres stores UTC instants; "today" is computed in the workspace's zone, set in Admin › Cài đặt
   (platform `workspace_config.config.timezone`, default `Asia/Ho_Chi_Minh` = `DEFAULT_TIME_ZONE` in
-  `@workspace/shared`):
+  `@workaio/shared`):
   - projected per module from platform events: `workspace_settings` in chat, home, employee, ai and work
     (`projectWorkspaceTimeZone`, read with `WORKSPACE_TZ_SQL` / `workspaceTimeZone()`);
   - per person in `home.user_prefs.timezone`, NULL = follow the workspace; the job functions
@@ -322,10 +321,10 @@ and chat are plain queries in the code, on the module's own tables.
 
 Details: [backup and restore runbook](../runbooks/backup-restore.md) and [operations runbook](../runbooks/operations.md).
 
-- State lives in Docker volumes: `pgdata` (the `workspace` database with every schema, the rebuildable `search`
+- State lives in Docker volumes: `pgdata` (the `workaio` database with every schema, the rebuildable `search`
   schema and the web sessions included), `data` (files on local disk) or `s3data` (bundled S3), `secrets` (secrets
   the `init` job generated), plus `infra/production/.env`.
-- `infra/production/backup.sh` (nightly from cron) writes `db.dump` (`pg_dump -Fc` of `workspace`), `files.tgz`
+- `infra/production/backup.sh` (nightly from cron) writes `db.dump` (`pg_dump -Fc` of the database), `files.tgz`
   (the `data` volume, or the bundled S3 data), `.env` and the generated secrets; keep copies off the server. Your
   own S3/R2 bucket is mirrored with that provider's tools. A custom-format dump can also restore one module:
   `pg_restore -n <schema>`. Roles are not in the dump: `postgres/init.sh` recreates them on an empty data directory.

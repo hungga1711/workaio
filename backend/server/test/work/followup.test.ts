@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workaio/shared";
 import { createWorkApp } from "../../src/modules/work/app.js";
 import { applyAiUsageEvent } from "../../src/modules/work/ai-assists.js";
 import { createEmployeeApp } from "../../src/modules/employee/app.js";
@@ -53,11 +53,11 @@ async function call(p: Principal, method: string, path: string, body?: unknown, 
 const inTx = <R>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise<R>) => runWithContext({ actorId: "test", requestId: newId() }, () => withTransaction(pool, fn));
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
-  const empPool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 5 });
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
+  const empPool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 5 });
   // Reporting line: ceo ← minh ← (lan, huy). eve reports to nobody.
   await inTx(empPool, async (c) => {
     for (const [id, name, manager, n] of [
@@ -71,7 +71,7 @@ beforeAll(async () => {
   });
   employee = await createEmployeeApp({ pool: empPool, internalSecret: SECRET });
   await employee.listen(0);
-  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 });
+  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
   work = await createWorkApp({ pool: workPool, storage, internalSecret: SECRET, employee: new ServiceClient(await urlOf(employee), SECRET, "work", []) });
   await work.listen(0);
   base = await urlOf(work);

@@ -65,26 +65,27 @@ const ACCENT = "bg-gradient-to-r from-[#52a8ff] to-[#a78bfa] bg-clip-text text-t
 function Hero() {
   return (
     <section className="relative">
-      <Container className="pt-14 pb-12 text-center sm:pt-20">
+      <Container className="pb-12 pt-14 text-center sm:pt-20">
         <a
           href={repoFile("CHANGELOG.md")}
           target="_blank"
           rel="noreferrer"
-          className="hero-in group inline-flex items-center gap-3 font-mono text-[12px] text-ink-3 transition-colors hover:text-ink"
+          className="hero-in text-ink-3 hover:text-ink group inline-flex items-center gap-3 font-mono text-[12px] transition-colors"
           style={{ animationDelay: "0ms" }}
         >
           <span className="text-ink">v{SITE.version}</span>
-          <span aria-hidden className="h-3 w-px bg-hair-strong" />
+          <span aria-hidden className="bg-hair-strong h-3 w-px" />
           <span>Open source, MIT licensed, runs on your server</span>
-          <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
+          <span aria-hidden className="transition-transform group-hover:translate-x-0.5">
+            →
+          </span>
         </a>
         <Title as="h1" className="mx-auto mt-6 max-w-[20ch] !text-[2.5rem] sm:!text-[4rem]">
           {/* No entrance animation on the headline and the lead: they are what the first paint is measured by. */}
           Your team&apos;s workspace, <span className={ACCENT}>connected to its AI agents.</span>
         </Title>
-        <p className="mx-auto mt-6 max-w-[38rem] text-[17px] leading-relaxed text-ink-2">
-          Tasks, chat and docs for the whole company. Hand work to AI agents, approve every decision, and see whether AI
-          actually helps.
+        <p className="text-ink-2 mx-auto mt-6 max-w-[38rem] text-[17px] leading-relaxed">
+          Tasks, chat and docs for the whole company. Hand work to AI agents, approve every decision, and see whether AI actually helps.
         </p>
         <div className="hero-in mt-7 flex flex-wrap justify-center gap-2.5" style={{ animationDelay: "120ms" }}>
           <Button href="/docs/quick-start">
@@ -100,8 +101,8 @@ function Hero() {
       </Container>
 
       <div className="relative mx-auto w-full max-w-[1120px] px-5 pb-20 sm:px-8 sm:pb-28">
-        <div aria-hidden className="pointer-events-none absolute inset-x-[10%] top-[8%] bottom-[20%] -z-10">
-          <div className="glow-drift absolute top-[-6%] left-[18%] h-[60%] w-[64%] rounded-full bg-[#5b5bf6] opacity-[0.16] blur-[120px]" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-[10%] bottom-[20%] top-[8%] -z-10">
+          <div className="glow-drift absolute left-[18%] top-[-6%] h-[60%] w-[64%] rounded-full bg-[#5b5bf6] opacity-[0.16] blur-[120px]" />
         </div>
         <TourPlayer />
       </div>
@@ -113,7 +114,7 @@ function Hero() {
 
 function Overview() {
   return (
-    <section id="overview" className="scroll-mt-16 border-t border-hair">
+    <section id="overview" className="border-hair scroll-mt-16 border-t">
       <Container className="py-20 sm:py-24">
         <Reveal>
           <SectionHead
@@ -142,7 +143,7 @@ function Workflows() {
     ["Approve or send back", "The agent stops wherever a person decides."],
   ];
   return (
-    <section id="workflows" className="scroll-mt-16 border-y border-hair bg-[#050505]">
+    <section id="workflows" className="border-hair scroll-mt-16 border-y bg-[#050505]">
       <Container className="py-20 sm:py-24">
         <Reveal>
           <SectionHead
@@ -152,7 +153,7 @@ function Workflows() {
               </>
             }
             lead="Every step shows what went in, what came out and which model ran it."
-            action={<ArrowLink href="/docs/advanced/workflows">How a run works</ArrowLink>}
+            action={<ArrowLink href="https://github.com/hungga1711/workaio/blob/main/docs/architecture/agent-workflows.md">How a run works</ArrowLink>}
           />
         </Reveal>
 
@@ -160,10 +161,10 @@ function Workflows() {
           <Reveal stagger as="ol" step={90} className="space-y-6 lg:sticky lg:top-24 lg:pt-6">
             {how.map(([t, d], i) => (
               <li key={t} style={nth(i)} className="flex gap-4">
-                <span className="w-6 shrink-0 pt-0.5 font-mono text-xs text-ink-4">{String(i + 1).padStart(2, "0")}</span>
+                <span className="text-ink-4 w-6 shrink-0 pt-0.5 font-mono text-xs">{String(i + 1).padStart(2, "0")}</span>
                 <div>
-                  <h3 className="text-lg font-medium tracking-[-0.02em] text-ink">{t}</h3>
-                  <p className="mt-1 text-[15px] text-ink-3">{d}</p>
+                  <h3 className="text-ink text-lg font-medium tracking-[-0.02em]">{t}</h3>
+                  <p className="text-ink-3 mt-1 text-[15px]">{d}</p>
                 </div>
               </li>
             ))}
@@ -208,11 +209,11 @@ function Measure() {
         </Reveal>
 
         <div className="mt-12 grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-16">
-          <Reveal stagger as="dl" step={70} className="border-t border-hair">
+          <Reveal stagger as="dl" step={70} className="border-hair border-t">
             {MEASURES.map(([t, d], i) => (
-              <div key={t} style={nth(i)} className="grid gap-1 border-b border-hair py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
-                <dt className="text-[15px] font-medium text-ink">{t}</dt>
-                <dd className="text-[15px] text-ink-3">{d}</dd>
+              <div key={t} style={nth(i)} className="border-hair grid gap-1 border-b py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+                <dt className="text-ink text-[15px] font-medium">{t}</dt>
+                <dd className="text-ink-3 text-[15px]">{d}</dd>
               </div>
             ))}
           </Reveal>
@@ -222,10 +223,10 @@ function Measure() {
         </div>
 
         <Reveal delay={80}>
-          <ul className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-sm text-ink-2">
+          <ul className="text-ink-2 mt-10 flex flex-wrap gap-x-8 gap-y-3 text-sm">
             {PROMISES.map((p) => (
               <li key={p} className="flex items-center gap-2">
-                <Check className="size-4 text-ok" /> {p}
+                <Check className="text-ok size-4" /> {p}
               </li>
             ))}
             <li>
@@ -249,13 +250,13 @@ function SafetyNet() {
       </div>
       <div className="space-y-4 px-5 py-5 font-mono text-[13px] leading-relaxed">
         <div>
-          <p className="mb-1.5 font-sans text-[11px] tracking-[0.06em] text-white/40 uppercase">Typed</p>
+          <p className="mb-1.5 font-sans text-[11px] uppercase tracking-[0.06em] text-white/40">Typed</p>
           <p className="text-white/50 line-through decoration-white/25">
             Debug the payment webhook. API key: sk_live_5Hx9f2…, customer jane.doe@acme.com, card 4111 1111 1111 1111
           </p>
         </div>
         <div>
-          <p className="mb-1.5 font-sans text-[11px] tracking-[0.06em] text-white/40 uppercase">Sent</p>
+          <p className="mb-1.5 font-sans text-[11px] uppercase tracking-[0.06em] text-white/40">Sent</p>
           <p className="text-white/90">
             Debug the payment webhook. API key: {tag("SECRET")}, customer {tag("EMAIL")}, card {tag("CARD")}
           </p>
@@ -283,24 +284,24 @@ const MODULES = [
 
 function WorkApp() {
   return (
-    <section id="workplace" className="scroll-mt-16 border-t border-hair">
+    <section id="workplace" className="border-hair scroll-mt-16 border-t">
       <Container className="py-20 sm:py-24">
         <div className="grid gap-12 lg:grid-cols-[1fr_1fr] lg:items-start lg:gap-16 [&>*]:min-w-0">
           <Reveal>
             <Title>
               Where the work lives. <Quiet>Free, with or without AI.</Quiet>
             </Title>
-            <ul className="mt-10 grid grid-cols-1 border-t border-hair sm:grid-cols-2 sm:gap-x-8">
+            <ul className="border-hair mt-10 grid grid-cols-1 border-t sm:grid-cols-2 sm:gap-x-8">
               {MODULES.map((m) => (
-                <li key={m} className="border-b border-hair py-3 text-[15px] text-ink-2">
+                <li key={m} className="border-hair text-ink-2 border-b py-3 text-[15px]">
                   {m}
                 </li>
               ))}
             </ul>
-            <p className="mt-5 text-sm text-ink-4">English · Tiếng Việt · 中文 · Español</p>
+            <p className="text-ink-4 mt-5 text-sm">English · Tiếng Việt · 中文 · Español</p>
           </Reveal>
           <Reveal delay={100}>
-            <p className="mb-4 text-[15px] text-ink">
+            <p className="text-ink mb-4 text-[15px]">
               Don&apos;t need it? Turn it off. <Quiet>Even AI.</Quiet>
             </p>
             <FeatureToggles />
@@ -315,13 +316,13 @@ function WorkApp() {
 
 function SelfHosting() {
   return (
-    <section id="self-hosting" className="scroll-mt-16 border-t border-hair bg-[#050505]">
+    <section id="self-hosting" className="border-hair scroll-mt-16 border-t bg-[#050505]">
       <Container className="grid gap-12 py-20 sm:py-24 lg:grid-cols-2 lg:items-center lg:gap-16 [&>*]:min-w-0">
         <Reveal>
           <Title>
             On your server in five minutes. <Quiet>Yours to keep.</Quiet>
           </Title>
-          <p className="mt-4 max-w-[40ch] text-base text-ink-3">Three containers, 2 GB of RAM, MIT licensed. Nothing is sent to us.</p>
+          <p className="text-ink-3 mt-4 max-w-[40ch] text-base">Three containers, 2 GB of RAM, MIT licensed. Nothing is sent to us.</p>
           <div className="mt-8 max-w-[34rem]">
             <CopyCommand command={SITE.install} />
           </div>
@@ -336,7 +337,7 @@ function SelfHosting() {
               <GitHubIcon /> Star on GitHub
             </Button>
             <span className="ml-2">
-              <ArrowLink href="/docs/advanced">Contributor guide</ArrowLink>
+              <ArrowLink href="/docs/contributing">Contributor guide</ArrowLink>
             </span>
           </div>
         </Reveal>
@@ -357,7 +358,7 @@ function Line({ i, children, dim }: { i: number; children: ReactNode; dim?: bool
 }
 /** Output appears line by line once the terminal scrolls into view, like a real session. */
 function Terminal() {
-  const prompt = <span className="text-[#52a8ff] select-none">$ </span>;
+  const prompt = <span className="select-none text-[#52a8ff]">$ </span>;
   const ok = <span className="text-[#45d483]">✓</span>;
   return (
     <div className="overflow-hidden rounded-xl bg-[#0a0a0a] shadow-[0_0_0_1px_#242424,0_40px_80px_-30px_rgba(0,0,0,0.95)]">
@@ -367,18 +368,28 @@ function Terminal() {
         <span className="size-3 rounded-full bg-[#28c840]" />
         <span className="ml-3 font-mono text-xs text-white/45">root@work.example.com</span>
       </div>
-      <Reveal stagger step={130} className="overflow-x-auto px-5 py-5 font-mono text-[12.5px] leading-[1.85] whitespace-pre">
+      <Reveal stagger step={130} className="overflow-x-auto whitespace-pre px-5 py-5 font-mono text-[12.5px] leading-[1.85]">
         <Line i={0}>{prompt}curl -fsSL …/infra/production/install.sh | sh</Line>
-        <Line i={1} dim>Domain: work.example.com</Line>
-        <Line i={2} dim>E-mail for HTTPS: it@example.com</Line>
-        <Line i={3} dim>Generating secrets … done</Line>
-        <Line i={4} dim>Starting postgres, app, caddy …</Line>
+        <Line i={1} dim>
+          Domain: work.example.com
+        </Line>
+        <Line i={2} dim>
+          E-mail for HTTPS: it@example.com
+        </Line>
+        <Line i={3} dim>
+          Generating secrets … done
+        </Line>
+        <Line i={4} dim>
+          Starting postgres, app, caddy …
+        </Line>
         <Line i={5}>
           {ok} Open <span className="text-[#52a8ff]">https://work.example.com/setup</span>
         </Line>
         <Line i={6}> </Line>
         <Line i={7}>{prompt}docker compose ps</Line>
-        <Line i={8} dim>{"SERVICE   IMAGE                         STATUS"}</Line>
+        <Line i={8} dim>
+          {"SERVICE   IMAGE                         STATUS"}
+        </Line>
         <Line i={9}>
           {"postgres  postgres:16.4-alpine          "}
           <span className="text-[#45d483]">healthy</span>

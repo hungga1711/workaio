@@ -2,7 +2,7 @@
 
 The server side of workspace: one process (`server/`) hosting nine modules, each with its own folder, Postgres schema
 and role (in one database), migrations and HTTP API, and the shared packages they build on
-([ADR-0021](../docs/adr/0021-one-server-no-valkey.md)). Modules never import each other's code (lint-enforced); they
+([why](../docs/architecture/decisions.md#one-server-process)). Modules never import each other's code (lint-enforced); they
 talk over HTTP with the caller's principal for reads (handed over in memory) and over events (transactional outbox →
 relay → the consuming modules, same process) for side effects.
 

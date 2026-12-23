@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { workspaceLocale } from "./settings.js";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");

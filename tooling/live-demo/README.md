@@ -23,11 +23,22 @@ npx serve website/out                       # → http://localhost:3000/live-dem
 The clock stands at the moment of the recording, so dates never go stale. Screens the fixtures lack say so.
 English only: the language menu does not switch in the demo.
 
+## Check it
+
+```bash
+node tooling/live-demo/build.mjs && node tooling/live-demo/check.mjs   # --only wide | dark | phone
+```
+
+Opens every screen in a wide window, in the dark theme and on a phone, and lists what a person would call broken:
+JavaScript errors, failed requests, text nobody can read, a page wider than the screen, a raw message key. It is the
+quickest way to see what a change to a shared component did to the other screens. Run it after a UI change; it exits 1
+when it finds something.
+
 ## Record again
 
 On a throwaway database (never one with real data: everything it returns is published): an empty Postgres with
 `infra/local/postgres/init.sql`, the server pointed at it on port 4600 with `SETUP_TOKEN`, `RATE_USER_PER_MIN=100000`,
-then setup (`POST /api/signup`, as `infra/demo/first-run.mjs` does, for Alex Morgan of Sunrise Software),
+then setup (`POST /api/signup` for Alex Morgan of Sunrise Software),
 `SEED_COMPANY=tooling/live-demo/company.mjs SEED_CURRENCY=EUR node tooling/scripts/seed-demo.mjs` (it rewrites
 `.seed-demo.json`), `node tooling/live-demo/seed-extra.mjs` (a Monday reads best; `CLOCK_OFFSET_MS` shifts the recording browser when the
 server and Postgres run on a shifted clock), a plain

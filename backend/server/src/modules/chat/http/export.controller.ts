@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Query, Req } from "@nestjs/common";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
-import { recordAudit, withTransaction } from "@workspace/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { recordAudit, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { assertCanRead, selectMessages } from "../domain.js";
 

@@ -1,8 +1,8 @@
 import { Controller, Get, Inject, Req } from "@nestjs/common";
 import type { Request } from "express";
 import type { Pool } from "pg";
-import { withTransaction } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { withTransaction } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { POOL } from "./identity.controller.js";
 
 /**

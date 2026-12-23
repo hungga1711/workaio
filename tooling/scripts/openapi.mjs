@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes docs/api/openapi.json, the OpenAPI 3.1 document of the public API, from PUBLIC_API in
-// @workspace/contracts (the same schemas the modules parse and the MCP tools use).
+// @workaio/contracts (the same schemas the modules parse and the MCP tools use).
 //
 //   node tooling/scripts/openapi.mjs          rewrite the document
 //   node tooling/scripts/openapi.mjs --check  fail if it is stale (CI)

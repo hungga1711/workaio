@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { AnswerBlock } from "../answer-blocks.js";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import type { Deps } from "../runtime.js";
 import type { ToolUse } from "./client.js";
 import { newState, runToolLoop, toolsFor, type LoopMessage, type LoopResult, type LoopState, type Who } from "./loop.js";

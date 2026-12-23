@@ -3,7 +3,7 @@
 Owner: `backend/server/src/modules/chat`. Channels and DMs, messages with threads, reactions, pins and saves,
 attachments, polls, scheduled messages, thread links and personal status.
 
-Schema `chat` of the `workspace` database; the server connects as `workspace_chat`. Baseline:
+Schema `chat` of the `workaio` database; the server connects as `workspace_chat`. Baseline:
 `backend/server/migrations/chat/001_baseline.sql`; later files in the same folder.
 
 ## Channel aggregate
@@ -148,7 +148,7 @@ cascade. Expired drafts are removed hourly by `chat_collab_prune(lim)` (SECURITY
 `collab-prune`). Presence and live calls are in-memory only (service-kit `kv`).
 
 ### `whiteboard_drafts`, `whiteboard_updates`
-Live whiteboard sessions (`whiteboard-collab.ts`, [ADR-0024](../adr/0024-whiteboards.md)).
+Live whiteboard sessions (`whiteboard-collab.ts`, [why](../architecture/decisions.md#whiteboards-with-excalidraw)).
 `whiteboard_drafts`: `board_id` (PK), `expires_at` (a day after the last activity; index
 `whiteboard_drafts_expires_idx`). `whiteboard_updates`: one Yjs
 update per row (`seq` identity, `u` bytea), FK to the draft, cascade. No base version: the board's snapshot lives in

@@ -39,10 +39,19 @@ scripts/               build-time checks (bundle budget)
   `catalogs.test.ts` rejects keys English lacks and changed `{placeholders}`). Plurals use `_one`/`_other` (Spanish may
   add `_many`). Dates, numbers and money via `useFormat()` / `formatMoney` with the locale, never a hard-coded Intl tag.
 - Accessibility: real buttons/links, labels on inputs, `aria-*` on custom controls; e2e `a11y.spec.ts` runs axe.
+- Four things that broke other screens, each caught by `node tooling/live-demo/check.mjs` (run it after a UI change):
+  - A `grid` holding a line that must not wrap (`truncate`, a title) needs `grid-cols-[minmax(0,1fr)]`: its default
+    column grows to the longest line and the page gets wider than a phone.
+  - White text goes on the `-fill` tones (`bg-ok-fill`, `bg-warn-fill`), not on `bg-ok` / `bg-warn`: those turn pale in
+    the dark theme.
+  - Inside the dark rail (`tone-nav`) `text-ink` is light. Text on a pastel wash there needs a token the rail does not
+    re-point (`text-face-ink` for initials).
+  - "5 minutes ago", "2 days late" and today's date come from `useFormat()` (`lib/now.ts` pins the clock while the
+    browser takes the server's page over); `Date.now()` in a render gives a hydration error on a minute's edge.
 
 ## AI surfaces
 
-- AI-integrated first ([ADR-0028](../../docs/adr/0028-ai-first.md)): AI › Processes, Map and Workflows show before an AI
+- AI-integrated first ([why](../../docs/architecture/decisions.md#ai-integrated-first)): AI › Processes, Map and Workflows show before an AI
   is connected, with what is missing; new AI features need no path without AI. Existing gating below stays.
 - Company AI (assistant, @AI, summaries, translate, task/doc panels, agents) renders only when
   `aiConfigured()` (server, `src/lib/ai.ts`) / `useAiEnabled()` (client, `src/lib/ai-context.tsx`) is true.
@@ -57,7 +66,7 @@ scripts/               build-time checks (bundle budget)
 
 ## Optional features (left out at deploy time)
 
-- The server's `DISABLED_FEATURES` ([ADR-0026](../../docs/adr/0026-deploy-time-feature-flags.md)) leaves out `docs`,
+- The server's `DISABLED_FEATURES` ([why](../../docs/architecture/decisions.md#optional-features-at-deploy-time)) leaves out `docs`,
   `whiteboards`, `calendar`, `time` or `ai`; the web never reads the variable, only the workspace's `features`.
 - A page or layout of such a feature starts with `await requireFeature("docs")` (`src/lib/features.ts`, not-found when
   left out); server code that only needs to know uses `featureOn()`. Admin sections go in `SECTION_FEATURE`
@@ -76,7 +85,8 @@ scripts/               build-time checks (bundle budget)
 ## Commands
 
 ```bash
-pnpm --filter @workspace/web dev          # :3000 against a running backend (Turbopack + warm-up, scripts/dev.mjs; DEV_BUNDLER=webpack to fall back)
-pnpm --filter @workspace/web typecheck && pnpm --filter @workspace/web lint && pnpm --filter @workspace/web test
+pnpm --filter @workaio/web dev          # :3000 against a running backend (Turbopack + warm-up, scripts/dev.mjs; DEV_BUNDLER=webpack to fall back)
+pnpm --filter @workaio/web typecheck && pnpm --filter @workaio/web lint && pnpm --filter @workaio/web test
 cd frontend/web && npx playwright test e2e/<spec>.spec.ts   # needs the stack running
+node tooling/live-demo/build.mjs && node tooling/live-demo/check.mjs   # every screen: wide, dark, phone
 ```

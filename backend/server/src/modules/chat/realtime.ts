@@ -1,8 +1,8 @@
 import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import type { Pool } from "pg";
-import { runWithContext, withTransaction, type Principal, featureDisabled } from "@workspace/shared";
-import { kv, logger, verifyInternalToken } from "@workspace/service-kit";
+import { runWithContext, withTransaction, type Principal, featureDisabled } from "@workaio/shared";
+import { kv, logger, verifyInternalToken } from "@workaio/service-kit";
 import { Collab } from "./collab.js";
 import { WhiteboardCollab } from "./whiteboard-collab.js";
 

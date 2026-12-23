@@ -45,7 +45,7 @@ export async function gw<T>(path: string, init: { method?: string; body?: unknow
   if (!s) redirect(await signInUrl());
   const h = await headers();
   const requestId = requestIdFrom(h.get(REQUEST_ID_HEADER));
-  // The visitor's address, for the gateway's per-IP limits (the public demo counts per IP, not per account).
+  // The visitor's address, for the gateway's per-IP limits.
   const ip = clientIpFrom(h);
   const ua = h.get("user-agent")?.slice(0, 300);
   // The viewer's UI language, chosen as the pages choose it (i18n/server.ts getLocale: their choice, else their

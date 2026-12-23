@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import { LocalStorage, localFilesHandler } from "../src/local-storage.js";
 import { objectKey, storageDriver } from "../src/storage.js";
 

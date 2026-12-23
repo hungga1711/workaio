@@ -6,7 +6,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import pg from "pg";
 import express from "express";
 import { ExpressAdapter } from "@nestjs/platform-express";
-import { moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, searchPool, storageFromEnv } from "@workspace/service-kit";
+import { moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, searchPool, storageFromEnv } from "@workaio/service-kit";
 import { CFG, CHAT_CONTROLLERS, POOL, REALTIME, SEARCH, STORAGE } from "./http/index.js";
 import { Realtime } from "./realtime.js";
 import { CALLS_DEPS, CallsController } from "./calls.js";
@@ -65,8 +65,8 @@ export async function createChatApp(
 
 export function depsFromEnv(): ChatDeps {
   return {
-    pool: new pg.Pool({ connectionString: env("CHAT_DATABASE_URL", "postgres://workspace_chat:app_pw@localhost:5432/workspace"), max: 15 }),
-    searchPool: searchPool(env("CHAT_SEARCH_DATABASE_URL", "postgres://workspace_chat:app_pw@localhost:5432/workspace"), 10),
+    pool: new pg.Pool({ connectionString: env("CHAT_DATABASE_URL", "postgres://workspace_chat:app_pw@localhost:5432/workaio"), max: 15 }),
+    searchPool: searchPool(env("CHAT_SEARCH_DATABASE_URL", "postgres://workspace_chat:app_pw@localhost:5432/workaio"), 10),
     internalSecret: env("INTERNAL_TOKEN_SECRET", "dev-internal-secret-change-me-32bytes!"),
     corsOrigin: env("WEB_ORIGIN", "http://localhost:3000").split(","),
     storage: storageFromEnv(env),

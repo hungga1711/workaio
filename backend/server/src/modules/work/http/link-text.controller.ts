@@ -1,5 +1,5 @@
 import { Controller, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import type { Request } from "express";
 import { z } from "zod";
 import { readLink } from "../workflows/links.js";

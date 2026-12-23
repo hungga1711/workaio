@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import type { EventPayloadInput } from "@workspace/contracts";
+import type { EventPayloadInput } from "@workaio/contracts";
 import { maybeRequestContext, type RequestOrigin } from "./context.js";
 import { newId } from "./ids.js";
 import { appendToOutbox } from "./outbox.js";

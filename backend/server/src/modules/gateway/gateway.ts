@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet, type JWTVerifyGetKey } from "jose";
-import { type DeployFeature, type Principal, featureDisabled, runWithRequestId } from "@workspace/shared";
-import { kv, logger, ServiceCallError, ServiceClient, serviceFetch, signInternalToken, PRINCIPAL_HEADER, requestIdFrom, REQUEST_ID_HEADER } from "@workspace/service-kit";
+import { type DeployFeature, type Principal, featureDisabled, runWithRequestId } from "@workaio/shared";
+import { kv, logger, ServiceCallError, ServiceClient, serviceFetch, signInternalToken, PRINCIPAL_HEADER, requestIdFrom, REQUEST_ID_HEADER } from "@workaio/service-kit";
 import { challenge, MCP_PATH, mountOAuth, openCors, publicBase, type OAuthResolution } from "./oauth.js";
 import { BFF_READ_HEADER, bffReadKey, isBffRead } from "./bff-read.js";
-import { DEMO_LOCKED_BODY, DEMO_LOCKED_PUBLIC, DEMO_ROLES, DEMO_SEED_HEADER, demoLocked, demoSeeding, type DemoConfig, type DemoRole } from "./demo.js";
 
 /**
  * BFF / API gateway.
@@ -36,8 +35,6 @@ export interface GatewayConfig {
   trustProxy?: string;
   /** Serve the OpenAPI document and its viewer at /api/docs (API_DOCS=1). */
   apiDocs?: boolean;
-  /** The public demo (DEMO_MODE=1): quick sign-in, locked admin actions, per-IP limits (demo.ts). */
-  demo?: DemoConfig | null;
   /** Public origins (APP_URL first, then PUBLIC_API_URL) for the MCP OAuth metadata (oauth.ts). */
   publicOrigins?: string[];
 }
@@ -110,24 +107,13 @@ export function createGateway(cfg: GatewayConfig): express.Express {
 
   app.get("/health", (_req, res) => res.json({ ok: true }));
 
-  if (cfg.demo) {
-    const demo = cfg.demo;
-    // Everyone shares three accounts, so the per-user limits do not separate visitors: count per IP as well.
-    app.use("/api", (req: AuthedRequest, res, next) => {
-      const bucket = ssrRead(req) ? (["rl:demo-ip-ssr", demo.perIpPerMinute * 5] as const) : (["rl:demo-ip", demo.perIpPerMinute] as const);
-      if (!demoSeeding(demo, req.header(DEMO_SEED_HEADER)) && !allow(`${bucket[0]}:${req.ip ?? "unknown"}`, bucket[1], 60)) return res.status(429).json({ error: "rate_limited" });
-      next();
-    });
-    app.use(DEMO_LOCKED_PUBLIC, (req: AuthedRequest, res, next) => (demoSeeding(demo, req.header(DEMO_SEED_HEADER)) ? next() : res.status(403).json(DEMO_LOCKED_BODY)));
-  }
-
   // The public API's OpenAPI document and a viewer, only when the admin asks for them (API_DOCS=1). Built from the
   // same schemas the modules parse, on first request.
   if (cfg.apiDocs) {
     let doc: Promise<string> | null = null;
     app.get("/api/docs/openapi.json", async (_req, res, next) => {
       try {
-        doc ??= import("@workspace/contracts/openapi").then(({ buildOpenApi }) => JSON.stringify(buildOpenApi()));
+        doc ??= import("@workaio/contracts/openapi").then(({ buildOpenApi }) => JSON.stringify(buildOpenApi()));
         res.type("application/json").send(await doc);
       } catch (e) {
         next(e);
@@ -217,22 +203,6 @@ export function createGateway(cfg: GatewayConfig): express.Express {
   app.post("/api/auth/mfa", auth("mfa", perIp * 30));
   app.post("/api/auth/refresh", auth("refresh", perIp * 600));
   app.post("/api/auth/logout", auth("logout", perIp * 60));
-
-  // Demo quick sign-in: signs in as one of the seeded accounts without typing its password. The route does not
-  // exist outside the demo, and the passwords never leave the server.
-  app.post("/api/auth/demo", async (req: AuthedRequest, res, next) => {
-    try {
-      if (!cfg.demo) return res.status(404).json({ error: "not found" });
-      const as = (req.body as { as?: unknown } | undefined)?.as;
-      if (typeof as !== "string" || !DEMO_ROLES.includes(as as DemoRole)) return res.status(400).json({ error: "as must be owner, manager or staff" });
-      if (!allow(`rl:auth:demo:${req.ip ?? "unknown"}`, perIp * 3, 3600)) return res.status(429).json({ error: "rate_limited" });
-      const account = cfg.demo.accounts[as as DemoRole];
-      const body = { email: account.email, password: account.password, ip: req.ip ?? null, userAgent: req.header("user-agent")?.slice(0, 300) ?? null };
-      res.json(await cfg.identity.request("POST", "/internal/auth/login", body, undefined, req.requestId));
-    } catch (e) {
-      next(e);
-    }
-  });
 
   // Video meeting links (/meet/abc-defg-hij): anyone with the link may look at the meeting and ask to
   // join as a guest. Codes are unguessable; per-IP limits stop scanning and lobby spam.
@@ -492,8 +462,6 @@ export function createGateway(cfg: GatewayConfig): express.Express {
     if (aiNeeds && req.features && req.features[aiNeeds] !== true) {
       return refuse(404, { error: "ai_off", feature: aiNeeds, message: "AI is switched off for this workspace." });
     }
-    // The public demo refuses the writes that would break it for the next visitor (demo.ts), MCP tools included.
-    if (cfg.demo && demoLocked(method, service, routeKey(path)) && !demoSeeding(cfg.demo, req.header(DEMO_SEED_HEADER))) return refuse(403, DEMO_LOCKED_BODY);
     const base = Object.hasOwn(cfg.services, service) ? cfg.services[service] : undefined;
     if (!base) return refuse(404, { error: "unknown service" });
     // Where the call came from, for the audit trail (ADR 0025): modules stamp it on the events they emit.

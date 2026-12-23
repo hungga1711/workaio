@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { logger, pruneInBatches, scheduleJob } from "@workspace/service-kit";
+import { logger, pruneInBatches, scheduleJob } from "@workaio/service-kit";
 import { CLIENT_ERRORS_DAYS, pruneClientErrors } from "./client-errors.js";
 
 export interface RetentionDays {

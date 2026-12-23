@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { withTransaction, recordAudit, type Principal } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { withTransaction, recordAudit, type Principal } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { departmentOf, type Deps } from "./runtime.js";
 import { listBudgets, percentUsed, SCOPES, setBudget } from "./budgets.js";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVENTS, type KnownEvent } from "@workspace/contracts";
+import { EVENTS, type KnownEvent } from "@workaio/contracts";
 import { MAPPED_TYPES, mapEvent, parseActor, subjectOf, type SubjectState } from "./mapping.js";
 
 const ev = (eventType: string, payload: Record<string, unknown>) => ({ eventType, payload }) as unknown as KnownEvent;

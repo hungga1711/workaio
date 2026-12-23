@@ -18,9 +18,9 @@ import {
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { assertAllowed, emailLayout, logger, mailFrom, requirePrincipal, sendWithSettings, type Mailer } from "@workspace/service-kit";
+import { assertAllowed, emailLayout, logger, mailFrom, requirePrincipal, sendWithSettings, type Mailer } from "@workaio/service-kit";
 import { clearMailSettings, getMailSettings, MAIL_PROVIDERS, saveMailSettings, savedPassword, toMailSettings } from "./mail-settings.js";
-import { authorize, withTransaction } from "@workspace/shared";
+import { authorize, withTransaction } from "@workaio/shared";
 import type { UserDirectory } from "./auth/users.js";
 import { consumeToken, issueToken, mailLocale, mailText, passwordProblem, peekToken, sendInviteEmail, sendAddedEmail, sendResetEmail, type MailLocale } from "./accounts.js";
 import { audit, inContext } from "./repo.js";

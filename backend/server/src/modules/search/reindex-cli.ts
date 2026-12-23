@@ -7,7 +7,7 @@
  * INTERNAL_TOKEN_SECRET and SEARCH_DATABASE_URL (the search schema, as its app role). --recreate also rebuilds the
  * typo-correction vocabulary from scratch.
  */
-import { type FeedPage, moduleUrl, env, SEARCH_REINDEX_PERMISSION, searchPool, ServiceClient } from "@workspace/service-kit";
+import { type FeedPage, moduleUrl, env, SEARCH_REINDEX_PERMISSION, searchPool, ServiceClient } from "@workaio/service-kit";
 import { reindex, type FetchPage } from "./reindex.js";
 
 const args = process.argv.slice(2);
@@ -23,7 +23,7 @@ const fetchPage: FetchPage = (service, kind, after) => clients[service].request<
 try {
   const started = Date.now();
   const result = await reindex({
-    pool: searchPool(env("SEARCH_DATABASE_URL", "postgres://workspace_search:app_pw@localhost:5432/workspace"), 4),
+    pool: searchPool(env("SEARCH_DATABASE_URL", "postgres://workspace_search:app_pw@localhost:5432/workaio"), 4),
     fetchPage,
     recreate: args.includes("--recreate"),
     log: (line) => console.log(line),

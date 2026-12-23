@@ -36,7 +36,8 @@ covers ports, tests, E2E and common problems.
 
 ## Ground rules
 
-- **Every feature works without AI.** AI surfaces hide when no provider is connected; nothing may depend on one.
+- **AI-integrated first.** A new feature may assume a connected AI; what already works without one (chat, tasks,
+  docs, calendar, time) keeps working.
 - **No SaaS concepts.** No billing, plans, seat limits or platform admin. One installation is one company.
 - **Modules stay apart.** Each owns its folder and schema and never imports another's code (`pnpm lint` refuses
   it). Cross-module data goes through the module's API or events.
@@ -57,5 +58,5 @@ pnpm -r test                   # integration tests, needs pnpm infra:up
 For UI changes, add or update a Playwright spec in `frontend/web/e2e/` and include before and after screenshots.
 Write commit messages as one plain sentence about the user-visible change, one logical change per commit.
 
-Going deeper: the [contributor guide](/docs/advanced) covers the system design, code structure, database, events and
-agent workflows, and walks through [a first change](/docs/advanced/first-change) end to end.
+Going deeper: the [design docs](https://github.com/hungga1711/workaio/blob/main/docs/README.md) live with the code: the architecture overview, why it is built
+this way, the database, events, agent workflows and processes.

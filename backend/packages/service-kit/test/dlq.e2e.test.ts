@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import pg from "pg";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import { consumeEvents, EventBus } from "../src/events.js";
 import { replayRequestedDeadLetters } from "../src/dead-letters.js";
 import { listDlq, readDlq, replayDlq } from "../src/ops/dlq.js";
 
 /** The `dlq` tool over ai's dead_events table (dev stack), and the server's job that performs its replays. */
-const SUPER = "postgres://postgres:postgres@localhost:5432/workspace?options=-c%20search_path%3Dai";
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workspace";
+const SUPER = "postgres://postgres:postgres@localhost:5432/workaio?options=-c%20search_path%3Dai";
+const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio";
 const stream = "workspace.ops.probe";
 
 describe("DLQ tool", () => {

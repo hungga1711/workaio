@@ -19,8 +19,8 @@ import {
 import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { authorize, newId, recordAudit, withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { authorize, newId, recordAudit, withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { dropCached } from "./oauth-store.js";
 import { POOL } from "./identity.controller.js";
 import { audit, resolvePrincipal } from "./repo.js";

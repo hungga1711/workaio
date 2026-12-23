@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { logger, secretBox, setMailSettings, type MailSettings } from "@workspace/service-kit";
+import { logger, secretBox, setMailSettings, type MailSettings } from "@workaio/service-kit";
 
 /** The password is sealed with its own derived key (MAIL_SECRET_KEY overrides), like AI connection keys. */
 const box = secretBox("mail-smtp", "MAIL_SECRET_KEY");

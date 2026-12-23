@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cleanOrigin, type Grant, type Principal, type RequestOrigin } from "@workspace/shared";
+import { cleanOrigin, type Grant, type Principal, type RequestOrigin } from "@workaio/shared";
 
 /**
  * The gateway verifies the user's access token (identity's Ed25519 JWT), resolves membership and grants once, then

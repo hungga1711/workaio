@@ -3,9 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { createServer, type Server } from "node:http";
 import type { INestApplication } from "@nestjs/common";
-import { kv, migrate, ServiceClient } from "@workspace/service-kit";
-import { newId } from "@workspace/shared";
-import { http, passwordLogin } from "@workspace/testkit";
+import { kv, migrate, ServiceClient } from "@workaio/service-kit";
+import { newId } from "@workaio/shared";
+import { http, passwordLogin } from "@workaio/testkit";
 import { aiRouteFeature, createGateway, evictAfterChange, requiredFeature } from "../../src/modules/gateway/gateway.js";
 import { createIdentityApp, depsFromEnv as identityDeps } from "../../src/modules/identity/app.js";
 import { createPlatformApp, depsFromEnv as platformDeps } from "../../src/modules/platform/app.js";
@@ -25,8 +25,8 @@ const urlOf = async (a: INestApplication) => (await a.getUrl()).replace("[::1]",
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
   const iDeps = identityDeps();
   identityApp = await createIdentityApp(iDeps);
   await identityApp.listen(0);

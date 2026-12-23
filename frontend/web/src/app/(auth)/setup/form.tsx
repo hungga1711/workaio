@@ -179,20 +179,6 @@ export function SetupForm({ tokenRequired, ai = true, aiDefault = false }: { tok
         {/* A deployment without AI (DISABLED_FEATURES=ai) is the full work app: nothing to choose here. */}
         {ai ? (
           <>
-            {/* What the installation is for: the full work app, or AI Insights only on top of the team's own task tool
-                (Asana, ClickUp, Linear, Jira through task sync). Switchable later in Admin › Settings. */}
-            <fieldset className="border-hairline m-0 grid gap-2 rounded-xl border p-3">
-              <legend className="px-1 text-sm font-medium">{tx("setup.mode")}</legend>
-              {(["full", "insights"] as const).map((m) => (
-                <label key={m} className="flex cursor-pointer items-start gap-2.5 text-sm">
-                  <input type="radio" name="mode" value={m} defaultChecked={(state.fields.mode || "full") === m} className="accent-brand mt-0.5 size-4" />
-                  <span className="grid gap-0.5">
-                    <span className="font-medium">{tx(m === "full" ? "setup.modeFull" : "setup.modeInsights")}</span>
-                    <span className={hint}>{tx(m === "full" ? "setup.modeFullHint" : "setup.modeInsightsHint")}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
             {/* AI is two separate switches, both off by default: the company's own model, and recording what staff do
                 on ChatGPT/Claude/Gemini/Copilot (a form of staff monitoring, so it is a conscious choice, never a default). */}
             <fieldset className="border-hairline m-0 grid gap-2 rounded-xl border p-3">

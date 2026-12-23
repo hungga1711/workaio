@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import { logger, type ServiceClient } from "@workspace/service-kit";
+import { logger, type ServiceClient } from "@workaio/service-kit";
 
 /** Kinds the employee module uses (leave types, job levels, department types). */
 const MASTER_KINDS = ["leave_type", "job_level", "department_type"];

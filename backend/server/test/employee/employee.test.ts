@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, moduleUrl, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workspace/shared";
-import type { EventEnvelope } from "@workspace/contracts";
+import { migrate, moduleUrl, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, runWithContext, withTransaction, type Grant, type Principal } from "@workaio/shared";
+import type { EventEnvelope } from "@workaio/contracts";
 import { handleDelegation } from "../../src/modules/employee/delegations.js";
 import { createEmployeeApp } from "../../src/modules/employee/app.js";
 import { workingDays } from "../../src/modules/employee/days.js";
@@ -39,9 +39,9 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
   app = await createEmployeeApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 5 }),
     internalSecret: SECRET,
   });
   await app.listen(0);
@@ -221,7 +221,7 @@ describe("leave", () => {
       const idNew = `new-${RUN.slice(-5)}`;
       await call(hr, "PUT", `/employees/${idNew}`, { displayName: "Người Mới", managerId: null, hireDate: "2027-07-20" });
       const { grantYearlyLeave } = await import("../../src/modules/employee/leave-grant.js");
-      const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 1 });
+      const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
       expect(await grantYearlyLeave(pool, new Date("2027-01-01T12:00:00Z"))).toBeGreaterThanOrEqual(1);
       expect(await grantYearlyLeave(pool, new Date("2027-01-02T12:00:00Z"))).toBe(0); // idempotent per year
       await pool.end();
@@ -327,8 +327,8 @@ describe("Me views", () => {
 describe("master data projection", () => {
   it("applies newer full snapshots, ignores older ones, heals gaps, and validates leave types", async () => {
     const { applySnapshot, resyncMasterData } = await import("../../src/modules/employee/masterdata.js");
-    const { ServiceClient } = await import("@workspace/service-kit");
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 1 });
+    const { ServiceClient } = await import("@workaio/service-kit");
+    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
     await resyncMasterData(pool, new ServiceClient(moduleUrl("platform"), SECRET, "test", []));
     const kind = `test_kind_${RUN.slice(-6).toLowerCase()}`;
     const c = await pool.connect();
@@ -386,7 +386,7 @@ describe("offboarding handover (HR side)", () => {
 
 describe("leave approvals follow out-of-office delegation", () => {
   it("routes new leave to the manager's delegate, who may decide it; never to the requester", async () => {
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
     const id = (s: string) => `${s}-d${RUN.slice(-5)}`;
     await call(hr, "PUT", `/employees/${id("boss")}`, { displayName: "Sếp", managerId: null });
     await call(hr, "PUT", `/employees/${id("vice")}`, { displayName: "Phó", managerId: id("boss") });
@@ -429,7 +429,7 @@ describe("leave approvals follow out-of-office delegation", () => {
 
 describe("monthly attendance report (HR)", () => {
   it("counts days, hours, missing check-outs and approved leave per employee; HR only", async () => {
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
     const id = (s: string) => `${s}-r${RUN.slice(-5)}`;
     await call(hr, "PUT", `/employees/${id("an")}`, { displayName: "An Báo Cáo", managerId: null });
     await runWithContext({ actorId: "test", requestId: newId() }, () =>
@@ -499,7 +499,7 @@ describe("attendance: shifts, overnight and self-service corrections", () => {
     expect(out.body.id).toBe(first.body.id);
     expect((await call(who, "POST", "/attendance/check-in")).status).toBe(201); // a second entry the same day
     await call(who, "POST", "/attendance/check-out");
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
     const openSince = (hours: number) =>
       runWithContext({ actorId: "test", requestId: newId() }, () =>
         withTransaction(pool, (c) =>
@@ -592,7 +592,7 @@ describe("leave balances for everyone (HR)", () => {
     await call(hr, "PUT", `/employees/${id("junior")}`, { displayName: "Mới Vào", managerId: null, hireDate: "2024-06-01" });
     await call(hr, "PUT", `/leave/balances/${id("junior")}`, { type: "annual", year: 2026, entitledDays: 12 });
     await runWithContext({ actorId: "test", requestId: newId() }, async () => {
-      const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 1 });
+      const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
       await withTransaction(pool, (c) => c.query("UPDATE leave_balances SET used_days = 9 WHERE user_id = $1 AND year = 2026", [id("junior")]));
       await pool.end();
     });

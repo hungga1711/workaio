@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { newId, type Principal } from "@workspace/shared";
+import { newId, type Principal } from "@workaio/shared";
 import { activity, emit, requireAny } from "./common.js";
 import { Conflict, Invalid, NotFound } from "./errors.js";
 import { assertNotSynced, atRisk, canReadTask, eventPayload, getTask, TASK_COLS, taskDto, taskResources, type TaskRow } from "./tasks.js";

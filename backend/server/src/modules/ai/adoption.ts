@@ -1,17 +1,50 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, Inject, Post, Query, Req } from "@nestjs/common";
 import { z } from "zod";
 import type { Request } from "express";
-import { withTransaction, type Principal } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { withTransaction, type Principal } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { aiAudience } from "./audience.js";
 import { aiSinceSql, aiUsers } from "./metrics.js";
 import { guardAi } from "./budgets.js";
 import { helpfulScore } from "./capability.js";
 import { classifyTopic, TOPICS, words, type Topic } from "./insight.js";
-import type { TeamPerson } from "./progress-brief.js";
 import { assistSystem } from "./prompts.js";
 import { meteredGenerate, parseJson, replyLanguage, untrusted, type Deps } from "./runtime.js";
+
+/** A person as work's Follow-up shows them to the caller (GET /followup/team, /followup/me). */
+export interface TaskLine {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  dueAt: string | null;
+  updatedAt?: string;
+  overdue?: boolean;
+  stale?: boolean;
+  atRisk?: boolean;
+  blockedReason?: string | null;
+  progress?: number | null;
+  lastNote?: { text: string };
+  /** Times AI helped with this task (work's task_ai_assists), when it has. */
+  aiAssists?: number;
+}
+export interface TeamPerson {
+  userId: string;
+  displayName: string;
+  title?: string | null;
+  department?: string | null;
+  open: number;
+  overdue: number;
+  stale: number;
+  blocked: number;
+  atRisk: number;
+  done7: number;
+  doneWeeks?: number[];
+  onTimeRate: number | null;
+  lastActivityAt: string | null;
+  tasks: TaskLine[];
+}
 
 /**
  * AI › Áp dụng AI, the suggestions: which kinds of work people do a lot of without AI, where AI tends to help.

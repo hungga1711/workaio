@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Req } from "@nestjs/common";
-import { withTransaction } from "@workspace/shared";
+import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 import {
@@ -23,7 +23,7 @@ import {
 
 import { WorkControllerBase } from "./base.controller.js";
 import { guard, guestAccess, member } from "./common.js";
-import { parse } from "@workspace/service-kit";
+import { parse } from "@workaio/service-kit";
 
 /** Video meetings (LiveKit rooms, recordings, guest access through the gateway). */
 @Controller()

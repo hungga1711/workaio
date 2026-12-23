@@ -219,8 +219,8 @@ export function MeetingView({
     <div className="@container max-w-[1120px]">
       {/* The top bar shows "Lịch / <meeting>"; the page keeps the meeting's name as its h1. */}
       {!peek ? <ScreenCrumb label={e.title} /> : null}
-      <div className="@4xl:grid-cols-[minmax(0,1fr)_300px] grid gap-8">
-        <div className="grid min-w-0 content-start gap-6">
+      <div className="@4xl:grid-cols-[minmax(0,1fr)_300px] grid grid-cols-[minmax(0,1fr)] gap-8">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
           <div>
             {e.code && !peek ? <p className="text-ink-2 m-0 mb-1 text-xs font-medium uppercase tabular-nums tracking-[0.08em]">{e.code}</p> : null}
             <h1 className={cx("font-display text-ink m-0 text-balance font-semibold tracking-[-0.035em]", peek ? "text-2xl/8" : "text-[28px]/[1.2] max-sm:text-2xl/8")}>
@@ -347,7 +347,10 @@ export function MeetingView({
                       type="button"
                       onClick={() => void toggle(t)}
                       aria-label={t.status === "done" ? tx("work.meetingview.mo_lai", { p0: t.title }) : tx("work.meetingview.hoan_thanh", { p0: t.title })}
-                      className={cx("grid size-[18px] shrink-0 place-items-center rounded-full border", t.status === "done" ? "border-ok bg-ok text-white" : "border-ink-2/60")}
+                      className={cx(
+                        "grid size-[18px] shrink-0 place-items-center rounded-full border",
+                        t.status === "done" ? "border-ok-fill bg-ok-fill text-white" : "border-ink-2/60",
+                      )}
                     >
                       {t.status === "done" ? <CheckIcon className="size-3" /> : null}
                     </button>

@@ -3,6 +3,13 @@
 Releases are images tagged by version (`ghcr.io/hungga1711/workaio:1.0.0`); read the release notes
 (`CHANGELOG.md`) for anything to do by hand before upgrading.
 
+**Coming from a release before 1.2.** The compose project was `workspace-prod` and the database `workspace`; both are
+`workaio` on a new installation. Yours keeps its names: `upgrade.sh` (and `install.sh`, `backup.sh`) find the old
+volumes and write `COMPOSE_PROJECT_NAME=workspace-prod` and `PG_DATABASE=workspace` into `.env` before anything else.
+If you run `docker compose` by hand after replacing `docker-compose.yml`, add those two lines to `.env` first:
+without them compose starts a new, empty project next to your data (nothing is deleted; add the lines and
+`docker compose up -d` again). `WORKSPACE_IMAGE` in `.env` is still read; the setting is now `WORKAIO_IMAGE`.
+
 ## With upgrade.sh (recommended)
 
 In `infra/production/`:
@@ -11,12 +18,12 @@ In `infra/production/`:
 ./upgrade.sh 1.0.0
 ```
 
-A bare tag keeps the repository of `WORKSPACE_IMAGE` in `.env` (`ghcr.io/hungga1711/workaio` after `install.sh`);
-pass a full reference (`ghcr.io/hungga1711/workaio:1.0.0`) when `.env` points at a locally built `workspace:local`.
+A bare tag keeps the repository of `WORKAIO_IMAGE` in `.env` (`ghcr.io/hungga1711/workaio` after `install.sh`);
+pass a full reference (`ghcr.io/hungga1711/workaio:1.0.0`) when `.env` points at a locally built `workaio:local`.
 
 1. `backup.sh` into `./backups` (skip with `--no-backup`).
 2. Pulls the new image. If that fails, nothing has changed.
-3. Writes `WORKSPACE_IMAGE` in `.env`.
+3. Writes `WORKAIO_IMAGE` in `.env`.
 4. Runs the migrations (`docker compose run --rm --no-deps app migrate`).
 5. Restarts the app on the new image (`docker compose up -d`).
 6. Waits up to 5 minutes for `app` to report healthy.
@@ -44,7 +51,7 @@ docker compose down -v                          # deletes the volumes of this in
 
 ## Built from source
 
-Installations that build the image (`WORKSPACE_IMAGE=workspace:local`):
+Installations that build the image (`WORKAIO_IMAGE=workaio:local`):
 
 ```bash
 ./backup.sh
@@ -52,8 +59,8 @@ git pull && docker compose build
 docker compose up -d       # the app restarts on the new image, migrating before it serves
 ```
 
-Tag the old image first (`docker tag workspace:local workspace:previous`) to keep a roll-back target:
-`./upgrade.sh workspace:previous`.
+Tag the old image first (`docker tag workaio:local workaio:previous`) to keep a roll-back target:
+`./upgrade.sh workaio:previous`.
 
 ## Schedule
 

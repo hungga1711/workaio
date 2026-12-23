@@ -21,6 +21,9 @@
   --frame: #f3f5fa;
   --panel-edge: rgb(15 23 42 / 0.07); /* the panel's 1px border */
   --ink: #0f172a; /* slate, softer than black */
+  /* Initials on a face's pastel wash. Its own token: the dark rail (tone-nav) re-points --ink to a light colour but
+     the washes stay as the theme made them, so a face keeps the theme's ink wherever it is drawn. */
+  --face-ink: #0f172a;
   --ink-soft: #334155;
   --ink-2: #5a6478; /* 5.9:1 on white, 5.5:1 on the canvas */
   --hairline: #e3e7ef;
@@ -147,6 +150,7 @@
   --frame: #0f121a;
   --panel-edge: rgb(255 255 255 / 0.06);
   --ink: #fafafa;
+  --face-ink: #fafafa;
   --ink-soft: #d4d4d4;
   --ink-2: #a3a3a3;
   --hairline: #262b38;
@@ -287,6 +291,7 @@
   --color-frame: var(--frame);
   --color-panel-edge: var(--panel-edge);
   --color-ink: var(--ink);
+  --color-face-ink: var(--face-ink);
   --color-ink-soft: var(--ink-soft);
   --color-ink-2: var(--ink-2);
   --color-hairline: var(--hairline);

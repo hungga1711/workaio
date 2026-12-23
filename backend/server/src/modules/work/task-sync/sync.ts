@@ -1,5 +1,5 @@
-import { newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { logger, secretBox } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { logger, secretBox } from "@workaio/service-kit";
 import type { Pool, PoolClient } from "pg";
 import { emit } from "../common.js";
 import { createProject } from "../projects.js";

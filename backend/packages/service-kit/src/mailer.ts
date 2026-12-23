@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import nodemailer, { type Transporter } from "nodemailer";
-import { currentRequestId } from "@workspace/shared";
+import { currentRequestId } from "@workaio/shared";
 import { logger } from "./logger.js";
 
 /**

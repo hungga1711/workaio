@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, ForbiddenException, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed } from "@workspace/service-kit";
-import { authorize, withTransaction, type Principal } from "@workspace/shared";
+import { assertAllowed } from "@workaio/service-kit";
+import { authorize, withTransaction, type Principal } from "@workaio/shared";
 import type { Request } from "express";
 import { seesEveryone, type Person } from "../followup.js";
 import { resolveRef } from "../ref.js";

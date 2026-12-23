@@ -3,7 +3,7 @@ import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import pg from "pg";
-import { moduleUrl, env, principalMiddleware, ErrorFilter, ServiceClient } from "@workspace/service-kit";
+import { moduleUrl, env, principalMiddleware, ErrorFilter, ServiceClient } from "@workaio/service-kit";
 import { IDENTITY, POOL } from "./common.js";
 import { PlatformController } from "./platform.controller.js";
 import { AttentionController } from "./attention.js";
@@ -45,7 +45,7 @@ export async function createPlatformApp(deps: PlatformDeps): Promise<INestApplic
 export function depsFromEnv(): PlatformDeps {
   const secret = env("INTERNAL_TOKEN_SECRET", "dev-internal-secret-change-me-32bytes!");
   return {
-    pool: new pg.Pool({ connectionString: env("PLATFORM_DATABASE_URL", "postgres://workspace_platform:app_pw@localhost:5432/workspace"), max: 10 }),
+    pool: new pg.Pool({ connectionString: env("PLATFORM_DATABASE_URL", "postgres://workspace_platform:app_pw@localhost:5432/workaio"), max: 10 }),
     identity: new ServiceClient(moduleUrl("identity"), secret, "platform", [
       { permission: "workspace.provision", scope: "PLATFORM" },
       { permission: "principal.resolve", scope: "PLATFORM" },

@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { newId, withTransaction } from "@workspace/shared";
+import { newId, withTransaction } from "@workaio/shared";
 import { pruneDeadEvents, pruneProcessedEvents, runExclusive, scheduleJob } from "../src/jobs.js";
 
 // Without useJobLocks(): transaction-level locks on the module pool, the path that stays safe behind PgBouncer.
-const pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workspace", max: 4 });
+const pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio", max: 4 });
 afterAll(() => pool.end());
 
 describe("runExclusive", () => {
@@ -52,7 +52,7 @@ describe("scheduleJob", () => {
 
 describe("pruneProcessedEvents", () => {
   it("deletes ledger rows past retention and keeps recent ones", async () => {
-    const owner = new pg.Client({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workspace?options=-c%20search_path%3Dhome" });
+    const owner = new pg.Client({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workaio?options=-c%20search_path%3Dhome" });
     await owner.connect();
     const consumer = `test-prune-${newId()}`;
     const [t1, t2] = [newId(), newId()];
@@ -78,7 +78,7 @@ describe("pruneProcessedEvents", () => {
 
 describe("pruneDeadEvents", () => {
   it("drops dead letters older than the retention, through the owner connection as the maintenance role", async () => {
-    const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workspace";
+    const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio";
     const owner = new pg.Client({ connectionString: `${OWNER}?options=-c%20search_path%3Dhome` });
     await owner.connect();
     const consumer = `test-dead-${newId()}`;

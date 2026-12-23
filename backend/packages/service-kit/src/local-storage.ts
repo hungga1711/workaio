@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { dirname, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { inlineSafe } from "@workspace/shared";
+import { inlineSafe } from "@workaio/shared";
 import type { ObjectStorage } from "./storage.js";
 
 /**

@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import { relatedForTask, type Related } from "./related.js";
 import type { TaskRow } from "./tasks.js";
 

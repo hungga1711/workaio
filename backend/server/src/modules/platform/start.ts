@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import type { RequestListener } from "node:http";
-import { envInt, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, startConsumer, startEvents, type ModuleContext } from "@workspace/service-kit";
+import { envInt, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, startConsumer, startEvents, type ModuleContext } from "@workaio/service-kit";
 import { createPlatformApp, depsFromEnv } from "./app.js";
 import { deliverDue, enqueueWebhookDeliveries, WEBHOOK_TOPICS } from "./webhooks.js";
 import { announceSetupToken } from "./setup-token.js";
 import { scheduleRetention } from "./retention.js";
 import { startAuditConsumer } from "./audit/trail.js";
-import { CONSUMER_GROUPS } from "@workspace/contracts";
+import { CONSUMER_GROUPS } from "@workaio/contracts";
 
 /** Platform: the workspace, first-run setup, settings, modules, outbound webhooks (schema `platform`). */
 export async function startPlatform(ctx: ModuleContext): Promise<RequestListener> {

@@ -2,8 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { PASSWORD, setupWorkspace } from "./helpers";
 
 /**
- * AI, its own destination: Tiến độ shows a manager who needs attention (late work) and lets them nudge with their own
- * words; Áp dụng AI suggests where AI could help from the work's titles; staff see only their own work in both.
+ * AI, its own destination: it opens on Processes; Áp dụng AI suggests where AI could help from the work's titles.
  */
 const run = Date.now().toString(36);
 const api = (p: Page, path: string, method = "GET", data?: unknown) =>
@@ -21,7 +20,7 @@ const login = async (browser: Browser, email: string) => {
   return p;
 };
 
-test("AI › Tiến độ and Áp dụng AI work from the team's tasks", async ({ browser }) => {
+test("AI opens on Processes and Áp dụng AI works from the team's tasks", async ({ browser }) => {
   test.setTimeout(240_000);
   const owner = await (await browser.newContext()).newPage();
   await setupWorkspace(owner, { company: `Hub ${run}`, name: "Trần Minh Hưng", email: `hub-${run}@example.com` });
@@ -46,13 +45,7 @@ test("AI › Tiến độ and Áp dụng AI work from the team's tasks", async (
 
   const lanPage = await login(browser, `lan-${run}@example.com`);
   await lanPage.goto("/app/ai");
-  await expect(lanPage).toHaveURL(/\/app\/ai\/progress/);
-  const row = lanPage.getByTestId("ai-attention").getByRole("listitem").filter({ hasText: "Võ Minh" });
-  await expect(row.getByText("3 việc trễ")).toBeVisible();
-  await row.getByRole("button", { name: "Nhắc" }).click();
-  await row.getByRole("textbox").fill("Minh ơi, mấy việc này cần mình hỗ trợ gì không?");
-  await row.getByRole("button", { name: "Gửi lời nhắc" }).click();
-  await expect(row.getByText("Đã nhắc")).toBeVisible();
+  await expect(lanPage).toHaveURL(/\/app\/ai\/processes/);
 
   await lanPage.getByRole("link", { name: "Áp dụng AI" }).click();
   await expect(lanPage).toHaveURL(/\/app\/ai\/adoption/);
@@ -63,12 +56,4 @@ test("AI › Tiến độ and Áp dụng AI work from the team's tasks", async (
   await expect(suggested).toContainText("Soạn thông báo nghỉ lễ");
   // Whose task it is: the row carries the person's avatar (their name is its tooltip).
   await expect(suggested.getByTitle("Võ Minh").first()).toBeVisible();
-
-  // Staff: their own work only, no nudges.
-  const minhPage = await login(browser, `minh-${run}@example.com`);
-  const own = await (await api(minhPage, "ai/progress/brief")).json();
-  expect(own.scope).toBe("self");
-  expect(own.attention[0].reasons[0]).toMatchObject({ kind: "overdue", count: 3 });
-  await minhPage.goto("/app/ai/progress");
-  await expect(minhPage.getByRole("button", { name: "Nhắc" })).toHaveCount(0);
 });

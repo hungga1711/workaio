@@ -39,8 +39,6 @@ const MANIFESTS = [
   "backend/packages/service-kit/package.json",
   "backend/packages/testkit/package.json",
   "frontend/web/package.json",
-  "frontend/desktop/package.json",
-  "frontend/desktop/src-tauri/tauri.conf.json",
   "frontend/browser-extension/manifest.json",
   "tooling/tsconfig/package.json",
   "website/package.json",
@@ -84,8 +82,6 @@ for (const f of next === current ? [] : VERSION_STRINGS) {
   if (!text.includes(`"${current}"`)) die(`${f} does not name version ${current}`);
   writeFileSync(join(root, f), text.replaceAll(`"${current}"`, `"${next}"`));
 }
-if (next !== current) bumpCargo("frontend/desktop/src-tauri/Cargo.toml", /(\[package\][\s\S]*?\nversion = ")([^"]+)"/);
-if (next !== current) bumpCargo("frontend/desktop/src-tauri/Cargo.lock", /(name = "workspace-desktop"\nversion = ")([^"]+)"/);
 console.log(next);
 
 function nextVersion(v, how) {
@@ -131,15 +127,6 @@ function commitList(since) {
 
 function rank(k) {
   return k === "Other" ? 2 : k === "Dependencies" ? 3 : 1;
-}
-
-function bumpCargo(f, re) {
-  if (!existsSync(join(root, f))) return;
-  const text = read(f);
-  writeFileSync(
-    join(root, f),
-    text.replace(re, (_, head, v) => (v === current ? `${head}${next}"` : die(`${f} is at ${v}, not ${current}`))),
-  );
 }
 
 function esc(s) {

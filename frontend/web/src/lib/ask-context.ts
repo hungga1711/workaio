@@ -53,7 +53,7 @@ export function refFromPath(pathname: string, search: string, label: string): As
   if (area === "work" && kind === "people" && id) return { kind: "person", id, label: named };
   if (area === "me" && kind === "people" && q.get("u")) return { kind: "person", id: q.get("u")!, label: named };
   if (area === "ai" && kind === "workflows" && isRef(id)) return { kind: "workflow", id, label: named };
-  if (area === "ai" && (kind === "progress" || kind === "adoption" || kind === "insights")) return { kind: "report", id: kind, label: named };
+  if (area === "ai" && (kind === "processes" || kind === "adoption" || kind === "insights")) return { kind: "report", id: kind, label: named };
   if (area === "chat" && kind === "m" && id && ID.test(id)) return { kind: "message", id, label: named };
   if (area === "chat" && kind && ID.test(kind)) {
     const thread = q.get("thread");

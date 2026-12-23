@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
-import type { Principal } from "@workspace/shared";
+import type { Principal } from "@workaio/shared";
 import type { AskQuestion } from "./agent-ask.js";
 import { Conflict, NotFound } from "./errors.js";
 import { answerRun, approveRun, canAnswer, canApprove, type Engine, type RunRow } from "./workflows.js";

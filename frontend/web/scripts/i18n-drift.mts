@@ -1,5 +1,5 @@
 /**
- * Translation drift check (pnpm --filter @workspace/web i18n:drift).
+ * Translation drift check (pnpm --filter @workaio/web i18n:drift).
  *
  *   i18n:drift                      list stale and untracked translations; exit 1 when any is stale
  *   i18n:drift --accept es          after reviewing: record today's English for every Spanish string

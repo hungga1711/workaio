@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import { newId } from "@workspace/shared";
-import { kv, type MemoryKv } from "@workspace/service-kit";
+import { newId } from "@workaio/shared";
+import { kv, type MemoryKv } from "@workaio/service-kit";
 import { checkPassword, hashPassword } from "./passwords.js";
 import { revokeUserGrants } from "../oauth-store.js";
 

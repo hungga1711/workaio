@@ -149,8 +149,9 @@ function criticalSet(tasks: GanttTask[], deps: GanttDep[]): Set<string> {
 const STATUS_BAR: Record<string, string> = {
   todo: "bg-ink-2/35",
   in_progress: "bg-accent",
-  review: "bg-warn",
-  done: "bg-ok/70",
+  // The -fill tones keep white text readable in both themes (warn and ok turn pale in the dark one).
+  review: "bg-warn-fill",
+  done: "bg-ok-fill/70",
 };
 
 export function GanttView({

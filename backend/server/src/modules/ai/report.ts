@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Get, Inject, Put, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { newId, runWithContext, withTransaction, workspaceTimeZone, recordAudit, type Principal } from "@workspace/shared";
-import { assertAllowed, emailLayout, env, logger, mailConfigured, requirePrincipal, type Mailer } from "@workspace/service-kit";
+import { newId, runWithContext, withTransaction, workspaceTimeZone, recordAudit, type Principal } from "@workaio/shared";
+import { assertAllowed, emailLayout, env, logger, mailConfigured, requirePrincipal, type Mailer } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { aiAudience, type Person } from "./audience.js";
 import { capabilityMap, helpfulScore, type UseStats } from "./capability.js";

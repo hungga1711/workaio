@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_TIME_ZONE, featureDisabled } from "@workspace/shared";
+import { DEFAULT_TIME_ZONE, featureDisabled } from "@workaio/shared";
 import { ToolProblem, type Source, type Tool, type ToolContext } from "./tools.js";
 import { en, enc, str, taskSource, work, type Say, type Write } from "./workspace-kit.js";
 import { freeToday, rankTasks, slotTasks, type PlanTask, type Ranked, type Why } from "./assist-plan.js";

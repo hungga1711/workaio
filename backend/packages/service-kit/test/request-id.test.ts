@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Body, Controller, Get, MiddlewareConsumer, Post, Module, NestModule, NotFoundException, Req, type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { Request } from "express";
-import { currentRequestId, newId, type Principal } from "@workspace/shared";
+import { currentRequestId, newId, type Principal } from "@workaio/shared";
 import { ErrorFilter, principalMiddleware } from "../src/nest.js";
 import { PRINCIPAL_HEADER, signInternalToken } from "../src/internal-token.js";
 import { runJob } from "../src/request-id.js";

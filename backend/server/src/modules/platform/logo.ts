@@ -2,8 +2,8 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, N
 import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { getRequestContext, withTransaction } from "@workspace/shared";
-import { assertAllowed, requirePrincipal } from "@workspace/service-kit";
+import { getRequestContext, withTransaction } from "@workaio/shared";
+import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
 import { readWorkspaceConfig } from "./config.js";
 import { POOL, audit, emit } from "./common.js";
 

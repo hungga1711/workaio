@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { PRINCIPAL_HEADER, ServiceClient, signInternalToken } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createAiApp } from "../../src/modules/ai/app.js";
 import { gatewayFromEnv } from "../../src/modules/ai/gateway.js";
 import { aiStatus, isGenerativeRoute } from "../../src/modules/ai/status.js";

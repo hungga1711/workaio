@@ -1,8 +1,8 @@
 import { Body, Controller, HttpCode, HttpException, Inject, Post, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import type { Principal } from "@workspace/shared";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
+import type { Principal } from "@workaio/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { meteredGenerate, parseJson, replyLanguage, untrusted, type Deps } from "./runtime.js";
 import { assistSystem as ask } from "./prompts.js";
 import { guardAi } from "./budgets.js";

@@ -25,7 +25,7 @@ export async function renderMe(tab: MeTab) {
   const [me, ws, toApprove, departments, people, session] = await Promise.all([
     // A failed read (a restart, the rate limit after a burst) shows "couldn't load" in place, never the crash page.
     gw<MeData>("/api/employee/me").catch(() => null),
-    gw<{ features: Record<string, boolean>; config?: { desktopDownloadUrl?: string | null } }>("/api/platform/workspace").catch(none({ features: {} as Record<string, boolean> })),
+    gw<{ features: Record<string, boolean> }>("/api/platform/workspace").catch(none({ features: {} as Record<string, boolean> })),
     gw<{ requests: LeaveRequest[] }>("/api/employee/leave?role=approver").catch(none({ requests: [] as LeaveRequest[] })),
     gw<{ departments: { id: string; name: string; headId: string | null; members: number }[] }>("/api/employee/departments").catch(
       none({ departments: [] as { id: string; name: string; headId: string | null; members: number }[] }),
@@ -42,7 +42,6 @@ export async function renderMe(tab: MeTab) {
     email: session?.email ?? null,
     givenName: session?.givenName ?? "",
     meFailed: !me,
-    desktopDownload: ("config" in ws ? ws.config?.desktopDownloadUrl : null) ?? null,
   };
   let mine: LeaveRequest[] = [];
   if (group === "time" && ws.features.attendance) {

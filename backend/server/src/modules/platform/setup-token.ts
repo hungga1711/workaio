@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { logger } from "@workspace/service-kit";
+import { logger } from "@workaio/service-kit";
 
 /**
  * First-run setup is "whoever gets there first becomes the owner": on a server that is reachable before the

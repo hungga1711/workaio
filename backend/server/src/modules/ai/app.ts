@@ -4,7 +4,7 @@ import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import pg from "pg";
-import { env, ErrorFilter, moduleUrl, principalMiddleware, ServiceClient, type ModuleName } from "@workspace/service-kit";
+import { env, ErrorFilter, moduleUrl, principalMiddleware, ServiceClient, type ModuleName } from "@workaio/service-kit";
 import { AiController, DEPS } from "./ai.controller.js";
 import { AssistController } from "./assist.js";
 import { ActivityController } from "./activity.js";
@@ -22,7 +22,6 @@ import { AttentionController } from "./attention.js";
 import { ImportsController } from "./imports.js";
 import { ReportController } from "./report.js";
 import { WhiteboardAiController } from "./whiteboard.js";
-import { ProgressBriefController } from "./progress-brief.js";
 import { AdoptionController } from "./adoption.js";
 import { AdoptionPeopleController } from "./adoption-people.js";
 import { SpendModelsController } from "./spend-models.js";
@@ -55,7 +54,6 @@ export async function createAiApp(deps: Deps, internalSecret: string): Promise<I
       ImportsController,
       ReportController,
       WhiteboardAiController,
-      ProgressBriefController,
       AdoptionController,
       AdoptionPeopleController,
       SpendModelsController,
@@ -86,7 +84,7 @@ export async function createAiApp(deps: Deps, internalSecret: string): Promise<I
 /** Without an injected provider, the workspace gateway: env vendors plus the connections set in Admin › AI. */
 export function depsFromEnv(provider?: ModelProvider): { deps: Deps; secret: string } {
   const secret = env("INTERNAL_TOKEN_SECRET", "dev-internal-secret-change-me-32bytes!");
-  const pool = new pg.Pool({ connectionString: env("AI_DATABASE_URL", "postgres://workspace_ai:app_pw@localhost:5432/workspace"), max: 10 });
+  const pool = new pg.Pool({ connectionString: env("AI_DATABASE_URL", "postgres://workspace_ai:app_pw@localhost:5432/workaio"), max: 10 });
   const svc = (name: ModuleName, grants: { permission: string; scope: "PLATFORM" }[] = []) => new ServiceClient(moduleUrl(name), secret, "ai", grants);
   return {
     secret,

@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/server",
+  "name": "@workaio/server",
   "description": "The backend: one process hosting every module (gateway, identity, platform, search, chat, home, work, employee, ai), each with its own folder, schema, role, migrations and HTTP API",
   "license": "MIT",
   "version": "1.1.1",
@@ -20,9 +20,9 @@
     "@nestjs/common": "10.4.22",
     "@nestjs/core": "10.4.22",
     "@nestjs/platform-express": "10.4.22",
-    "@workspace/contracts": "workspace:*",
-    "@workspace/service-kit": "workspace:*",
-    "@workspace/shared": "workspace:*",
+    "@workaio/contracts": "workspace:*",
+    "@workaio/service-kit": "workspace:*",
+    "@workaio/shared": "workspace:*",
     "bcrypt": "6.0.0",
     "docx": "9.15.4",
     "express": "4.22.3",
@@ -49,8 +49,8 @@
     "@types/pg": "8.23.1",
     "@types/sanitize-html": "2.16.2",
     "@types/web-push": "3.6.4",
-    "@workspace/testkit": "workspace:*",
-    "@workspace/tsconfig": "workspace:*",
+    "@workaio/testkit": "workspace:*",
+    "@workaio/tsconfig": "workspace:*",
     "socket.io-client": "4.8.4"
   }
 }

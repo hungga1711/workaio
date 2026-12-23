@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workspace/service-kit";
-import { newId, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER } from "@workaio/service-kit";
+import { newId, type Principal } from "@workaio/shared";
 import { createChatApp, depsFromEnv } from "../../src/modules/chat/app.js";
 import { resetTestDatabase } from "../test-db.js";
 import pg from "pg";
 
 /** The reads behind the AI's chat tools: a channel since last read or a time, and questions nobody answered. */
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const DB = "postgres://workspace_owner:owner_pw@localhost:5432/workspace_test?options=-c%20search_path%3Dchat";
+const DB = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat";
 const EMP = ["channel.create", "channel.read", "message.post", "message.read"].map((permission) => ({ permission, scope: "WORKSPACE" as const }));
 const user = (id: string): Principal => ({ type: "user", id, teamIds: [], departmentId: null, grants: EMP });
 const minh = user("minh");
@@ -34,7 +34,7 @@ const age = (id: string, hours: number) => owner.query("UPDATE messages SET crea
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
   owner = new pg.Client(DB);
   await owner.connect();
   for (const u of ["minh", "lan", "huy"]) await owner.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [u]);

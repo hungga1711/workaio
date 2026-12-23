@@ -4,7 +4,7 @@ set -e
 
 usage() {
   cat <<'EOF'
-workspace image. Usage: docker run [options] workspace <command>
+Workaio image. Usage: docker run [options] workaio <command>
 
   Run (each listens on PORT, default in brackets):
     app         migrate, then the server and the web app in this one container (the default setup)
@@ -17,6 +17,9 @@ workspace image. Usage: docker run [options] workspace <command>
     migrate     apply every module's migrations to its schema (MIGRATE_DATABASE_URL, else OWNER_DATABASE_URL)
     dlq         events the server gave up on: dlq list | show [<group>] | replay <group> (MIGRATE_DATABASE_URL)
     reindex     rebuild the search index from the modules' data [--recreate]
+    seed-demo   fill a new installation with a sample company (people, projects, eight weeks of work and AI use),
+                as the owner created at /setup: SEED_OWNER_EMAIL, SEED_OWNER_PASSWORD. For trying it, not for a
+                company's real workspace.
 
   Anything else is executed as a command (e.g. `sh`).
   Configuration: infra/production/.env.example and infra/production/README.md.
@@ -37,9 +40,6 @@ init_secrets() {
     # 32 random bytes as hex: URL-safe, since the passwords end up inside connection URLs.
     printf '%s=%s\n' "$name" "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')" >> "$SECRETS_FILE"
   done
-  # The one-click templates mount this volume as Postgres' init directory and a second one as Caddy's /etc/caddy.
-  cp /app/infra/bootstrap/postgres-init.sh "$(dirname "$SECRETS_FILE")/00-workspace-init.sh" 2> /dev/null || true
-  [ -z "${PROXY_CONF_DIR:-}" ] || cp /app/infra/bootstrap/Caddyfile "$PROXY_CONF_DIR/Caddyfile"
   echo "init-secrets: $SECRETS_FILE ready (values set in .env take precedence)"
 }
 
@@ -117,6 +117,12 @@ case "$cmd" in
   migrate) migrate ;;
   dlq) cd /app && export MIGRATE_DATABASE_URL="${MIGRATE_DATABASE_URL:-${OWNER_DATABASE_URL:-}}" && exec node backend/packages/service-kit/dist/dlq.js "$@" ;;
   reindex) cd /app/backend/server && exec node dist/reindex-cli.js "$@" ;;
+  seed-demo)
+    # Run inside the running app container (docker compose exec app …): the server is at GATEWAY_URL there.
+    export SEED_STATE_FILE="${SEED_STATE_FILE:-/tmp/seed-demo.json}"
+    export MIGRATE_DATABASE_URL="${MIGRATE_DATABASE_URL:-${OWNER_DATABASE_URL:-}}"
+    exec node /app/tooling/scripts/seed-demo.mjs "$@"
+    ;;
   help | --help | -h) usage ;;
   *) exec "$cmd" "$@" ;;
 esac

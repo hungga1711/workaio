@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type pg from "pg";
-import { CONSUMER_GROUPS, checkEvent, eventEnvelopeSchema, isConsumerGroup, isEventType, type EventEnvelope } from "@workspace/contracts";
-import { runWithContext, runWithRequestId, withTransaction } from "@workspace/shared";
+import { CONSUMER_GROUPS, checkEvent, eventEnvelopeSchema, isConsumerGroup, isEventType, type EventEnvelope } from "@workaio/contracts";
+import { runWithContext, runWithRequestId, withTransaction } from "@workaio/shared";
 import { onShutdown } from "./lifecycle.js";
 import { logger } from "./logger.js";
 
@@ -47,7 +47,7 @@ export class EventBus {
   }
 
   /**
-   * Opens the gate. With `requireAllGroups` (the server) every group in @workspace/contracts CONSUMER_GROUPS must
+   * Opens the gate. With `requireAllGroups` (the server) every group in @workaio/contracts CONSUMER_GROUPS must
    * have subscribed by now: a missing one would silently lose its events, so the process refuses to run instead.
    * Tests that host a single module start without it, and events for absent groups are just marked published.
    */
@@ -120,7 +120,7 @@ export interface EventConsumer {
 
 /**
  * Subscribes a consumer group on the bus. Each entry runs the pipeline every reader of domain events shares:
- *   parse envelope → validate the payload against @workspace/contracts → runWithContext → handle
+ *   parse envelope → validate the payload against @workaio/contracts → runWithContext → handle
  * Failures retry with backoff, then go to the dead letters: a bad event never blocks the group. A malformed
  * envelope or a payload that does not match its schema goes there directly. Types this build does not know are
  * handed over unchecked; handlers ignore types they do not switch on.
@@ -134,7 +134,7 @@ export async function consumeEvents(opts: EventConsumerOptions): Promise<EventCo
   if (isConsumerGroup(group)) {
     const registered = new Set<string>(CONSUMER_GROUPS[group]);
     if (registered.size !== topics.length || topics.some((t) => !registered.has(t))) {
-      throw new Error(`consumer group ${group} reads [${topics.join(", ")}] but @workspace/contracts CONSUMER_GROUPS lists [${[...registered].join(", ")}]`);
+      throw new Error(`consumer group ${group} reads [${topics.join(", ")}] but @workaio/contracts CONSUMER_GROUPS lists [${[...registered].join(", ")}]`);
     }
   }
   const maxAttempts = opts.maxAttempts ?? 5;

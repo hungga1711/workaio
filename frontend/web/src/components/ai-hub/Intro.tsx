@@ -22,20 +22,6 @@ export function Intro({ title, sub, actions, id, className }: { title: React.Rea
   );
 }
 
-/** A tile's header row: the tone's icon tile, a 14px title, an optional count and whatever sits on the right. */
-export function TileHead({ id, icon, title, count, right }: { id: string; icon: React.ReactNode; title: React.ReactNode; count?: React.ReactNode; right?: React.ReactNode }) {
-  return (
-    <header className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
-      {icon}
-      <h3 id={id} className="m-0 min-w-0 flex-1 truncate text-sm font-semibold tracking-[-0.01em]">
-        {title}
-        {count !== undefined && count !== null ? <span className="text-ink-2 ml-2 font-normal tabular-nums">{count}</span> : null}
-      </h3>
-      {right ? <div className="flex min-w-0 flex-wrap items-center gap-2">{right}</div> : null}
-    </header>
-  );
-}
-
 /** Nothing to show: one slim calm line with a green tick, never a tall empty box. */
 export function AllClear({ children, className }: { children: React.ReactNode; className?: string }) {
   return (

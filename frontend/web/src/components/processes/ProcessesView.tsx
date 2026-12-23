@@ -38,6 +38,8 @@ export function ProcessesView({
   const deptName = (id: string | null) => (id ? (departments.find((d) => d.id === id)?.name ?? t("processes.noDepartment")) : t("processes.noDepartment"));
   const f = useFormat();
   const live = processes.filter((p) => p.liveAt);
+  // Only processes with enough tasks on both sides count toward the averages: one task each way can swing them.
+  const measured = live.filter((p) => p.results.verdict !== "early" && p.results.verdict !== "not_live");
   const better = live.filter((p) => p.results.verdict === "better").length;
   // Across the processes that have a before and an after: the average change in time to done, and how much of the
   // work AI does now.
@@ -45,8 +47,8 @@ export function ProcessesView({
     const ok = xs.filter((x): x is number => x != null);
     return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
   };
-  const faster = mean(live.map((p) => change(p.results.before.cycleDays, p.results.after?.cycleDays)));
-  const aiNow = mean(live.map((p) => (p.results.after ?? p.results.before).aiShare));
+  const faster = mean(measured.map((p) => change(p.results.before.cycleDays, p.results.after?.cycleDays)));
+  const aiNow = mean(measured.map((p) => (p.results.after ?? p.results.before).aiShare));
   // Templates not used yet: the next jobs to redesign, under the company's own.
   const used = new Set(processes.map((p) => p.template).filter(Boolean));
   const unused = templates.filter((tpl) => !used.has(tpl.key));
@@ -63,10 +65,14 @@ export function ProcessesView({
       ) : null}
 
       {processes.length === 0 ? (
-        <section className="grid gap-3">
-          <h2 className="text-ink m-0 text-sm font-semibold">{t("processes.startWith")}</h2>
-          <TemplateGrid templates={templates} departments={departments} />
-        </section>
+        canCreate ? (
+          <section className="grid gap-3">
+            <h2 className="text-ink m-0 text-sm font-semibold">{t("processes.startWith")}</h2>
+            <TemplateGrid templates={templates} departments={departments} />
+          </section>
+        ) : (
+          <p className="text-ink-2 m-0 text-sm">{t("processes.noneYet")}</p>
+        )
       ) : (
         <>
           <KpiStrip

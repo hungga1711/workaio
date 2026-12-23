@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { newId, type Principal } from "@workspace/shared";
+import { newId, type Principal } from "@workaio/shared";
 import { nextCode } from "./codes.js";
 import { activity, allowedAny, emit, requireAny } from "./common.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
@@ -105,7 +105,7 @@ function summaryDto(b: BoardRow, a: Access, eff: Effective) {
 }
 
 /**
- * What search indexes; `projectId` names the container (see the contract in @workspace/contracts): "workspace" when
+ * What search indexes; `projectId` names the container (see the contract in @workaio/contracts): "workspace" when
  * everyone may view the board, else null and the board's own container (`wb:<id>`), which the work module's
  * search scope lists for each person who may open it.
  */

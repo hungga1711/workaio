@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EventEnvelope } from "@workspace/contracts";
+import type { EventEnvelope } from "@workaio/contracts";
 import { toAction } from "../../src/modules/search/indexer.js";
 
 const ev = (eventType: string, payload: Record<string, unknown>): EventEnvelope => ({

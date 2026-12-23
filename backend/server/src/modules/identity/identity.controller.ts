@@ -19,8 +19,8 @@ import {
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { withTransaction, authorize, newId, SCOPES, type Principal } from "@workspace/shared";
-import { assertAllowed, logger, parse, requirePrincipal } from "@workspace/service-kit";
+import { withTransaction, authorize, newId, SCOPES, type Principal } from "@workaio/shared";
+import { assertAllowed, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import {
   bootstrapWorkspace,
   cancelInvite,

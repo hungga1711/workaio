@@ -1,6 +1,6 @@
 import { HttpException } from "@nestjs/common";
 import type { Response } from "express";
-import { newId } from "@workspace/shared";
+import { newId } from "@workaio/shared";
 import type { ModelStream } from "./providers.js";
 
 /**

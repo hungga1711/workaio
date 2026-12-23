@@ -118,8 +118,6 @@ const ACTIONS: Record<string, AnswerAction[]> = {
   find_duplicate_tasks: [{ key: "closeDuplicates", ask: true }],
   weekly_report_text: [{ key: "saveReport", ask: true }],
   person_progress: [{ key: "checkIn", ask: true }],
-  department_compare: [{ key: "openProgress", url: "/app/ai/progress" }],
-  trend_metric: [{ key: "openProgress", url: "/app/ai/progress" }],
   ai_spend: [{ key: "openAdoption", url: "/app/ai/adoption" }],
   ai_usage_vs_output: [{ key: "openAdoption", url: "/app/ai/adoption" }],
   suggest_ai_adoption: [{ key: "openAdoption", url: "/app/ai/adoption" }],

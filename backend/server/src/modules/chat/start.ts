@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { RequestListener, Server as HttpServer } from "node:http";
-import { payloadOf } from "@workspace/contracts";
-import { envInt, logger, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, startConsumer, startEvents, type ModuleContext } from "@workspace/service-kit";
+import { payloadOf } from "@workaio/contracts";
+import { envInt, logger, migrate, watchPool, scheduleJob, scheduleProcessedEventsPrune, startConsumer, startEvents, type ModuleContext } from "@workaio/service-kit";
 import { sweepChatFiles } from "./files.js";
 import { pruneCollabDrafts } from "./collab.js";
 import { pruneWhiteboardDrafts } from "./whiteboard-collab.js";

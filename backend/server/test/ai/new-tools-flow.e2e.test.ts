@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { INestApplication } from "@nestjs/common";
-import { moduleUrl, PRINCIPAL_HEADER, signInternalToken } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { moduleUrl, PRINCIPAL_HEADER, signInternalToken } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { DEFAULT_ROLES, mergeGrants } from "../../src/modules/identity/catalog.js";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "../../src/modules/ai/providers.js";
@@ -77,7 +77,7 @@ beforeAll(async () => {
   await mod("employee", owner, "PUT", `/employees/${ids.lan}`, { displayName: "Lan Nguyễn", managerId: ids.owner });
   await mod("employee", owner, "PUT", `/employees/${ids.an}`, { displayName: "An Phạm", managerId: ids.lan });
   const pg = await import("pg");
-  const db = new pg.default.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workspace_test"}`);
+  const db = new pg.default.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`);
   await db.connect();
   for (const id of Object.values(ids)) await db.query("INSERT INTO chat.known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
   await db.end();

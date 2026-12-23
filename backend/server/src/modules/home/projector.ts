@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
-import type { EventEnvelope } from "@workspace/contracts";
-import { newId, projectWorkspaceTimeZone } from "@workspace/shared";
-import { logger } from "@workspace/service-kit";
+import type { EventEnvelope } from "@workaio/contracts";
+import { newId, projectWorkspaceTimeZone } from "@workaio/shared";
+import { logger } from "@workaio/service-kit";
 import { MUTE_GROUPS } from "./digest.js";
 import { isMsg, msg, renderMsg, textsFor, type Msg, type Texts } from "./texts.js";
 import { groupKeyOf } from "./notifications.js";
@@ -487,14 +487,14 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
         refId: p.requestId,
         title: (t) => t.leaveItem(p.displayName, p.days),
         subtitle: (t) => t.leaveRange(p.startDate, p.endDate),
-        url: `/app/me?tab=team`,
+        url: "/app/time?tab=team",
         needsAction: true,
       });
       await notify(c, e, p.approverId, {
         grp: "action",
         kind: "leave.requested",
         title: msg("leaveRequested", p.displayName, p.days),
-        url: `/app/me?tab=team`,
+        url: "/app/time?tab=team",
         refId: p.requestId,
       });
       return;
@@ -503,7 +503,7 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
         grp: "action",
         kind: "leave.requested",
         title: msg("leaveReminder", p.displayName, p.days),
-        url: `/app/me?tab=team`,
+        url: "/app/time?tab=team",
         refId: p.requestId,
       });
       return;
@@ -515,7 +515,7 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
           grp: "update",
           kind: "leave.decided",
           title: msg("leaveDecided", p.decision === "approved"),
-          url: "/app/me?tab=leave",
+          url: "/app/time?tab=leave",
           refId: p.requestId,
         });
       return;

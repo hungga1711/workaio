@@ -258,9 +258,10 @@ export function MeetingsView({ meetings, when, projects, followups }: { meetings
           ) : null}
         </div>
         {side && followups ? (
-          <aside className="grid content-start gap-4 xl:sticky xl:top-4">
+          // minmax(0,1fr) all the way down: a long title is cut with "…" instead of widening the rail past the page.
+          <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 xl:sticky xl:top-4">
             {followups.actionItems.length ? (
-              <section aria-labelledby="mt-items-h" className="bg-surface shadow-card grid gap-1 rounded-xl p-4">
+              <section aria-labelledby="mt-items-h" className="bg-surface shadow-card grid grid-cols-[minmax(0,1fr)] gap-1 rounded-xl p-4">
                 <h2 id="mt-items-h" className="m-0 mb-2 flex min-h-8 items-center gap-3 text-sm font-semibold tracking-[-0.01em]">
                   <IconTile tone="green">
                     <ChecklistIcon />
@@ -268,11 +269,11 @@ export function MeetingsView({ meetings, when, projects, followups }: { meetings
                   {tx("work.meetingsview.openItems")} <span className="text-ink-2 font-normal">{followups.actionItems.length}</span>
                 </h2>
                 {followups.actionItems.length ? (
-                  <ul className="m-0 grid list-none gap-0.5 p-0">
+                  <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-0">
                     {followups.actionItems.map((t) => {
                       const due = t.dueAt ? dueLabel(t.dueAt) : null;
                       return (
-                        <li key={t.id} className="hover:bg-hover -mx-2 grid gap-0.5 rounded-lg px-2 py-1.5 transition-colors">
+                        <li key={t.id} className="hover:bg-hover -mx-2 grid grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg px-2 py-1.5 transition-colors">
                           <span className="flex items-center gap-2">
                             {t.assigneeId ? <Avatar id={t.assigneeId} size="xs" /> : null}
                             <Link href={taskHref(t)} className="text-ink min-w-0 flex-1 truncate text-sm no-underline hover:underline" title={t.title}>
@@ -291,7 +292,7 @@ export function MeetingsView({ meetings, when, projects, followups }: { meetings
               </section>
             ) : null}
             {followups.missingNotes.length ? (
-              <section aria-labelledby="mt-notes-h" className="bg-surface shadow-card grid gap-1 rounded-xl p-4">
+              <section aria-labelledby="mt-notes-h" className="bg-surface shadow-card grid grid-cols-[minmax(0,1fr)] gap-1 rounded-xl p-4">
                 <h2 id="mt-notes-h" className="m-0 mb-2 flex min-h-8 items-center gap-3 text-sm font-semibold tracking-[-0.01em]">
                   <IconTile tone="tangerine">
                     <FileIcon />

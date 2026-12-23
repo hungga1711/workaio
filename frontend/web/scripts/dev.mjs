@@ -25,7 +25,7 @@ const ROUTES = [
   "/app/work?tab=ops",
   "/app/chat",
   "/app/me",
-  "/app/ai/progress",
+  "/app/ai/processes",
   "/app/ai/ask",
   "/admin/workspace",
   "/admin/workspace/members",

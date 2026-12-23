@@ -497,7 +497,7 @@ export function WorkflowPerformance({ workflowId, className }: { workflowId: str
         </Link>
       </p>
       {w.suggestions.length ? (
-        <ul aria-label={t("workflows.perf.suggestions")} className="m-0 grid list-none gap-1 p-0">
+        <ul aria-label={t("workflows.perf.suggestions")} className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-1 p-0">
           {w.suggestions.map((s, i) => (
             <li key={i} className="text-ink flex min-w-0 items-start gap-2 text-[13px]/5">
               <SparkleIcon className="text-violet-text mt-0.5 size-3.5 shrink-0" />

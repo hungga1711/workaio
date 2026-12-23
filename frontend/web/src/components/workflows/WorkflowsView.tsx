@@ -232,7 +232,7 @@ export function WorkflowsView({
       {/* What waits on me comes first, whatever the tab: each question or approval opens its conversation in chat. */}
       {mine.length ? (
         <section aria-labelledby="wf-wait-h" className="bg-warn-wash ring-warn/20 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-4 py-3 ring-1 ring-inset">
-          <span className="bg-warn grid size-7 shrink-0 place-items-center rounded-lg text-[13px] font-semibold tabular-nums text-white">{mine.length}</span>
+          <span className="bg-warn-fill grid size-7 shrink-0 place-items-center rounded-lg text-[13px] font-semibold tabular-nums text-white">{mine.length}</span>
           <h2 id="wf-wait-h" className="text-ink m-0 min-w-0 flex-1 basis-40 text-sm font-medium">
             {t("workflows.waitingBar", { count: mine.length })}
           </h2>

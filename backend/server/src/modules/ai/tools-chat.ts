@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dayKey, DEFAULT_TIME_ZONE } from "@workspace/shared";
+import { dayKey, DEFAULT_TIME_ZONE } from "@workaio/shared";
 import { ToolProblem, type Source, type Tool, type ToolContext } from "./tools.js";
 import { clip, destination, en, enc, F, field, fold, L, person, str, when, work, type Say, type Write } from "./workspace-kit.js";
 import { fileText } from "./tools-office.js";

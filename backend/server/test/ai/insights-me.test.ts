@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient } from "@workspace/service-kit";
-import { newId, withTransaction, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient } from "@workaio/service-kit";
+import { newId, withTransaction, type Principal } from "@workaio/shared";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import { LocalProvider } from "../../src/modules/ai/providers.js";
 import { createWorkApp } from "../../src/modules/work/app.js";
@@ -57,7 +57,7 @@ beforeAll(async () => {
     ["employee", "../../migrations/employee"],
     ["ai", "../../migrations/ai"],
   ] as const) {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL(dir, import.meta.url)), db);
+    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
   }
   const iDeps = identityDeps();
   const idApp = await createIdentityApp(iDeps);
@@ -77,14 +77,14 @@ beforeAll(async () => {
   staff = await identity.request("POST", "/internal/resolve", { userId: emp.body.userId });
 
   const employee = await createEmployeeApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workspace_test", max: 3 }),
+    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 3 }),
     internalSecret: SECRET,
   });
   await employee.listen(0);
   apps.push(employee);
   url.employee = await urlOf(employee);
   const work = await createWorkApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 3 }),
+    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 3 }),
     storage: new S3Storage({
       endpoint: "http://localhost:8333",
       region: "auto",

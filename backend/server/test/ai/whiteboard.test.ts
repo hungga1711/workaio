@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import pg from "pg";
-import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient } from "@workspace/service-kit";
-import { newId, type Grant, type Principal } from "@workspace/shared";
+import { migrate, signInternalToken, PRINCIPAL_HEADER, S3Storage, ServiceClient } from "@workaio/service-kit";
+import { newId, type Grant, type Principal } from "@workaio/shared";
 import { createAiApp, depsFromEnv } from "../../src/modules/ai/app.js";
 import { LocalProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "../../src/modules/ai/providers.js";
 import { createWorkApp } from "../../src/modules/work/app.js";
@@ -93,9 +93,9 @@ beforeAll(async () => {
   process.env.AI_LOCAL_MODEL = "1";
   await resetTestDatabase();
   for (const m of ["work", "ai"])
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)), m);
+    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)), m);
   const work = await createWorkApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workspace_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 }),
     storage: new S3Storage({
       endpoint: "http://localhost:8333",
       region: "auto",

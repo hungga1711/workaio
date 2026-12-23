@@ -17,7 +17,7 @@
  * /setup; remembered in .seed-demo.json after the first run); SEED_EMAIL_DOMAIN for the members' addresses (default
  * example.com); SEED_PASSWORD for the demo members (optional: a random one is generated, printed at the end and
  * remembered in .seed-demo.json so re-runs can sign in again); SEED_TZ_OFFSET, the workspace's UTC offset in hours
- * for meeting and check-in times (default 0: London in winter, and the public demo's UTC).
+ * for meeting and check-in times (default 0: London in winter).
  */
 
 import { randomBytes } from "node:crypto";
@@ -48,11 +48,10 @@ const {
 } = await import(process.env.SEED_COMPANY ? pathToFileURL(resolve(process.env.SEED_COMPANY)).href : "./seed-demo-company.mjs");
 
 const GW = process.env.GATEWAY_URL ?? "http://localhost:4000";
-// The public demo locks invitations and activation for visitors; its seed gets through with the server's secret.
-const SEED_HEADERS = process.env.DEMO_SEED_SECRET ? { "x-demo-seed": process.env.DEMO_SEED_SECRET } : {};
 // Credentials never live in the script (it is public): the owner's come from /setup, the members' are generated.
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const STATE_FILE = join(ROOT, ".seed-demo.json");
+// In the image (the `seed-demo` command) the checkout is read-only: the state goes where SEED_STATE_FILE says.
+const STATE_FILE = process.env.SEED_STATE_FILE ?? join(ROOT, ".seed-demo.json");
 const state = existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, "utf8")) : {};
 // Member addresses: example.com by default; another (reserved) domain lets a second demo workspace share a database
 // whose addresses are unique across workspaces, as in development.
@@ -67,7 +66,7 @@ const PASSWORD = process.env.SEED_PASSWORD ?? state.password ?? `Demo${randomByt
 writeFileSync(STATE_FILE, JSON.stringify({ ownerEmail: OWNER_EMAIL, ownerPassword: OWNER_PASSWORD, password: PASSWORD }, null, 2) + "\n", { mode: 0o600 });
 
 const TZ_OFFSET_HOURS = Number(process.env.SEED_TZ_OFFSET ?? 0);
-const DATABASE_URL = process.env.SEED_DATABASE_URL ?? process.env.MIGRATE_DATABASE_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workspace";
+const DATABASE_URL = process.env.SEED_DATABASE_URL ?? process.env.MIGRATE_DATABASE_URL ?? "postgres://workspace_owner:owner_pw@localhost:5432/workaio";
 
 const { people: PEOPLE, projects: PROJECTS, history: HISTORY, at } = company(EMAIL_DOMAIN);
 
@@ -80,7 +79,7 @@ async function signIn(email, password) {
   if (hit && hit.exp > Date.now() + 30_000) return hit.token;
   const res = await fetch(`${GW}/api/auth/login`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...SEED_HEADERS },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
   const body = await res.json().catch(() => ({}));
@@ -108,7 +107,6 @@ async function api(who, method, path, body) {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
         "x-locale": "en",
-        ...SEED_HEADERS,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -201,7 +199,7 @@ async function changeToDemoPassword(email) {
   const token = await signIn(email, temp);
   const res = await fetch(`${GW}/api/identity/me/password`, {
     method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...SEED_HEADERS },
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ current: temp, next: PASSWORD }),
   });
   if (!res.ok) throw new Error(`password change failed for ${email}: ${res.status} ${await res.text()}`);
@@ -786,7 +784,7 @@ async function main() {
     await step("meetings", meetings);
     await step("chat", chat);
     await step("workflows", workflows);
-    // The moment this data is true for: platform.demo_refresh() (pnpm demo:refresh, the public demo's hourly reset,
+    // The moment this data is true for: platform.demo_refresh() (pnpm demo:refresh,
     // Admin › Settings) moves it forward to today from here, so the demo never goes stale.
     await step("demo clock", () =>
       runSql(

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { attendanceTable } from "./tool-blocks.js";
-import { dayKey, DEFAULT_TIME_ZONE } from "@workspace/shared";
-import { ServiceCallError } from "@workspace/service-kit";
+import { dayKey, DEFAULT_TIME_ZONE } from "@workaio/shared";
+import { ServiceCallError } from "@workaio/service-kit";
 import { ToolProblem, type Source, type Tool, type ToolContext } from "./tools.js";
 import { destination, en, enc, F, field, fold, isoDate, L, niceTime, person, str, type Person, type Say, type Write } from "./workspace-kit.js";
 import { dayIn, directReports, freeSlots, managerChain, tops, treeLines, zonedInstant, type OrgPerson } from "./people-plan.js";
@@ -377,7 +377,7 @@ const WRITE: Write[] = [
           content: E
             ? `Leave request sent: ${type.nameEn}, ${ddmm(input.startDate)}–${ddmm(input.endDate)}, ${r.days} working day(s), waiting for approval.${left !== null ? ` ${left} day(s) of ${type.nameEn} left once it is approved.` : ""}`
             : `Đã gửi đơn: ${type.nameVi}, ${ddmm(input.startDate)}–${ddmm(input.endDate)}, ${r.days} ngày công, đang chờ duyệt.${left !== null ? ` Còn ${left} ngày ${type.nameVi.toLowerCase()} khi đơn được duyệt.` : ""}`,
-          sources: [{ type: "employee", id: ctx.principal.id, title: E ? "My leave" : "Nghỉ phép của tôi", url: "/app/me?tab=leave" }],
+          sources: [{ type: "employee", id: ctx.principal.id, title: E ? "My leave" : "Nghỉ phép của tôi", url: "/app/time?tab=leave" }],
         };
       },
     },

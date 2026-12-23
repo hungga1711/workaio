@@ -54,7 +54,7 @@ test("a11y authenticated app", async ({ page }) => {
     "/app/chat/general",
     "/app/chat/saved",
     "/app/chat/unreads",
-    "/app/ai/progress",
+    "/app/ai/processes",
     "/app/ai/ask",
     "/app/ai/adoption",
     "/app/ai/adoption/usage",

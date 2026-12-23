@@ -3,13 +3,13 @@
 Owner: `backend/server/src/modules/platform`. The control plane: the workspace row, its configuration
 (modules, branding, code formats, time zone), platform master data, outbound webhooks, the platform audit log, and the browser errors the web app reports.
 
-Schema `platform` of the `workspace` database; the server connects as `workspace_platform` (`PLATFORM_DATABASE_URL`,
+Schema `platform` of the `workaio` database; the server connects as `workspace_platform` (`PLATFORM_DATABASE_URL`,
 pool of 10, `backend/server/src/modules/platform/app.ts`). Baseline:
 `backend/server/migrations/platform/001_baseline.sql`; later files in the same folder (`002_audit_trail.sql`,
 `003_client_errors.sql`, `004_demo_clock.sql`, `005_client_error_groups.sql`, `006_no_jit.sql`).
 
 `006_no_jit.sql` runs `ALTER DATABASE <db> SET jit = off` (JIT compile time dominated report queries). Only the
-database's owner may do that: production's `workspace` database is owned by `workspace_owner`, so it applies there;
+database's owner may do that: production's `workaio` database is owned by `workspace_owner`, so it applies there;
 on a database someone else owns (local development, where the `postgres` superuser created it) it is skipped with a
 notice.
 
@@ -115,7 +115,7 @@ last time it was moved. `demo_refresh(p_now DEFAULT now())` (SECURITY DEFINER wi
 whole weeks), only on rows made at or before it, draws the seeded attendance again for the last four weeks, sets
 `ai.workspace_settings.demo_data` and moves `anchor` forward. `demo_shift_plan()` lists the tables and columns it
 moves (also granted to `workspace_platform_rw`). Run by `pnpm demo:refresh` (`tooling/scripts/demo-refresh.mjs`, as the
-owner) and the public demo's hourly reset (`infra/demo/reset.sh`).
+owner) and Admin › Settings on a demo workspace.
 
 ## Webhooks aggregate
 
@@ -171,7 +171,7 @@ identity's is `DESC`). Pruned by `audit_log_prune(days, lim)` (`AUDIT_LOG_RETENT
 Legacy since the audit trail (below); its endpoint still answers. `002_audit_trail.sql` copied its rows into the trail.
 
 ### `audit_trail`
-The workspace's audit trail (`002_audit_trail.sql`, [ADR-0025](../adr/0025-audit-trail.md), [audit-log.md](../architecture/audit-log.md)),
+The workspace's audit trail (`002_audit_trail.sql`, [why](../architecture/decisions.md#one-audit-trail), [audit-log.md](../architecture/audit-log.md)),
 written by the `platform-audit` consumer (`platform/audit/trail.ts`) and platform's own admin actions:
 `id` PK (the event id, or a ULID), `at` NOT NULL (no default), `actor_type` (`user` | `agent` | `apikey` | `system` |
 `anonymous`), `actor_id` (`''` for system/anonymous), `via` (`session` | `personal_key` | `workspace_key` | `oauth`,

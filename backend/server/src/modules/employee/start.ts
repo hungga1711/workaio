@@ -11,8 +11,8 @@ import {
   startConsumer,
   startEvents,
   type ModuleContext,
-} from "@workspace/service-kit";
-import { featureDisabled } from "@workspace/shared";
+} from "@workaio/service-kit";
+import { featureDisabled } from "@workaio/shared";
 import { grantYearlyLeave } from "./leave-grant.js";
 import { resyncMasterData } from "./masterdata.js";
 import { createEmployeeApp, depsFromEnv } from "./app.js";

@@ -3,9 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
 import { SignJWT } from "jose";
-import { kv, migrate, ServiceClient } from "@workspace/service-kit";
-import { newId } from "@workspace/shared";
-import { http } from "@workspace/testkit";
+import { kv, migrate, ServiceClient } from "@workaio/service-kit";
+import { newId } from "@workaio/shared";
+import { http } from "@workaio/testkit";
 import { createGateway } from "../../src/modules/gateway/gateway.js";
 import { createIdentityApp, depsFromEnv as identityDeps } from "../../src/modules/identity/app.js";
 import { createPlatformApp, depsFromEnv as platformDeps } from "../../src/modules/platform/app.js";
@@ -42,8 +42,8 @@ async function signup(tag: string): Promise<{ email: string }> {
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workspace_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
   identityApp = await createIdentityApp(iDeps);
   await identityApp.listen(0);
   const identityUrl = await urlOf(identityApp);

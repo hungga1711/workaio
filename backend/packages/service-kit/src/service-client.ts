@@ -1,4 +1,4 @@
-import { newId, type Grant, type Principal, currentRequestId } from "@workspace/shared";
+import { newId, type Grant, type Principal, currentRequestId } from "@workaio/shared";
 import { serviceFetch } from "./in-process.js";
 import { PRINCIPAL_HEADER, signInternalToken } from "./internal-token.js";
 

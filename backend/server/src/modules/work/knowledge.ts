@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { authorize, newId, runWithContext, withTransaction, type Principal } from "@workspace/shared";
-import { feedEvent, logger, page, type FeedSource, type KnowledgeAccess, type KnowledgeDoc, type ObjectStorage, type PassageType } from "@workspace/service-kit";
+import { authorize, newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { feedEvent, logger, page, type FeedSource, type KnowledgeAccess, type KnowledgeDoc, type ObjectStorage, type PassageType } from "@workaio/service-kit";
 import { emit } from "./common.js";
 import { canReadDoc, DOC_SELECT, docText, documentPayload, type DocRow } from "./documents.js";
 import { canReadDriveItem } from "./drive.js";

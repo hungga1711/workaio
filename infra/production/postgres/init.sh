@@ -5,23 +5,25 @@
 #   PG_APP_PASSWORD    workspace_<module>: the login role of each module (identity, platform, chat, work, home,
 #                      employee, ai, search) and of the web app (web: its session store); each may use its own
 #                      schema only
-# The database is `workspace`, one schema per module; the migrations create the schemas.
+# The database is PG_DATABASE (`workaio`; `workspace` on installations made before 1.2), one schema per module; the
+# migrations create the schemas. The roles keep their `workspace_` names: the applied migrations grant to them.
 set -e
 : "${PG_OWNER_PASSWORD:?PG_OWNER_PASSWORD must be set}"
 : "${PG_APP_PASSWORD:?PG_APP_PASSWORD must be set}"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  -v owner_pw="$PG_OWNER_PASSWORD" -v app_pw="$PG_APP_PASSWORD" <<'SQL'
+  -v owner_pw="$PG_OWNER_PASSWORD" -v app_pw="$PG_APP_PASSWORD" -v db="${PG_DATABASE:-workaio}" <<'SQL'
 CREATE ROLE workspace_owner LOGIN PASSWORD :'owner_pw';
 -- Owns narrow SECURITY DEFINER functions for maintenance jobs (outbox relay, retention). Nobody logs in as it.
 CREATE ROLE workspace_maintenance NOLOGIN;
 GRANT workspace_maintenance TO workspace_owner;
-CREATE DATABASE workspace OWNER workspace_owner;
-REVOKE ALL ON DATABASE workspace FROM PUBLIC;
+CREATE DATABASE :"db" OWNER workspace_owner;
+REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
 
 -- Per module: workspace_<m>_rw holds the schema's grants (from its baseline migration); workspace_<m> logs in
 -- with only that role and search_path = <m>, public.
 SELECT set_config('workspace.app_pw', :'app_pw', false);
+SELECT set_config('workspace.db', :'db', false);
 DO $$
 DECLARE m text;
 BEGIN
@@ -29,7 +31,7 @@ BEGIN
     EXECUTE format('CREATE ROLE %I NOLOGIN', 'workspace_' || m || '_rw');
     EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L IN ROLE %I', 'workspace_' || m, current_setting('workspace.app_pw'), 'workspace_' || m || '_rw');
     EXECUTE format('ALTER ROLE %I SET search_path = %I, public', 'workspace_' || m, m);
-    EXECUTE format('GRANT CONNECT ON DATABASE workspace TO %I', 'workspace_' || m);
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_setting('workspace.db'), 'workspace_' || m);
   END LOOP;
 END
 $$;

@@ -4,7 +4,7 @@
 #  events: outbox (postgres) ──► relay in each module ──► consuming modules, in the server process (no broker)
 #  search ──► postgres schema "search" (full-text)   files (R2 stand-in, S3 API) ──► seaweedfs s3:8333
 #  meetings: browser ⇄ livekit:7880 (WebRTC SFU)   recordings: egress ──► S3/R2 (profile "recording")
-name: workspace
+name: workaio-dev
 
 services:
   postgres:
@@ -15,13 +15,13 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: workspace
+      POSTGRES_DB: workaio
     ports: ["5432:5432"]
     volumes:
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d workspace"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d workaio"]
       interval: 2s
       timeout: 3s
       retries: 30

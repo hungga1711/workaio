@@ -1,8 +1,8 @@
 import { Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
-import { newId, withTransaction, recordAudit } from "@workspace/shared";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
+import { newId, withTransaction, recordAudit } from "@workaio/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { audienceOf } from "./activity.js";
 import type { Deps } from "./runtime.js";

@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { kv } from "@workspace/service-kit";
+import { kv } from "@workaio/service-kit";
 
 /** The gateway caches resolved OAuth tokens under this prefix; a revocation drops them at once (same process). */
 export const OAUTH_CACHE_PREFIX = "oauth:";

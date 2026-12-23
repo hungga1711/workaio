@@ -1,9 +1,9 @@
 import { ForbiddenException, BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workspace/service-kit";
-import { authorize, dayKey, newId, recordAudit, withTransaction } from "@workspace/shared";
+import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { authorize, dayKey, newId, recordAudit, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
-import { approvalDecisionBody, approvalRequestBody } from "@workspace/contracts";
+import { approvalDecisionBody, approvalRequestBody } from "@workaio/contracts";
 import { approvalContext, commentApproval, decideApproval, forwardApproval, getDelegation, recordDecision, requestApproval, setDelegation, settleDecision } from "../approvals.js";
 import { emit } from "../common.js";
 import { handover, handoverSummary } from "../handover.js";

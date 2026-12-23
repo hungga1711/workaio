@@ -18,8 +18,8 @@ const BUDGETS = Object.fromEntries(
     "/app/chat/[channelId]/page",
     "/app/work/(tabs)/page",
     "/app/work/projects/[id]/page",
+    "/app/ai/processes/page",
     "/app/ai/ask/page",
-    "/app/ai/progress/page",
     "/app/ai/adoption/page",
     "/app/work/whiteboards/[id]/page",
   ].map((r) => [r, LIMIT]),
@@ -37,8 +37,8 @@ const FORBIDDEN = {
   "/app/work/projects/[id]/page": ["socket.io"],
   "/app/work/(tabs)/page": ["socket.io", ASSISTANT_UI, EXCALIDRAW],
   "/app/work/whiteboards/[id]/page": [EXCALIDRAW, "socket.io", ASSISTANT_UI],
+  "/app/ai/processes/page": ["socket.io", ASSISTANT_UI, EXCALIDRAW],
   "/app/ai/ask/page": [ASSISTANT_UI],
-  "/app/ai/progress/page": ["socket.io", ASSISTANT_UI, EXCALIDRAW],
   "/app/ai/adoption/page": ["socket.io", ASSISTANT_UI, EXCALIDRAW],
 };
 

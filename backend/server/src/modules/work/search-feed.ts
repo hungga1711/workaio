@@ -1,8 +1,8 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, Post, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import type { Pool } from "pg";
-import { feedEvent, page, parse, PASSAGE_TYPES, readSearchFeed, requirePrincipal, SEARCH_REINDEX_PERMISSION, type FeedSource } from "@workspace/service-kit";
-import { authorize, runWithContext, withTransaction } from "@workspace/shared";
+import { feedEvent, page, parse, PASSAGE_TYPES, readSearchFeed, requirePrincipal, SEARCH_REINDEX_PERMISSION, type FeedSource } from "@workaio/service-kit";
+import { authorize, runWithContext, withTransaction } from "@workaio/shared";
 import { z } from "zod";
 import { KNOWLEDGE_FEEDS, knowledgeDocs } from "./knowledge.js";
 import { DOC_SELECT, documentPayload, type DocRow } from "./documents.js";

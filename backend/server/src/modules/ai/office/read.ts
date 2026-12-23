@@ -1,4 +1,4 @@
-import { unzip } from "@workspace/service-kit";
+import { unzip } from "@workaio/service-kit";
 import { checkOffice, OfficeRefused, type OfficeKind } from "./guard.js";
 import type { PdfRead } from "./pdf.js";
 import { colName, gridOf, readBook, type CellValue } from "./xlsx.js";

@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { authorize, type Principal } from "@workspace/shared";
-import { secretBox } from "@workspace/service-kit";
+import { authorize, type Principal } from "@workaio/shared";
+import { secretBox } from "@workaio/service-kit";
 import { urlProblem } from "./net.js";
 import type { OAuthMeta } from "./oauth.js";
 

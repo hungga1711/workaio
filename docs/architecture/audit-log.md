@@ -1,7 +1,7 @@
 # Audit trail
 
 Admin › Nhật ký answers "who did what, when, from where" across the workspace, without exposing what people wrote to
-each other. Decision record: [ADR-0025](../adr/0025-audit-trail.md).
+each other. Decision record: [why](decisions.md#one-audit-trail).
 
 ## How an entry is made
 
@@ -17,7 +17,7 @@ module transaction ──► domain event (outbox)  ─┐
 - **Domain events** (`backend/packages/contracts/src/events/*`) are mapped by `backend/server/src/modules/platform/audit/mapping.ts`.
   Updates are diffed against the last audited state (`platform.audit_subjects`).
 - **Direct entries**: `recordAudit(c, { action, targetType, targetId, targetLabel?, outcome?, changes?, meta?,
-  coalesceMinutes? })` from `@workspace/shared` (`backend/packages/shared/src/audit.ts`), in the caller's transaction. Use it only where no event says what
+  coalesceMinutes? })` from `@workaio/shared` (`backend/packages/shared/src/audit.ts`), in the caller's transaction. Use it only where no event says what
   happened. `settingsChanges(before, after)` builds `changes` for a settings form.
 - **Origin**: IP, browser and credential kind come from the gateway (signed into the internal token) and ride on the
   event envelope (`origin`). Sign-ins pass them explicitly.

@@ -1,8 +1,8 @@
 import type { Pool } from "pg";
 import { answerServices } from "./workspace-kit.js";
 import { addBlocks, type AnswerBlock } from "./answer-blocks.js";
-import { withTransaction, workspaceTimeZone, type Principal } from "@workspace/shared";
-import type { ServiceClient } from "@workspace/service-kit";
+import { withTransaction, workspaceTimeZone, type Principal } from "@workaio/shared";
+import type { ServiceClient } from "@workaio/service-kit";
 import type { ModelProvider, ModelResponse, ToolSpec } from "./providers.js";
 import { assertBudget, recordUsage } from "./budgets.js";
 import { executeTool, toolByName, TOOLS, type Source, type ToolContext } from "./tools.js";
@@ -366,10 +366,10 @@ export function dataAsAnswer(data: string, lang: Loc): string {
 export function noData(question: string, lang: Loc): string {
   const q = question.trim().replace(/\s+/g, " ").slice(0, 120);
   return say(lang, {
-    en: `I don't have workspace data that answers "${q}". Try [Progress](/app/ai/progress), [Work](/app/work) or [Search](/app/search).`,
-    vi: `Mình không có dữ liệu trong workspace để trả lời "${q}". Thử xem [Tiến độ](/app/ai/progress), [Việc](/app/work) hoặc [Tìm kiếm](/app/search).`,
-    zh: `工作区里没有能回答"${q}"的数据。可以看看[进度](/app/ai/progress)、[任务](/app/work)或[搜索](/app/search)。`,
-    es: `No tengo datos del espacio de trabajo que respondan "${q}". Prueba en [Progreso](/app/ai/progress), [Trabajo](/app/work) o [Buscar](/app/search).`,
+    en: `I don't have workspace data that answers "${q}". Try [Home](/app/home), [Work](/app/work) or [Search](/app/search).`,
+    vi: `Mình không có dữ liệu trong workspace để trả lời "${q}". Thử xem [Trang chủ](/app/home), [Việc](/app/work) hoặc [Tìm kiếm](/app/search).`,
+    zh: `工作区里没有能回答"${q}"的数据。可以看看[首页](/app/home)、[任务](/app/work)或[搜索](/app/search)。`,
+    es: `No tengo datos del espacio de trabajo que respondan "${q}". Prueba en [Inicio](/app/home), [Trabajo](/app/work) o [Buscar](/app/search).`,
   });
 }
 
