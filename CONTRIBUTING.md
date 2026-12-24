@@ -48,11 +48,7 @@ recorded API answers: no frontend, no SQL. The walk-through is
 ## Before opening a pull request
 
 ```bash
-pnpm build:packages                # if backend/packages/ changed
-pnpm typecheck
-pnpm lint
-pnpm format:check
-cd frontend/web && pnpm test
+pnpm check       # what CI's `checks` job runs: lint, format, types, generated documents, unit tests (under a minute)
 pnpm -r test     # needs the development infrastructure running (tests use their own database)
 ```
 
