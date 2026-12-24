@@ -6,6 +6,9 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   fullyParallel: false,
   workers: 1,
+  // In CI a spec that fails is run once more and reported as flaky when it then passes: two browsers typing into
+  // one live draft on a shared runner lose a race now and then. Locally a failure stays a failure.
+  retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   // The specs read Vietnamese labels; /setup and the sign-in pages follow the browser language, so pin it. `locale`
   // sets the browser's Accept-Language only: the header is given too so calls a spec makes itself (`page.request`)

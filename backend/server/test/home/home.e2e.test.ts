@@ -592,8 +592,12 @@ describe("Home read model (event-driven)", () => {
     });
     // Nothing the user did themselves; and "caught up" empties the feed.
     expect((await call("home", minh, "GET", "/home/away")).body.items.some((i: { key: string }) => i.key === `doc:${doc.id}`)).toBe(false);
-    await call("home", lan, "POST", "/home/caught-up");
-    expect((await call("home", lan, "GET", "/home/away")).body.items).toEqual([]);
+    // The doc's last edit may still be on its way through the outbox: it then lands after "caught up" and is,
+    // rightly, new again. So catch up until nothing more arrives.
+    await eventually(async () => {
+      await call("home", lan, "POST", "/home/caught-up");
+      return (await call("home", lan, "GET", "/home/away")).body.items.length === 0;
+    });
   });
 
   it("notification settings: muted categories skip the inbox; the daily digest emails what needs you, once", async () => {

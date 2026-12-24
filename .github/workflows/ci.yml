@@ -1,17 +1,13 @@
 name: ci
-# Every push to a branch of this repository is tested and its image built; a push to main also publishes the image as
-# :latest. Pull requests are tested when their branch is not already pushed here: forks, and Dependabot's (its branches
-# are tested once, as pull requests, not again on push).
-# Free-plan friendly: a docs-only change runs nothing, and a newer push to the same branch cancels the older run.
-# The checks, three parts of the backend suites, four slices of the browser specs and (off main) the image build run
-# side by side; `test` gathers the tests (the name branch protection requires). On main the image waits for `test`,
-# since it is published.
+# Runs for every pull request and for every push to main, in minutes: the checks, four parts of the backend suites,
+# six slices of the browser specs and the image build all run side by side, and `test` gathers them (the name the
+# branch rule requires). On main the image is then published, rebuilt from the cache of the build that was tested.
+# A change to documents or the public site only (website.yml builds that) skips the work and `test` still reports,
+# so such a pull request can merge. A newer push to the same pull request cancels the older run.
 on:
   push:
-    branches: ["**", "!dependabot/**"]
-    paths-ignore: ["**.md", "docs/**", "website/**", ".github/workflows/website.yml", ".github/ISSUE_TEMPLATE/**"]
+    branches: [main]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "website/**", ".github/workflows/website.yml", ".github/ISSUE_TEMPLATE/**"]
 
 permissions:
   contents: read
@@ -22,84 +18,102 @@ concurrency:
 
 # Third-party actions are pinned to a commit (the tag is in the comment) and updated by hand.
 jobs:
-  checks:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - name: Does the change touch anything the tests cover?
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The changed files; when they cannot be listed (a first push, a very large change), everything runs.
+          if [ -n "$PR" ]; then
+            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' || true)
+          else
+            files=$(gh api "repos/$REPO/compare/$BEFORE...$GITHUB_SHA" --jq 'if (.files | length) >= 300 then "" else .files[].filename end' || true)
+          fi
+          code=true
+          if [ -n "$files" ] && ! echo "$files" | grep -qvE '(\.md$|^docs/|^website/|^\.github/workflows/website\.yml$|^\.github/ISSUE_TEMPLATE/)'; then code=false; fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
-      - name: Lint
-        run: pnpm lint
-      - name: Format
-        run: pnpm format:check
-      - name: Shell scripts
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S style
-      - name: Event catalog in sync with @workaio/contracts
-        run: node tooling/scripts/events-catalog.mjs --check
-      - name: OpenAPI document in sync with @workaio/contracts
-        run: node tooling/scripts/openapi.mjs --check
-      - name: Typecheck
-        run: pnpm -r typecheck
+      - name: Lint, format, shell scripts, generated documents, types and unit tests (side by side)
+        run: pnpm check
 
   backend:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # The server's suite is most of the time: it runs as two halves next to the packages (each job has its own
-        # Postgres, so the halves cannot touch each other's installation).
-        part: [packages, server-1, server-2]
+        # The server's suite in four parts (each job has its own Postgres, so the parts cannot touch each other's
+        # installation); the first also runs the packages that need the database and the file store.
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/test-stack
-      - name: Unit + integration tests (real Postgres/S3)
-        # On workaio_test; a suite that needs first-run setup empties it first (one workspace per installation).
-        run: |
-          case "${{ matrix.part }}" in
-            packages) pnpm -r --workspace-concurrency=1 --filter '!@workaio/server' test ;;
-            server-1) pnpm --filter @workaio/server exec vitest run --shard=1/2 ;;
-            server-2) pnpm --filter @workaio/server exec vitest run --shard=2/2 ;;
-          esac
+      - name: Integration tests of the packages (real Postgres/S3)
+        if: matrix.part == 1
+        run: pnpm --workspace-concurrency=1 --filter @workaio/shared --filter @workaio/service-kit test
+      - name: Server tests, part ${{ matrix.part }} of 4 (real Postgres/S3)
+        # On workaio_test; every test file starts from an empty installation.
+        run: pnpm --filter @workaio/server exec vitest run --shard=${{ matrix.part }}/4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with: { name: "backend-server-log-${{ matrix.part }}", path: server.log }
 
   e2e:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        slice: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/test-stack
-      - name: Browser extension zip (served from Của tôi › AI; built, never committed)
-        run: cd frontend/web && pnpm ext:zip
       - name: Next build cache
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: frontend/web/.next/cache
           key: next-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('frontend/web/src/**', 'frontend/web/next.config.mjs') }}
           restore-keys: next-${{ hashFiles('pnpm-lock.yaml') }}-
-      - name: Web build (+ performance budget, once)
-        # GATEWAY_URL at build: the rewrites that hand /api/mcp, the runner and the connect program to the server are
-        # fixed when the app is built (next.config.mjs), and the E2E specs for them go through the app's address.
-        run: |
-          cd frontend/web && GATEWAY_URL=http://localhost:4100 NEXT_PUBLIC_CHAT_URL=http://localhost:4100 STORAGE_PUBLIC_ORIGIN="http://localhost:8333 http://localhost:4100" LIVEKIT_URL=ws://localhost:7880 pnpm build
-          if [ "${{ matrix.shard }}" = 1 ]; then pnpm budget; fi
       - name: Playwright browser cache
         id: browsers
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Web build, started in the background
+        # It takes about a minute and the test stack below about as long, mostly waiting: they run together.
+        # GATEWAY_URL at build: the rewrites that hand /api/mcp, the runner and the connect program to the server are
+        # fixed when the app is built (next.config.mjs), and the E2E specs for them go through the app's address.
+        # The browser extension zip is served from Của tôi › AI; built, never committed.
+        run: |
+          cd frontend/web
+          (pnpm ext:zip && GATEWAY_URL=http://localhost:4100 NEXT_PUBLIC_CHAT_URL=http://localhost:4100 STORAGE_PUBLIC_ORIGIN="http://localhost:8333 http://localhost:4100" LIVEKIT_URL=ws://localhost:7880 pnpm build; echo $? > "$RUNNER_TEMP/build.code") > "$RUNNER_TEMP/build.log" 2>&1 &
+      - uses: ./.github/actions/test-stack
       - name: Playwright browser
         run: |
           cd frontend/web
@@ -110,7 +124,13 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
-      - name: Browser E2E, performance and accessibility (slice ${{ matrix.shard }} of 4)
+      - name: Web build finished (+ performance budget, once)
+        run: |
+          while [ ! -f "$RUNNER_TEMP/build.code" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/build.log"
+          test "$(cat "$RUNNER_TEMP/build.code")" = 0
+          if [ "${{ matrix.slice }}" = 1 ]; then cd frontend/web && pnpm budget; fi
+      - name: Browser E2E, performance and accessibility (slice ${{ matrix.slice }} of 6)
         # Headed on a virtual display: headless Chromium on Linux has no mouse, and every page served with
         # Cross-Origin-Opener-Policy (all of the app's) then matches (hover: none), so hover-only controls such as the
         # message toolbar never appear. Xvfb gives the browser a pointer, like the desktops the specs drive.
@@ -118,29 +138,19 @@ jobs:
           (cd frontend/web && TEST_FIXTURES=1 GATEWAY_URL=http://localhost:4100 WEB_DATABASE_URL=postgres://workspace_web:app_pw@localhost:5432/workaio_test pnpm start > web.log 2>&1 &)
           npx --yes wait-on@8.0.3 -t 120000 http://localhost:3000
           cd frontend/web
-          # Every fourth spec file, not Playwright's --shard: that cuts the alphabetical list into quarters, and the
-          # first quarter (a11y, acceptance, the ai-* specs) took three times as long as the others.
-          specs=$(ls e2e/*.spec.ts | awk -v s=${{ matrix.shard }} 'NR % 4 == s % 4')
+          # Every sixth spec file, largest first: the long specs (a11y, smoke, work) are the large files, so each
+          # slice gets its share of them. Playwright's own --shard cuts the alphabetical list into runs instead, and
+          # the first run took three times as long as the others.
+          specs=$(ls -S e2e/*.spec.ts | awk -v s=${{ matrix.slice }} 'NR % 6 == s % 6')
           GATEWAY_URL=http://localhost:4100 MAIL_OUTBOX_DIR=$RUNNER_TEMP/mail xvfb-run -a npx playwright test --headed $specs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
-        with: { name: "e2e-artifacts-${{ matrix.shard }}", path: "frontend/web/test-results\nserver.log\nfrontend/web/web.log" }
+        with: { name: "e2e-artifacts-${{ matrix.slice }}", path: "frontend/web/test-results\nserver.log\nfrontend/web/web.log" }
 
-  test:
-    needs: [checks, backend, e2e]
-    if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Every check passed
-        run: |
-          echo "checks=${{ needs.checks.result }} backend=${{ needs.backend.result }} e2e=${{ needs.e2e.result }}"
-          test "${{ needs.checks.result }}" = success && test "${{ needs.backend.result }}" = success && test "${{ needs.e2e.result }}" = success
-
-  # Off main the image is only built and smoke-tested, so it need not wait for the tests.
+  # The production image, built and booted from empty volumes next to the tests. Nothing is published here.
   image-check:
-    # A push to another branch, or a pull request the other jobs test too (a fork's, Dependabot's). Never main: there
-    # the `image` job below builds it.
-    if: (github.event_name == 'push' && github.ref != 'refs/heads/main') || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]'))
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     permissions:
       contents: write
       packages: write
@@ -150,15 +160,30 @@ jobs:
       publish: false
       latest: false
 
-  # On main it is published, and only once every test passed.
+  test:
+    needs: [changes, checks, backend, e2e, image-check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        run: |
+          echo "changes=${{ needs.changes.result }} code=${{ needs.changes.outputs.code }} checks=${{ needs.checks.result }} backend=${{ needs.backend.result }} e2e=${{ needs.e2e.result }} image=${{ needs.image-check.result }}"
+          test "${{ needs.changes.result }}" = success
+          if [ "${{ needs.changes.outputs.code }}" != true ]; then echo "Documents or the public site only: nothing to test."; exit 0; fi
+          test "${{ needs.checks.result }}" = success && test "${{ needs.backend.result }}" = success && test "${{ needs.e2e.result }}" = success && test "${{ needs.image-check.result }}" = success
+
+  # On main the image is published once every test passed: the same build, taken from image-check's cache, so it is
+  # not booted a second time.
   image:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.code == 'true'
     permissions:
       contents: write
       packages: write
       id-token: write
     uses: ./.github/workflows/image.yml
     with:
-      publish: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      latest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      publish: true
+      latest: true
+      smoke: false

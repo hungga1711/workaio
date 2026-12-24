@@ -325,7 +325,7 @@ Notes:
 | Level | What | Where / how |
 |---|---|---|
 | Unit | authz, internal tokens, request ids, outbox, ranks, calendar recurrence, AI gateway routing/fallback, insight classification, texts | `backend/packages/shared/src/authz.test.ts`, `backend/packages/service-kit/test/*.test.ts`, `backend/server/src/modules/*/*.test.ts`, `backend/server/test/ai/gateway.test.ts` |
-| Integration with real infra | The server's tests (one directory per module under `backend/server/test/`) run against the real Postgres (each module's own role) and S3 from `infra/local`; transactions and request context (`backend/packages/shared/test/transaction.test.ts`), event pipeline e2e (relay, groups, dead letters, replay), in-process module calls (`backend/packages/service-kit/test/in-process.test.ts`), search e2e, storage e2e, AI security, connections, quota, retention | `pnpm -r test` on `workaio_test`, with a test server (`pnpm test:server`, :4100/:4101, `tooling/scripts/test-db.mjs`) for the suites that talk to the running stack (CI: `--workspace-concurrency=1`) |
+| Integration with real infra | The server's tests (one directory per module under `backend/server/test/`) run against the real Postgres (each module's own role) and S3 from `infra/local`; transactions and request context (`backend/packages/shared/test/transaction.test.ts`), event pipeline e2e (relay, groups, dead letters, replay), in-process module calls (`backend/packages/service-kit/test/in-process.test.ts`), search e2e, storage e2e, AI security, connections, quota, retention | `pnpm -r test` on `workaio_test`, with a test server (`pnpm test:server`, :4100/:4101, `tooling/scripts/test-db.mjs`) for the suites that talk to the running stack (CI splits the server suite with `vitest --shard`) |
 | Browser E2E | 60 Playwright specs (headless Chromium, 1 worker): setup, auth, chat, work, docs, meetings, offboarding, AI extension/oversight/scope, search, ops | `frontend/web/e2e`, `playwright.config.ts` |
 | Performance | Route JS budgets (fail on growth >~3 %, forbidden libs) after `next build`; CWV assertions in `perf.spec.ts`; board-scale spec | `pnpm --filter @workaio/web budget` |
 | Accessibility | axe checks | `frontend/web/e2e/a11y.spec.ts` |
@@ -333,7 +333,7 @@ Notes:
 | AI quality | Offline evals | `backend/server/evals` |
 | Static | ESLint, Prettier, `tsc` | `pnpm lint`, `pnpm format:check`, `pnpm -r typecheck` |
 
-CI (`.github/workflows/ci.yml`) runs all of the above in the `test` job: lint → format → shell scripts → `infra/local` up `--wait` → build packages → event catalog and OpenAPI in sync → typecheck → migrate → server started → tests → extension zip → web build + budget → Playwright. The `image` job builds the image, boots the production compose from empty volumes, and publishes the image on `main` and tags.
+CI (`.github/workflows/ci.yml`) runs all of the above for every pull request and every push to `main`, side by side: `checks` (`pnpm check`: lint, format, shell scripts, event catalog and OpenAPI in sync, typecheck, unit tests), `backend` (the server suite in four parts, each with its own `infra/local`, migrations and test server; the first also runs the packages' integration tests), `e2e` (web build + budget, then the Playwright specs in six slices) and `image-check` (builds the image and boots the production compose from empty volumes). `test` gathers them and is what the branch rule requires; on `main` the image is then published. A change to documents or `website/` only skips the work.
 
 ## 18. Known gaps and open questions
 

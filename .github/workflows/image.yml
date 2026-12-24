@@ -1,7 +1,8 @@
 name: image
 # The production artefact: build the single image, boot the production compose from empty volumes with generated
 # secrets, check that the gateway and the web app answer, then (when `publish` is set) push it to GHCR, sign it and
-# attach its SBOM to the release. Called by ci.yml on every push and by release.yml for a new version.
+# attach its SBOM to the release. Called by ci.yml (build and boot next to the tests; on main once more, from the build cache, to publish) and by
+# release.yml for a new version.
 on:
   workflow_call:
     inputs:
@@ -17,6 +18,10 @@ on:
         description: Also move the :latest tag
         type: boolean
         default: false
+      smoke:
+        description: Boot the production compose from the image; off when another job of the same run already did
+        type: boolean
+        default: true
       version:
         description: Release version (x.y.z) to tag the image with and attach the SBOM to
         type: string
@@ -45,6 +50,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke-test the production compose
+        if: inputs.smoke
         working-directory: infra/production
         # What an operator runs: install.sh generates .env and its secrets, starts the default set (postgres, app,
         # caddy) over plain HTTP on localhost, waits for health and prints the setup token; then a round trip through
@@ -67,11 +73,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/storage/forged.token)" = 403
           docker compose ps
       - name: Compose logs
-        if: failure()
+        if: failure() && inputs.smoke
         working-directory: infra/production
         run: docker compose logs --tail=100
       - name: Stop
-        if: always()
+        if: always() && inputs.smoke
         working-directory: infra/production
         run: docker compose down -v --remove-orphans
 

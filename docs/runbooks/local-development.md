@@ -74,7 +74,8 @@ docker compose -f infra/local/docker-compose.yml exec postgres psql -U postgres 
 
 ```bash
 pnpm lint && pnpm format:check && pnpm -r typecheck
-pnpm -r test                                # unit + integration on the test database (CI uses --workspace-concurrency=1)
+pnpm check                                  # lint, format, types, generated documents, unit tests: no database, under a minute
+pnpm -r test                                # unit + integration on the test database
 cd frontend/web && pnpm test                # web unit tests
 cd frontend/web && pnpm build && pnpm budget   # route JS budgets
 cd frontend/web && E2E_BASE_URL=http://localhost:3002 npx playwright test   # E2E (headless) against the test installation

@@ -39,7 +39,7 @@ pnpm install && pnpm build:packages          # once per clone, and after changin
 pnpm infra:up && pnpm migrate
 pnpm dev:server                              # the backend server (every module, one process) in watch mode
 pnpm --filter @workaio/web dev             # web on :3000 (Turbopack, warms the main screens; DEV_BUNDLER=webpack to fall back)
-pnpm typecheck && pnpm lint && pnpm format:check
+pnpm check                                   # lint, format, types, generated documents, unit tests: run it before every push
 pnpm -r test                                 # integration tests need infra running (own database: workaio_test)
 ```
 
