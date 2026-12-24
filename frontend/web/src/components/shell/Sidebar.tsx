@@ -175,7 +175,7 @@ export function Sidebar({
         className={cx(subItem, active ? navActive : unread ? "text-ink hover:bg-hover font-semibold" : navIdle, c.muted && !active && "opacity-60")}
       >
         {dm ? (
-          <Avatar id={c.dmUserId ?? ""} size="sm" online={presence[c.dmUserId ?? ""]} className="[&>span]:ring-frame" />
+          <Avatar id={c.dmUserId ?? ""} size="sm" online={presence[c.dmUserId ?? ""]} on="frame" />
         ) : (
           <span aria-hidden="true" className={tile}>
             {c.kind === "private" ? <LockIcon className="size-3.5" /> : "#"}

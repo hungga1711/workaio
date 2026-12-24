@@ -150,6 +150,19 @@ const SIZES = {
 } as const;
 type Size = keyof typeof SIZES;
 
+// The presence dot: on the face's lower right edge, a third of the face wide, with a gap in the colour of what is
+// behind the avatar. Online is a solid green dot; offline is a hollow grey one, so the two differ by shape as well.
+const dot = "absolute bottom-0 right-0 box-border rounded-full";
+const DOTS: Record<Size, string> = {
+  xs: "size-2 ring-[1.5px]",
+  stack: "size-2 ring-[1.5px]",
+  sm: "size-2 ring-[1.5px]",
+  md: "size-2.5 ring-2",
+  lg: "size-3 ring-2",
+  xl: "size-4 ring-[3px]",
+};
+const GROUNDS = { surface: "ring-surface bg-surface", frame: "ring-frame bg-frame" } as const;
+
 /**
  * Identity tone (lib/identity.ts): white initials on the person's own solid hue by id, or their department's when the
  * caller knows it. Faces in colour are what make a list of people scannable at a glance (grey
@@ -191,7 +204,24 @@ export function AvatarFace({
  * The one avatar: a member by id, their photo when they have one (initials while it loads or if it fails). `dept`
  * tints the initials in the department's colour (team views); hover shows the full name.
  */
-export function Avatar({ id, name, size = "md", online, dept, className }: { id: string; name?: string; size?: Size; online?: boolean; dept?: string | null; className?: string }) {
+export function Avatar({
+  id,
+  name,
+  size = "md",
+  online,
+  on = "surface",
+  dept,
+  className,
+}: {
+  id: string;
+  name?: string;
+  size?: Size;
+  online?: boolean;
+  /** What the avatar sits on, for the gap around its presence dot: a surface (default) or the app's frame (the sidebar). */
+  on?: keyof typeof GROUNDS;
+  dept?: string | null;
+  className?: string;
+}) {
   const dir = useDirectory();
   const label = name ?? dir.name(id);
   const system = id === "system";
@@ -212,7 +242,9 @@ export function Avatar({ id, name, size = "md", online, dept, className }: { id:
           className="absolute inset-0 size-full rounded-full object-cover"
         />
       ) : null}
-      {online !== undefined ? <span className={cx("ring-surface absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2", online ? "bg-ok" : "bg-hairline")} /> : null}
+      {online !== undefined ? (
+        <span data-presence={online ? "online" : "offline"} className={cx(dot, DOTS[size], GROUNDS[on], online ? "bg-ok-fill" : "border-ink-2 border-[1.5px]")} />
+      ) : null}
     </span>
   );
 }
