@@ -71,14 +71,18 @@ export function firstWorkingWeekday(workWeek: WorkWeek = DEFAULT_WORK_WEEK): num
   return last;
 }
 
+const VI_SHORT_WEEKDAYS = ["Th 2", "Th 3", "Th 4", "Th 5", "Th 6", "Th 7", "CN"];
+
 /**
  * The work week in a few characters, in the reader's language: "Mon–Fri", "Sun–Thu", "Mon–Sat" when the days follow
  * one another (around the week's edge too), else each day ("Mon, Wed, Fri"). `tag` is the locale's Intl tag.
  */
 export function workWeekLabel(workWeek: WorkWeek, tag: string): string {
   const week = normalizeWorkWeek(workWeek);
-  // 2024-01-01 was a Monday.
-  const name = (iso: number) => dateFormat(tag, { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, iso)));
+  // Vietnamese names are written out: Intl's short weekday differs between ICU versions ("Th 5", "Thứ 5"), so the
+  // server and the browser would not agree. 2024-01-01 was a Monday.
+  const name = (iso: number) =>
+    tag.startsWith("vi") ? VI_SHORT_WEEKDAYS[iso - 1]! : dateFormat(tag, { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, iso)));
   if (week.length === 7) return `${name(1)}–${name(7)}`;
   const first = firstWorkingWeekday(week);
   const last = lastWorkingWeekday(week);

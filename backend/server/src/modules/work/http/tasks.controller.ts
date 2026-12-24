@@ -48,8 +48,10 @@ type DueRow = TaskRow & { due_k: string | null };
  * The task lists' cursor, `<due>|<id>` of the last row sent (`<due>` empty for a task without one: those sort
  * last). `[due, id]`, both null on the first page; 400 when it is not one of ours.
  */
-function dueCursor(cursor: string | undefined): [string | null, string | null] {
-  if (!cursor) return [null, null];
+function dueCursor(cursor: unknown): [string | null, string | null] {
+  if (cursor === undefined || cursor === "") return [null, null];
+  // `?cursor=a&cursor=b` arrives as an array.
+  if (typeof cursor !== "string") throw new BadRequestException("bad cursor");
   const at = cursor.lastIndexOf("|");
   const due = at < 0 ? "" : cursor.slice(0, at);
   const id = at < 0 ? "" : cursor.slice(at + 1);

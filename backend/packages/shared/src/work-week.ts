@@ -18,7 +18,7 @@ export function normalizeWorkWeek(value: unknown): number[] {
 
 /** The ISO weekday (1 = Monday … 7 = Sunday) of a "YYYY-MM-DD" day. */
 export function isoWeekday(day: string): number {
-  return new Date(`${day.slice(0, 10)}T00:00:00Z`).getUTCDay() || 7;
+  return new Date(`${String(day).slice(0, 10)}T00:00:00Z`).getUTCDay() || 7;
 }
 
 /** The ISO weekday an instant falls on in a time zone. */

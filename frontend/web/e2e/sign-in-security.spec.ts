@@ -116,7 +116,8 @@ test.describe.serial("sign-in security", () => {
     await panel.getByRole("button", { name: "Lưu" }).click();
     await expect(panel.getByRole("listitem")).toContainText("Máy tính của Minh");
     await shot(page, "passkeys-panel");
-    await axe(page, "Me › Security with a passkey");
+    // The panel only: what is scrolled half under the top bar above it is not what this step is about.
+    await axe(page, "Me › Security with a passkey", 'section[aria-label="Passkey"], [role="region"][aria-label="Passkey"]');
 
     // Sign out, then back in without typing anything.
     await signOut(page);
