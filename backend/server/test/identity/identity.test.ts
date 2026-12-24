@@ -41,7 +41,11 @@ let deps: ReturnType<typeof depsFromEnv>;
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate(
+    process.env.OWNER_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/identity", import.meta.url)),
+    "identity",
+  );
   deps = depsFromEnv();
   app = await createIdentityApp(deps);
   await app.listen(0);

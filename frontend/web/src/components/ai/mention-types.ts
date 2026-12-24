@@ -52,6 +52,8 @@ export interface MentionAnswer {
   /** Task comments: the AI's answer was posted on the task as this comment. */
   posted?: { commentId: string };
   conversationId?: string | null;
+  /** What the company's data safety net did to the question (parts masked, or sent with a warning). */
+  safety?: { action: "warn" | "redact"; kinds: string[] };
 }
 
 export const WORKSPACE_SERVER = "workspace";

@@ -6,7 +6,7 @@ import { newId } from "@workaio/shared";
 
 // Demo data that stays "today" (platform.demo_refresh, migrations/platform/004_demo_clock.sql). Everything runs in one
 // transaction that is rolled back: the refresh moves every table's demo rows, and other test files share this database.
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
+const OWNER = `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`;
 const sql = (schema: string, file: string) => readFileSync(fileURLToPath(new URL(`../../migrations/${schema}/${file}`, import.meta.url)), "utf8");
 const db = new pg.Client({ connectionString: OWNER });
 const DAY = 86_400_000;

@@ -18,7 +18,15 @@ export interface AttendanceReport {
   workingDays: number;
   workWeek: number[];
   shift: { start: string; end: string | null; lateAfterMin: number } | null;
+  /** One page, by name. */
   employees: AttendanceRow[];
+  /**
+   * Active people and missed check-outs in the whole company, whatever the page; `nextCursor` is null on the last
+   * page. Absent in answers recorded before the list was paged (the live demo's fixtures): the page is then the list.
+   */
+  total?: number;
+  openTotal?: number;
+  nextCursor?: string | null;
 }
 
 /** The last 12 months, newest first, as YYYY-MM in the workspace's time zone. */

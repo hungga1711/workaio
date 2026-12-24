@@ -42,7 +42,7 @@ covers ports, tests, E2E and common problems.
 - **Modules stay apart.** Each owns its folder and schema and never imports another's code (`pnpm lint` refuses
   it). Cross-module data goes through the module's API or events.
 - **Text lives in the catalogs.** Every user-facing string is in `frontend/web/src/lib/i18n/messages/`: `en.ts` is
-  the source and its keys are the type; `vi.ts`, `zh.ts` and `es.ts` translate it, and a missing key reads in English.
+  the source and its keys are the type; `vi.ts` translates it, and a missing key reads in English.
 - **UI follows DESIGN.md.** Tailwind v4 with the design tokens; no raw hex values or new `.css` files.
 - **Fast and light.** Route JavaScript budgets are checked in CI; heavy client code loads on demand.
 

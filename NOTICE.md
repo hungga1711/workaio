@@ -15,7 +15,7 @@ to regenerate the dependency summary.
 | Noto Sans, subset to Latin and Vietnamese (`backend/server/assets/fonts/`, embedded in the PDFs the AI makes) | SIL Open Font License 1.1 | Copyright 2022 The Noto Project Authors; `OFL.txt` in that folder |
 | `pdfkit` (PDF export, loaded on the first PDF made) | MIT | |
 | `@excalidraw/excalidraw` 0.18 (the whiteboard editor) | MIT | Copyright (c) 2020 Excalidraw. Loaded only on a whiteboard's page; its Mermaid import is left out of the build |
-| Nunito, Virgil, Lilita One, Cascadia Code (`frontend/web/public/excalidraw/fonts/`, copied from `@excalidraw/excalidraw` on install) | SIL Open Font License 1.1 | Each family's `OFL.txt` with its copyright line sits next to its files |
+| Nunito, Virgil, Lilita One, Cascadia Code, Excalifont (`frontend/web/public/excalidraw/fonts/`, copied from `@excalidraw/excalidraw` on install) | SIL Open Font License 1.1 | Each family's `OFL.txt` with its copyright line sits next to its files. Excalifont: Copyright (c) 2024 by Excalidraw |
 | Comic Shanns (`frontend/web/public/excalidraw/fonts/ComicShanns/`) | MIT | `LICENSE.txt` next to the files |
 | Assistant (the whiteboard editor's interface font, bundled by its stylesheet) | SIL Open Font License 1.1 | Licence in `frontend/web/public/excalidraw/fonts/Assistant/OFL.txt` |
 | `dompurify` (through the whiteboard editor) | MPL-2.0 OR Apache-2.0 | Used under Apache-2.0 |
@@ -23,6 +23,8 @@ to regenerate the dependency summary.
 | `fractional-indexing`, `robust-predicates` (through the whiteboard editor) | CC0-1.0, Unlicense | Public-domain dedications |
 | libvips, through `sharp` prebuilt binaries (`@img/sharp-libvips-*`) | LGPL-3.0-or-later | Dynamically linked; source at https://github.com/libvips/libvips. Replace the `@img/sharp-libvips-*` package to use your own build |
 | `web-push` | MPL-2.0 | Source at https://github.com/web-push-libs/web-push |
+| `@simplewebauthn/server`, `@simplewebauthn/browser` (passkeys) | MIT | Copyright (c) 2020 Matthew Miller. The browser part loads only when a passkey is added or used |
+| The list of common passwords (`backend/packages/shared/src/common-passwords.ts`) | Public domain (CC0); MIT | 4,000 entries from Mark Burnett's "10 million passwords" list, as distributed by SecLists (Copyright (c) 2018 Daniel Miessler, MIT) |
 | `machina` | MIT OR GPL | Used under the MIT option |
 | Everything else under `node_modules` reachable from the production bundles | MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, 0BSD, MIT-0, Python-2.0, CC-BY-4.0 | Summary below |
 

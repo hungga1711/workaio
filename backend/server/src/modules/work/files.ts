@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { newId, recordAudit, uploadRefusal, type Principal } from "@workaio/shared";
 import { logger, objectKey, type ObjectStorage } from "@workaio/service-kit";
@@ -6,6 +7,7 @@ import { canEditDoc, canReadDoc, getDoc } from "./documents.js";
 import { canReadTask, getTask, taskResources } from "./tasks.js";
 import { allowedAny } from "./common.js";
 import { getBoard } from "./whiteboards.js";
+import { loadAcl } from "./whiteboard-access.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
 import { knowledgeChanged } from "./knowledge.js";
 
@@ -122,6 +124,108 @@ export async function downloadUrl(c: PoolClient, storage: ObjectStorage, p: Prin
     coalesceMinutes: 10,
   });
   return { url: await storage.presignGet(f.object_key, 60, f.name), expiresIn: 60 };
+}
+
+/** One image on a board, as a paste brings it: bigger files are uploaded by the browser like any attachment. */
+export const MAX_BOARD_IMAGE_BYTES = 10 * 1024 * 1024;
+const BOARD_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"]);
+type BoardFile = { id: string; mimeType: string; fileId: string };
+type BoardFiles = Record<string, BoardFile | undefined> | null;
+
+/**
+ * Images for elements pasted onto a board from another board (or an .excalidraw file made from one). The editor
+ * names an image by the hash of its bytes, so the same picture has the same id on every board. For each id asked:
+ * the board's own copy if it has one (nothing is stored twice); else a copy of the file from the most recently
+ * changed board the caller can open that holds it, made inside the store and attached to this board, so the
+ * picture stays readable here whatever happens to the board it came from. `missing` lists the ids found nowhere
+ * the caller can read (or too big): the browser uploads those from the bytes it has.
+ *
+ * A board's scene names its files itself, so a file is only ever copied when it is attached to the very board
+ * whose scene names it: a scene pointing at someone else's file gives nothing away.
+ *
+ * The id is what the browser says the hash is, and a scene is written by whoever edits its board: neither is taken
+ * on trust. The copy is made first (an object no browser ever held an upload link for), its bytes are read back and
+ * hashed here, and it is kept only when the hash is the id asked for. So a board that files other bytes under a
+ * picture's id hands nobody a wrong picture, and a guessed id brings a file only from a board the caller can already
+ * open and only when it really is that file. A picture the editor shrank before storing it (its id is the hash of
+ * the original) does not verify either: it is `missing`, and the browser uploads the bytes it holds, as before.
+ */
+export async function adoptBoardImages(c: PoolClient, storage: ObjectStorage, p: Principal, ref: string, ids: string[]) {
+  const { b, access } = await getBoard(c, p, ref);
+  if (!access.edit) throw new Forbidden("cannot edit this whiteboard");
+  if (!allowedAny(p, "file.upload", [{}])) throw new Forbidden("cannot upload");
+  const own = (await c.query<{ files: BoardFiles }>("SELECT scene->'files' AS files FROM whiteboards WHERE id = $1", [b.id])).rows[0]?.files ?? {};
+  const files: BoardFile[] = [];
+  let wanted: string[] = [];
+  for (const id of new Set(ids)) {
+    const mine = own[id];
+    if (mine) files.push({ id, mimeType: mine.mimeType, fileId: mine.fileId });
+    else wanted.push(id);
+  }
+  if (wanted.length) {
+    const others = (
+      await c.query<{ id: string; files: BoardFiles }>(
+        `SELECT id, scene->'files' AS files FROM whiteboards
+          WHERE archived_at IS NULL AND id <> $1 AND scene->'files' ?| $2::text[] ORDER BY updated_at DESC, id LIMIT 200`,
+        [b.id, wanted],
+      )
+    ).rows;
+    const acl = others.length ? await loadAcl(c) : undefined;
+    for (const o of others) {
+      if (!wanted.length) break;
+      const hits = wanted.filter((id) => o.files?.[id]);
+      if (!hits.length) continue;
+      // Only from a board the caller can open; one they cannot looks like one that does not exist.
+      if (!(await getBoard(c, p, o.id, acl).catch(() => null))) continue;
+      for (const id of hits) {
+        const src = o.files![id]!;
+        const f = (
+          await c.query<{ object_key: string; name: string; content_type: string; size: string }>(
+            "SELECT object_key, name, content_type, size FROM files WHERE id = $1 AND status = 'active' AND attached_type = 'whiteboard' AND attached_id = $2",
+            [src.fileId, o.id],
+          )
+        ).rows[0];
+        if (!f || !BOARD_IMAGE_TYPES.has(f.content_type) || Number(f.size) > MAX_BOARD_IMAGE_BYTES) continue;
+        const fileId = newId();
+        const key = objectKey("documents", fileId);
+        await storage.copy(f.object_key, key);
+        if ((await storedSha1(storage, key, f.name)) !== id.toLowerCase()) {
+          await storage.delete(key).catch((err) => logger.warn({ err, key }, "board image: unverified copy not removed"));
+          continue;
+        }
+        await c.query(
+          `INSERT INTO files (id, object_key, name, content_type, size, status, owner_id, attached_type, attached_id)
+           VALUES ($1,$2,$3,$4,$5,'active',$6,'whiteboard',$7)`,
+          [fileId, key, f.name, f.content_type, f.size, p.id, b.id],
+        );
+        files.push({ id, mimeType: f.content_type, fileId });
+        wanted = wanted.filter((x) => x !== id);
+      }
+    }
+  }
+  return { files, missing: wanted };
+}
+
+/**
+ * SHA-1 (hex) of an object's bytes as the store holds them, which is how the whiteboard editor names an image; null
+ * when it cannot be read or is larger than a board image may be.
+ */
+async function storedSha1(storage: ObjectStorage, key: string, name: string): Promise<string | null> {
+  try {
+    const r = await fetch(await storage.presignGet(key, 60, name), { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok || !r.body) return null;
+    const hash = createHash("sha1");
+    let size = 0;
+    for await (const chunk of r.body) {
+      size += chunk.byteLength;
+      if (size > MAX_BOARD_IMAGE_BYTES) return null;
+      hash.update(chunk);
+    }
+    return hash.digest("hex");
+  } catch (err) {
+    logger.warn({ err, key }, "board image: stored bytes could not be read to verify their hash");
+    return null;
+  }
 }
 
 export async function deleteFile(c: PoolClient, storage: ObjectStorage, p: Principal, fileId: string) {

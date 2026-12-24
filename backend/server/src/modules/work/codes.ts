@@ -29,19 +29,31 @@ export const defaultFormats = (locale?: string): Record<CodeEntity, string> =>
  *           and a rolled-back insert does not burn a number.
  */
 export async function nextCode(c: PoolClient, entity: CodeEntity, id: string, now = new Date()): Promise<string> {
+  return (await nextCodes(c, entity, [id], now))[0]!;
+}
+
+/**
+ * Codes for several new rows at once, in the order of their ids: the counter moves by that many in one statement, so
+ * an import of a thousand tasks takes the same consecutive numbers it would one by one.
+ */
+export async function nextCodes(c: PoolClient, entity: CodeEntity, ids: readonly string[], now = new Date()): Promise<string[]> {
+  if (!ids.length) return [];
   const s = await c.query<{ code_formats: Record<string, string> }>("SELECT code_formats FROM workspace_settings");
   const format = s.rows[0]?.code_formats?.[entity] ?? DEFAULT_FORMATS[entity];
   const year = String(now.getUTCFullYear());
-  let out = format.replace("{id10}", id.slice(0, 10)).replace("{yyyy}", year);
-  const seqMatch = out.match(/\{seq([3-9])\}/);
+  const seqMatch = format.match(/\{seq([3-9])\}/);
+  let first = 0;
   if (seqMatch) {
     const period = format.includes("{yyyy}") ? year : "";
     const r = await c.query<{ value: string }>(
-      `INSERT INTO code_counters (entity, period, value) VALUES ($1,$2,1)
-       ON CONFLICT (entity, period) DO UPDATE SET value = code_counters.value + 1 RETURNING value`,
-      [entity, period],
+      `INSERT INTO code_counters (entity, period, value) VALUES ($1,$2,$3)
+       ON CONFLICT (entity, period) DO UPDATE SET value = code_counters.value + $3 RETURNING value`,
+      [entity, period, ids.length],
     );
-    out = out.replace(seqMatch[0], r.rows[0]!.value.padStart(Number(seqMatch[1]), "0"));
+    first = Number(r.rows[0]!.value) - ids.length + 1;
   }
-  return out;
+  return ids.map((id, i) => {
+    const out = format.replace("{id10}", id.slice(0, 10)).replace("{yyyy}", year);
+    return seqMatch ? out.replace(seqMatch[0], String(first + i).padStart(Number(seqMatch[1]), "0")) : out;
+  });
 }

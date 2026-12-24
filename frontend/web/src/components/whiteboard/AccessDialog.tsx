@@ -8,6 +8,7 @@ import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnPrimary, chip, cx, iconBtn } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { useToast } from "@/components/ui/Toast";
 import { CloseIcon, GlobeIcon, LinkIcon, UsersIcon } from "@/components/app/icons";
@@ -87,11 +88,8 @@ export function AccessDialog({
     const opts = [];
     if (!taken.has("everyone:")) opts.push({ value: "everyone:", label: t("whiteboard.access.everyone") });
     for (const d of departments) if (!taken.has(`department:${d.id}`)) opts.push({ value: `department:${d.id}`, label: d.name, group: t("whiteboard.access.departments") });
-    for (const p of dir.people)
-      if (p.status !== "disabled" && p.userId !== data?.ownerId && !taken.has(`user:${p.userId}`))
-        opts.push({ value: `user:${p.userId}`, label: p.displayName, keywords: p.email ?? "", group: t("whiteboard.access.people") });
     return opts;
-  }, [taken, departments, dir.people, data?.ownerId, t]);
+  }, [taken, departments, t]);
 
   const canManage = !!data?.canManage;
   const save = async () => {
@@ -158,7 +156,7 @@ export function AccessDialog({
       ) : (
         <div className="grid min-w-0 gap-4">
           {canManage ? (
-            <Picker
+            <PersonPicker
               variant="field"
               label={t("whiteboard.access.add")}
               placeholder={t("whiteboard.access.add")}
@@ -168,7 +166,10 @@ export function AccessDialog({
                 const subjectType = v.slice(0, i) as WbGrant["subjectType"];
                 setGrants((g) => [...g, { subjectType, subjectId: v.slice(i + 1), role: subjectType === "everyone" ? "view" : "edit" }]);
               }}
-              options={addOptions}
+              selected={[]}
+              lead={addOptions}
+              include={(p) => p.userId !== data?.ownerId && !taken.has(`user:${p.userId}`)}
+              option={(p) => ({ value: `user:${p.userId}`, label: p.displayName, keywords: p.email ?? "", group: t("whiteboard.access.people") })}
             />
           ) : null}
 

@@ -28,10 +28,10 @@ const nextConfig = {
   webpack(config, { dev, webpack }) {
     // The whiteboard editor (@excalidraw/excalidraw) imports ~55 UI translations and Mermaid (with dozens of diagram
     // chunks) on demand. Every async chunk adds an entry to the webpack runtime that every route loads, so only the
-    // translations we use are kept (English, Vietnamese, Chinese, Spanish) and Mermaid import is left out (its
+    // translations we use are kept (English, Vietnamese) and Mermaid import is left out (its
     // "Mermaid to diagram" dialog is not offered on our boards).
     config.plugins.push(
-      new webpack.IgnorePlugin({ resourceRegExp: /^\.\/locales\/(?!(vi-VN|en|zh-CN|es-ES)-)/, contextRegExp: /@excalidraw[\\/]excalidraw/ }),
+      new webpack.IgnorePlugin({ resourceRegExp: /^\.\/locales\/(?!(vi-VN|en)-)/, contextRegExp: /@excalidraw[\\/]excalidraw/ }),
       new webpack.IgnorePlugin({ resourceRegExp: /^@excalidraw\/mermaid-to-excalidraw$/ }),
     );
     if (dev) config.watchOptions = { ...config.watchOptions, ignored: ["**/node_modules/**", "**/.git/**", "**/.next*/**", "**/test-results/**", "**/playwright-report/**"] };

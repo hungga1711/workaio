@@ -9,6 +9,7 @@
  *   pnpm seed:demo
  *   pnpm seed:demo -- --docs-only    # spaces, pages, comments and stars on an already-seeded workspace
  *   pnpm seed:demo -- --task-descs   # fill task descriptions from seed-demo-company.mjs
+ *   pnpm seed:demo -- --refresh      # a seeded workspace some days later: move its dates forward to today
  *
  * Needs the server (`pnpm dev:server`) running. Re-running is safe: members that already exist are reused,
  * and once the first project exists the script stops (unless --docs-only or --task-descs).
@@ -25,7 +26,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 import { aiInsightsSql, lit, prng, runSql } from "./seed-demo-ai.mjs";
-import { balanceSql } from "./seed-demo-balance.mjs";
 
 // Another company with the same exports, e.g. the live demo's (tooling/live-demo/company.mjs).
 const {
@@ -218,7 +218,8 @@ async function members() {
   const owner = existing.find((m) => m.email.toLowerCase() === OWNER_EMAIL.toLowerCase());
   ids.set("owner", owner?.userId ?? (await api("owner", "GET", "/api/me")).principal.id);
   const roles = (p) => ["Employee", ...(p.role ? [p.role] : []), ...(p.admin ? ["Admin"] : [])];
-  await pool(PEOPLE, 6, async (p) => {
+  // One at a time: user ids and employee codes follow the order of the list, the same on every run.
+  await pool(PEOPLE, 1, async (p) => {
     const found = existing.find((m) => m.email.toLowerCase() === p.email);
     if (found) {
       ids.set(p.key, found.userId);
@@ -280,11 +281,12 @@ async function org() {
     const d = new Date(Date.UTC(2019, 0, 1) + Math.floor(rand() * (Date.now() - Date.UTC(2019, 0, 1) - 60 * 86400_000)));
     return d.toISOString().slice(0, 10);
   };
+  // Dates first, in the order of the list: the random ones do not depend on which request answers first.
+  PEOPLE.forEach((p, i) => hiredOn.set(p.key, hired(p, i)));
   await pool(
     PEOPLE.map((p, i) => [p, i]),
     6,
-    async ([p, i]) => {
-      hiredOn.set(p.key, hired(p, i));
+    async ([p]) => {
       await api("owner", "PUT", `/api/employee/employees/${uid(p.key)}`, {
         displayName: p.name,
         title: p.title,
@@ -312,7 +314,10 @@ async function projects() {
     const board = await api(pr.owner, "GET", `/api/work/projects/${id}/board`);
     const lane = ["todo", "in_progress", "review", "done"];
     const column = Object.fromEntries(board.columns.map((c, i) => [lane[i], c.id]));
-    await pool(pr.tasks, 4, async ([title, status, assignee, priority, seededDue, extra = {}]) => {
+    // One at a time, a project's own tasks before their subtasks: codes (T-004) follow the order of the list, the
+    // same on every run (the live demo and the README picture name a task by its code).
+    const made = [];
+    for (const [title, status, assignee, priority, seededDue, extra = {}] of pr.tasks) {
       const due = status === "done" && seededDue !== null && seededDue < 0 && doneN++ % 3 !== 2 ? -seededDue : seededDue;
       const task = await api(pr.owner, "POST", "/api/work/tasks", {
         title,
@@ -326,6 +331,9 @@ async function projects() {
       });
       bump("tasks");
       seededTasks.push({ id: task.id, title, status, assignee, project: pr.key });
+      made.push({ task, title, assignee, due, extra });
+    }
+    for (const { task, title, assignee, due, extra } of made) {
       if (extra.blocked) {
         await soft(`blocker on "${title}"`, async () => {
           await api(pr.owner, "PATCH", `/api/work/tasks/${task.id}`, { expectedVersion: task.version, blockedReason: extra.blocked });
@@ -355,7 +363,7 @@ async function projects() {
         });
         bump("subtasks");
       }
-    });
+    }
   }
   return projectIds;
 }
@@ -366,7 +374,7 @@ async function history(projectIds) {
     const id = projectIds.get(h.project);
     const board = await api(pr.owner, "GET", `/api/work/projects/${id}/board`);
     const done = board.columns.at(-1)?.id;
-    await pool(h.titles, 4, async ([title, assignee, desc]) => {
+    await pool(h.titles, 1, async ([title, assignee, desc]) => {
       const task = await api(pr.owner, "POST", "/api/work/tasks", {
         title,
         description: desc ?? "",
@@ -438,9 +446,9 @@ async function extension() {
   // The demo shows AI oversight, which is off by default: switch both AI features on for this workspace
   // (the admin can turn them off again in Admin › AI).
   const ws = await api("owner", "GET", "/api/platform/workspace");
-  if (ws?.config && ws.version) {
+  if (ws?.config && ws.configVersion) {
     const features = { ...ws.config.features, ai: { ...ws.config.features?.ai, assistant: true, monitoring: true } };
-    await api("owner", "PUT", "/api/platform/workspace/config", { version: ws.version, config: { ...ws.config, features } });
+    await api("owner", "PUT", "/api/platform/workspace/config", { version: ws.configVersion, config: { ...ws.config, features } });
     console.log("  AI assistant and AI Insights switched on for the demo workspace");
   }
   for (const [who, url, prompts] of EXTENSION) {
@@ -736,7 +744,88 @@ COMMIT;`,
 
 // ---------------------------------------------------------------- main
 
+/**
+ * How late the demo company runs. Seeded due dates are fixed offsets, so without this most open work reads overdue.
+ * This keeps lateness a story: two projects past their date and one at risk, each with a status update that says why,
+ * about a dozen late tasks (blocked ones first), and every other open task due in the next weeks. Dates are taken
+ * from the demo clock's anchor, so `platform.demo_refresh()` moves them forward with everything else. Idempotent.
+ */
+const LATE_PROJECTS = ["Marketing the open source launch", "Roadmap: phases after v1.0"];
+const AT_RISK_PROJECT = "Open source v1.0: web and desktop";
+
+const UPDATES = [
+  [
+    "Marketing the open source launch",
+    "off_track",
+    "The public demo is blocked on the signed GHCR image, and the launch post is still waiting for a full Ship a change / launch-content run. New target is a week out once the image ships.",
+  ],
+  [
+    "Roadmap: phases after v1.0",
+    "off_track",
+    "Code signing for desktop builds is still an open maintainer decision, so phase 2 (mobile) cannot be scheduled. We keep collecting issue requests until that lands.",
+  ],
+  [
+    "Open source v1.0: web and desktop",
+    "at_risk",
+    "Due in five days. Playwright still has failures on the old Home layout, and signed desktop updates wait on the code-signing decision. If review slips past 48 hours we miss the date.",
+  ],
+];
+
+const q = (s) => `'${s.replace(/'/g, "''")}'`;
+
+const balanceSql = `BEGIN;
+CREATE TEMP TABLE bal ON COMMIT DROP AS SELECT coalesce((SELECT anchor FROM platform.demo_clock), now()) AS t0;
+
+-- Two projects past their date, one due in five days.
+UPDATE work.projects SET due_at = (SELECT t0 FROM bal) - interval '6 days' WHERE name = ${q(LATE_PROJECTS[0])} AND status = 'active';
+UPDATE work.projects SET due_at = (SELECT t0 FROM bal) - interval '2 days' WHERE name = ${q(LATE_PROJECTS[1])} AND status = 'active';
+UPDATE work.projects SET due_at = (SELECT t0 FROM bal) + interval '5 days' WHERE name = ${q(AT_RISK_PROJECT)} AND status = 'active';
+
+-- Open top-level tasks that are overdue. Kept late: up to four in each late project, two in the at-risk one, and the
+-- most overdue blocked task of any other project. Everything else moves to the next two to three weeks.
+CREATE TEMP TABLE od ON COMMIT DROP AS
+  SELECT t.id, p.name AS pname, t.blocked_reason, t.due_at,
+         row_number() OVER (PARTITION BY t.project_id ORDER BY (t.blocked_reason IS NOT NULL) DESC, t.due_at DESC, t.id) AS rn
+    FROM work.tasks t JOIN work.projects p ON p.id = t.project_id
+   WHERE t.parent_id IS NULL AND t.status NOT IN ('done', 'cancelled') AND t.due_at < (SELECT t0 FROM bal);
+CREATE TEMP TABLE keep ON COMMIT DROP AS
+  SELECT id, due_at FROM od
+   WHERE (pname IN (${LATE_PROJECTS.map(q).join(", ")}) AND rn <= 4)
+      OR (pname = ${q(AT_RISK_PROJECT)} AND rn <= 2)
+      OR (pname NOT IN (${[...LATE_PROJECTS, AT_RISK_PROJECT].map(q).join(", ")}) AND blocked_reason IS NOT NULL AND rn = 1);
+
+-- How far each task moves: kept ones end up one to ten days late, the rest due in two to nineteen days.
+CREATE TEMP TABLE moved ON COMMIT DROP AS
+  SELECT od.id,
+         CASE WHEN k.id IS NOT NULL
+              THEN CASE WHEN od.due_at < (SELECT t0 FROM bal) - interval '10 days'
+                        THEN ((SELECT t0 FROM bal) - make_interval(days => 1 + (abs(hashtext(od.id)) % 10))) - od.due_at
+                        ELSE interval '0' END
+              ELSE ((SELECT t0 FROM bal) + make_interval(days => 2 + (abs(hashtext(od.id)) % 18))) - od.due_at
+         END AS delta
+    FROM od LEFT JOIN keep k ON k.id = od.id;
+-- Whole days keep each due time at its 17:00.
+UPDATE moved SET delta = make_interval(days => ceil(extract(epoch FROM delta) / 86400)::int) WHERE delta <> interval '0';
+UPDATE work.tasks t SET due_at = t.due_at + m.delta FROM moved m WHERE t.id = m.id AND m.delta <> interval '0';
+UPDATE work.tasks t SET due_at = t.due_at + m.delta FROM moved m WHERE t.parent_id = m.id AND t.due_at IS NOT NULL AND m.delta <> interval '0';
+
+-- Why the late projects are late, from their owners; dated a few days before "now" so the refresh moves them too.
+INSERT INTO work.project_updates (id, project_id, author_id, health, body, suggested, created_at)
+SELECT 'demo-update-' || p.code, p.id, p.owner_id, u.health, u.body, false, (SELECT t0 FROM bal) - interval '2 days'
+  FROM (VALUES ${UPDATES.map(([n, h, b]) => `(${q(n)}, ${q(h)}, ${q(b)})`).join(",\n               ")}) AS u(name, health, body)
+  JOIN work.projects p ON p.name = u.name AND p.status = 'active'
+ON CONFLICT (id) DO NOTHING;
+COMMIT;`;
+
+/** `--refresh`: moves the seeded dates forward to today (platform.demo_refresh(), migrations/platform/004_demo_clock.sql). */
+async function refresh() {
+  await runSql("SELECT platform.demo_refresh()", DATABASE_URL, ROOT);
+  await runSql(balanceSql, DATABASE_URL, ROOT);
+  console.log("The demo company's dates now run up to today.");
+}
+
 async function main() {
+  if (process.argv.includes("--refresh")) return refresh();
   const t0 = Date.now();
   const docsOnly = process.argv.includes("--docs-only");
   const taskDescsOnly = process.argv.includes("--task-descs");
@@ -784,8 +873,8 @@ async function main() {
     await step("meetings", meetings);
     await step("chat", chat);
     await step("workflows", workflows);
-    // The moment this data is true for: platform.demo_refresh() (pnpm demo:refresh,
-    // Admin › Settings) moves it forward to today from here, so the demo never goes stale.
+    // The moment this data is true for: platform.demo_refresh() (`pnpm seed:demo -- --refresh`) moves it forward to
+    // today from here.
     await step("demo clock", () =>
       runSql(
         `INSERT INTO platform.demo_clock (anchor) VALUES (now()) ON CONFLICT (singleton) DO UPDATE SET anchor = now(), refreshed_at = NULL;

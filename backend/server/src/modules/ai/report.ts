@@ -301,7 +301,7 @@ export class ReportController {
 
 // ---------------------------------------------------------------- the Monday email
 
-export type Lang = "vi" | "en" | "zh" | "es";
+export type Lang = "vi" | "en";
 const T = {
   vi: {
     subject: (n: number) => `Dùng AI trong công việc tuần qua: ${n} hội thoại`,
@@ -335,38 +335,6 @@ const T = {
     quiet: "Not enough data yet to compare work done with and without AI: it takes a few weeks and the browser extension on everyone's machine.",
     none: "No AI use recorded yet. Install the browser extension, or import ChatGPT/Claude history in Admin › AI.",
   },
-  zh: {
-    subject: (n: number) => `上周工作中的 AI:${n} 个对话`,
-    title: "上周 AI 报告",
-    used: (prompts: number, active: number, people: number) => `${prompts} 次 AI 提问;${people} 人中有 ${active} 人使用了 AI。`,
-    topics: (list: string) => `最常用于:${list}。`,
-    helpful: (yes: number, rated: number) => (rated ? `员工认为 ${rated} 个对话中有 ${yes} 个“有帮助”。` : "还没有人评价 AI 是否有帮助。"),
-    safety: (n: number) => (n ? `敏感数据过滤:${n} 次警告、遮盖或拦截。` : "没有敏感数据警告。"),
-    cost: (usd: string) => `公司 AI 费用:${usd}。`,
-    next: "本周建议做的三件事:",
-    open: "打开报告",
-    firstSubject: "贵公司的第一份 AI 报告",
-    firstTitle: "工作中使用 AI 的第一周",
-    firstIntro: "这是安装 7 天后的第一份报告。今后每周一早上发送;可在 管理 › AI 中关闭。",
-    quiet: "数据还不足以比较使用和不使用 AI 的工作:需要几周时间,并在每个人的电脑上安装浏览器扩展。",
-    none: "尚未记录任何 AI 使用。请安装浏览器扩展,或在 管理 › AI 中导入 ChatGPT/Claude 历史。",
-  },
-  es: {
-    subject: (n: number) => `La IA en el trabajo la semana pasada: ${n} conversaciones`,
-    title: "Informe de IA de la semana pasada",
-    used: (prompts: number, active: number, people: number) => `${prompts} consultas a la IA; ${active} de ${people} personas usaron IA.`,
-    topics: (list: string) => `Usada sobre todo para: ${list}.`,
-    helpful: (yes: number, rated: number) => (rated ? `El equipo valoró ${yes} de ${rated} conversaciones como "útiles".` : "Nadie ha valorado todavía si la IA ayudó."),
-    safety: (n: number) => (n ? `Filtro de datos sensibles: ${n} avisos, ocultaciones o bloqueos.` : "Sin avisos de datos sensibles."),
-    cost: (usd: string) => `Coste de la IA de la empresa: ${usd}.`,
-    next: "Tres cosas para hacer:",
-    open: "Abrir el informe",
-    firstSubject: "El primer informe de IA de tu empresa",
-    firstTitle: "Tu primera semana de IA en el trabajo",
-    firstIntro: "Este es tu primer informe, 7 días después de la instalación. A partir de ahora llega cada lunes por la mañana; desactívalo en Administración › IA.",
-    quiet: "Aún no hay datos suficientes para comparar el trabajo hecho con y sin IA: hacen falta unas semanas y la extensión del navegador en todos los equipos.",
-    none: "Aún no se ha registrado uso de IA. Instala la extensión del navegador o importa el historial de ChatGPT/Claude en Administración › IA.",
-  },
 } as const;
 
 const TOPIC_NAMES: Record<Lang, Record<string, string>> = {
@@ -393,30 +361,6 @@ const TOPIC_NAMES: Record<Lang, Record<string, string>> = {
     design: "design",
     planning: "planning",
     other: "other",
-  },
-  zh: {
-    code: "编程",
-    writing: "写作",
-    analysis: "数据分析",
-    translation: "翻译",
-    research: "调研",
-    sales: "销售",
-    hr: "人事",
-    design: "设计",
-    planning: "计划",
-    other: "其他",
-  },
-  es: {
-    code: "programación",
-    writing: "redacción",
-    analysis: "análisis",
-    translation: "traducción",
-    research: "investigación",
-    sales: "ventas",
-    hr: "RR. HH.",
-    design: "diseño",
-    planning: "planificación",
-    other: "otros",
   },
 };
 
@@ -455,46 +399,14 @@ export function recommendationText(r: Recommendation, lang: Lang, topicName: (k:
     browse_library: `Open the prompt library and try a prompt a colleague shared.`,
     keep_going: `Keep the rhythm: look at this report again next Monday.`,
   };
-  const zh: Record<Recommendation["key"], string> = {
-    install_extension: `提醒 ${p.missing} 位还没安装浏览器扩展的同事(AI › AI 采用 › 使用情况 › 提醒安装)。`,
-    turn_on_redaction: `敏感数据被标记了 ${p.count} 次:考虑在 管理 › AI 中改为“发送前自动遮盖”。`,
-    review_sensitive: `敏感数据过滤已遮盖或拦截 ${p.count} 次:检查关键词列表,并重申 AI 使用规定。`,
-    ask_feedback: `很少有对话被评价“AI 有没有帮助”:提醒大家每次对话后点一下评价。`,
-    coach_topic: `AI 在“${topicName(String(p.topic))}”方面帮助较少:分享示例提示词,或为这类工作换个工具。`,
-    pair_mentors: `${p.names} 用 AI 用得好:请他们给部门同事演示。`,
-    pilot_department: `${p.department} 还没有人使用 AI:本周选一项重复性工作试试。`,
-    link_tasks: `还没有对话关联到任务:请大家在 我的 › AI 中关联。`,
-    share_prompts: `很多对话被评为有帮助,但提示词库还很少:邀请大家分享提示词。`,
-    set_prices: `部分模型没有价格:在 管理 › AI 中填写价格以看到真实费用。`,
-    celebrate: `AI 在 ${p.count} 个对话中帮上了忙:在团队会议上分享一个好例子。`,
-    review_policy: `和团队一起回顾内部 AI 使用规定,尤其是哪些数据绝不能贴进 AI。`,
-    browse_library: `打开提示词库,试试同事分享的提示词。`,
-    keep_going: `保持节奏:下周一再看一次这份报告。`,
-  };
-  const es: Record<Recommendation["key"], string> = {
-    install_extension: `Recuerda a las ${p.missing} personas sin la extensión del navegador que la instalen (IA › Adopción de IA › Uso › Recordar instalación).`,
-    turn_on_redaction: `Se marcaron datos sensibles ${p.count} veces: considera "ocultar antes de enviar" en Administración › IA.`,
-    review_sensitive: `El filtro de datos sensibles ocultó o bloqueó ${p.count} veces: revisa la lista de palabras clave y recuerda la política de IA.`,
-    ask_feedback: `Pocas conversaciones tienen valoración "¿ayudó la IA?": pide al equipo que valore cada conversación; es un solo toque.`,
-    coach_topic: `La IA ayuda menos con "${topicName(String(p.topic))}": comparte prompts de ejemplo o prueba otra herramienta para ese trabajo.`,
-    pair_mentors: `${p.names} usan bien la IA: pídeles que se lo enseñen a su departamento.`,
-    pilot_department: `Nadie en ${p.department} usa IA todavía: elige una tarea repetitiva para probar esta semana.`,
-    link_tasks: `Ninguna conversación está vinculada a una tarea: pide al equipo que las vincule en Yo › IA.`,
-    share_prompts: `Muchas conversaciones se valoran como útiles pero la biblioteca de prompts es pequeña: invita a compartir prompts.`,
-    set_prices: `Algunos modelos no tienen precio: añádelos en Administración › IA para ver el coste real.`,
-    celebrate: `La IA ayudó en ${p.count} conversaciones: comparte un buen ejemplo en la reunión del equipo.`,
-    review_policy: `Repasa con el equipo la política interna de IA, sobre todo qué datos nunca deben pegarse en una IA.`,
-    browse_library: `Abre la biblioteca de prompts y prueba uno que haya compartido un compañero.`,
-    keep_going: `Mantén el ritmo: vuelve a mirar este informe el próximo lunes.`,
-  };
-  return { vi, en, zh, es }[lang][r.key];
+  return { vi, en }[lang][r.key];
 }
 
-const INTL: Record<Lang, string> = { vi: "vi-VN", en: "en-US", zh: "zh-CN", es: "es-ES" };
+const INTL: Record<Lang, string> = { vi: "vi-VN", en: "en-US" };
 
 /** The language an email goes out in: the person's own, else the workspace's, else English. */
 export function mailLang(...prefs: (string | null | undefined)[]): Lang {
-  for (const p of prefs) if (p === "vi" || p === "en" || p === "zh" || p === "es") return p;
+  for (const p of prefs) if (p === "vi" || p === "en") return p;
   return "en";
 }
 

@@ -16,6 +16,11 @@ import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/bits";
 import { Menu } from "@/components/ui/Menu";
 import { PeoplePicker } from "@/components/chat/NewConversation";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { CutNote } from "@/components/ui/CutNote";
+import { usePaged } from "@/components/ui/usePaged";
+import type { Page } from "@/lib/paged";
+import { placeDriveItem } from "./driveList";
 import { DownloadIcon, GridIcon, SearchIcon, FileIcon, FolderIcon, ListIcon, MoreIcon, PlusIcon, StarIcon, TrashIcon, UsersIcon } from "@/components/app/icons";
 
 export interface DriveItem {
@@ -38,7 +43,11 @@ export interface DriveData {
   items: DriveItem[];
   path: { id: string; name: string }[];
   canEdit: boolean;
+  /** True when the view is a window by design ("recent") and older files exist. */
+  truncated?: boolean;
   usedBytes: number;
+  /** A folder and My Drive come a page at a time; the other views are whole. */
+  nextCursor?: string | null;
 }
 type Section = "mine" | "shared" | "recent" | "starred" | "trash";
 
@@ -71,12 +80,53 @@ const TINT: Record<string, string> = {
  * Drive like Google Drive: My Drive, shared with me, recent, starred and trash; folders with a path;
  * upload (button or drag and drop), preview images and PDFs, rename, move, share, star, trash.
  */
-export function DriveView({ data, section, folder, q, quick }: { data: DriveData; section: Section; folder?: string; q?: string; quick?: DriveItem[] }) {
+export function DriveView(props: { data: DriveData; section: Section; folder?: string; q?: string; quick?: DriveItem[] }) {
+  // The rows belong to one place (a folder, a section, a search): going somewhere else starts its list over, while
+  // the layout the reader chose stays.
+  const [layout, setLayout] = useState<"list" | "grid">("list");
+  return <DrivePlace key={`${props.section}|${props.folder ?? ""}|${props.q ?? ""}`} {...props} layout={layout} setLayout={setLayout} />;
+}
+
+function DrivePlace({
+  data,
+  section,
+  folder,
+  q,
+  quick,
+  layout,
+  setLayout,
+}: {
+  data: DriveData;
+  section: Section;
+  folder?: string;
+  q?: string;
+  quick?: DriveItem[];
+  layout: "list" | "grid";
+  setLayout: (l: "list" | "grid") => void;
+}) {
   const t = useT();
   const { ago } = useFormat();
   const dir = useDirectory();
   const router = useRouter();
-  const [layout, setLayout] = useState<"list" | "grid">("list");
+  // The first page came with the page; the next ones are fetched as the end of the list comes near. What is done
+  // here (rename, star, trash, a new folder, an upload) changes the loaded rows in place: reading the folder again
+  // would drop every page after the first.
+  const rows = usePaged<DriveItem>({
+    initial: { items: data.items, nextCursor: data.nextCursor ?? null },
+    keyOf: (it) => it.id,
+    fetchPage: (cursor) =>
+      // The same place as the first page: its folder, or its section, or its search.
+      api<DriveData>(`work/drive?${new URLSearchParams({ cursor, ...(folder ? { folder } : {}), ...(section !== "mine" ? { section } : {}), ...(q ? { q } : {}) })}`).then(
+        (r): Page<DriveItem> => ({
+          items: r.items,
+          nextCursor: r.nextCursor ?? null,
+        }),
+      ),
+  });
+  const { items, setItems } = rows;
+  const patch = (id: string, change: Partial<DriveItem>) => setItems((have) => have.map((x) => (x.id === id ? { ...x, ...change } : x)));
+  const drop = (id: string) => setItems((have) => have.filter((x) => x.id !== id));
+  const place = (it: DriveItem) => setItems((have) => placeDriveItem(have, it, rows.hasMore));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -104,7 +154,8 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
         const put = await fetch(u.uploadUrl, { method: "PUT", headers: { "content-type": f.type || "application/octet-stream" }, body: f });
         if (!put.ok) throw new Error("put");
         await api(`work/files/${u.fileId}/confirm`, { method: "POST" });
-        await api(`work/drive/items/${u.itemId}/finish`, { method: "POST" });
+        const done = await api<{ item?: DriveItem }>(`work/drive/items/${u.itemId}/finish`, { method: "POST" });
+        if (done.item) place(done.item);
       } catch (e) {
         const b = (e as { body?: { message?: string }; status?: number }).body;
         setError(
@@ -115,10 +166,12 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
     setBusy(null);
     router.refresh();
   };
-  const act = async (fn: () => Promise<unknown>) => {
+  /** `then` changes the loaded rows once the server has agreed; the refresh brings the storage use and quick access. */
+  const act = async (fn: () => Promise<unknown>, then?: (answer: unknown) => void) => {
     setError(null);
     try {
-      await fn();
+      const answer = await fn();
+      then?.(answer);
       router.refresh();
     } catch {
       setError(t("drive.failed"));
@@ -133,12 +186,23 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
   const actions = (it: DriveItem) =>
     section === "trash"
       ? [
-          { label: t("drive.restore"), onSelect: () => void act(() => api(`work/drive/items/${it.id}/trash`, { method: "POST", body: { trashed: false } })) },
+          {
+            label: t("drive.restore"),
+            onSelect: () =>
+              void act(
+                () => api(`work/drive/items/${it.id}/trash`, { method: "POST", body: { trashed: false } }),
+                () => drop(it.id),
+              ),
+          },
           {
             label: t("drive.deleteForever"),
             danger: true,
             onSelect: () => {
-              if (window.confirm(t("drive.confirmPurge", { name: it.name }))) void act(() => api(`work/drive/items/${it.id}`, { method: "DELETE" }));
+              if (window.confirm(t("drive.confirmPurge", { name: it.name })))
+                void act(
+                  () => api(`work/drive/items/${it.id}`, { method: "DELETE" }),
+                  () => drop(it.id),
+                );
             },
           },
         ]
@@ -147,7 +211,11 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
           {
             label: t(it.starred ? "drive.unstar" : "drive.star"),
             icon: <StarIcon />,
-            onSelect: () => void act(() => api(`work/drive/items/${it.id}`, { method: "PATCH", body: { starred: !it.starred } })),
+            onSelect: () =>
+              void act(
+                () => api(`work/drive/items/${it.id}`, { method: "PATCH", body: { starred: !it.starred } }),
+                () => (section === "starred" && it.starred ? drop(it.id) : patch(it.id, { starred: !it.starred })),
+              ),
           },
           ...(it.ownerId === dir.me ? [{ label: t("drive.share"), icon: <UsersIcon />, onSelect: () => setSharing(it) }] : []),
           { label: t("drive.rename"), onSelect: () => setNaming({ item: it }) },
@@ -158,7 +226,11 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
                   label: t("drive.trash"),
                   icon: <TrashIcon />,
                   danger: true,
-                  onSelect: () => void act(() => api(`work/drive/items/${it.id}/trash`, { method: "POST", body: { trashed: true } })),
+                  onSelect: () =>
+                    void act(
+                      () => api(`work/drive/items/${it.id}/trash`, { method: "POST", body: { trashed: true } }),
+                      () => drop(it.id),
+                    ),
                 },
               ]
             : []),
@@ -322,7 +394,7 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
               </ul>
             </section>
           ) : null}
-          {data.items.length === 0 ? (
+          {items.length === 0 ? (
             <EmptyState
               kind={q ? "filtered" : "none"}
               title={t(section === "trash" ? "drive.emptyTrash" : q ? "drive.noResults" : "drive.empty")}
@@ -330,7 +402,7 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
             />
           ) : layout === "grid" ? (
             <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 xl:grid-cols-5">
-              {data.items.map((it) => (
+              {items.map((it) => (
                 <li key={it.id} className="bg-surface border-hairline hover:bg-hover/50 group relative rounded-lg border p-3 transition-colors">
                   <button type="button" onDoubleClick={() => open(it)} onClick={() => it.kind === "folder" && open(it)} className="grid w-full justify-items-start gap-2 text-left">
                     {icon(it, true)}
@@ -364,7 +436,7 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((it) => (
+                  {items.map((it) => (
                     <tr key={it.id} className="border-hairline hover:bg-hover/50 border-b transition-colors last:border-0" onDoubleClick={() => open(it)}>
                       <td className="px-3 py-2.5">
                         <button type="button" onClick={() => open(it)} className="text-ink flex min-w-0 items-center gap-2.5 text-left font-medium">
@@ -407,26 +479,32 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
               </table>
             </div>
           )}
+          <MoreRows hasMore={rows.hasMore} state={rows.state} onMore={rows.loadMore} />
+          {/* "Recent" is the latest files by design. */}
+          <CutNote cut={data.truncated} count={items.length} className="mt-3" />
         </section>
         {naming ? (
           <NameModal
             title={naming.item ? t("drive.rename") : t("drive.newFolder")}
             initial={naming.item?.name ?? ""}
             onClose={() => setNaming(null)}
-            onSave={(name) =>
-              void act(() =>
-                naming.item
-                  ? api(`work/drive/items/${naming.item.id}`, { method: "PATCH", body: { name } })
-                  : api("work/drive/folders", { method: "POST", body: { name, parentId } }),
-              ).then(() => setNaming(null))
-            }
+            onSave={(name) => {
+              const renamed = naming.item;
+              void act(
+                () =>
+                  renamed ? api(`work/drive/items/${renamed.id}`, { method: "PATCH", body: { name } }) : api("work/drive/folders", { method: "POST", body: { name, parentId } }),
+                // A renamed row moves to where its new name sorts; a new folder arrives as the server made it.
+                (answer) => (renamed ? place({ ...renamed, name }) : place({ ...(answer as DriveItem), starred: false })),
+              ).then(() => setNaming(null));
+            }}
           />
         ) : null}
         {sharing ? (
           <ShareModal
             item={sharing}
             onClose={() => setSharing(null)}
-            onSaved={() => {
+            onSaved={(change) => {
+              patch(sharing.id, change);
               setSharing(null);
               router.refresh();
             }}
@@ -436,7 +514,9 @@ export function DriveView({ data, section, folder, q, quick }: { data: DriveData
           <MoveModal
             item={moving}
             onClose={() => setMoving(null)}
-            onMoved={() => {
+            onMoved={(to) => {
+              // Gone from this list unless it was dropped back where it is (search results and sections list by other rules).
+              if (!q && (section === "mine" || folder) && to !== parentId) drop(moving.id);
               setMoving(null);
               router.refresh();
             }}
@@ -487,7 +567,7 @@ function NameModal({ title, initial, onClose, onSave }: { title: string; initial
   );
 }
 
-function ShareModal({ item, onClose, onSaved }: { item: DriveItem; onClose: () => void; onSaved: () => void }) {
+function ShareModal({ item, onClose, onSaved }: { item: DriveItem; onClose: () => void; onSaved: (change: Pick<DriveItem, "visibility" | "sharedWith" | "editors">) => void }) {
   const t = useT();
   const [everyone, setEveryone] = useState(item.visibility === "workspace");
   const [viewers, setViewers] = useState(item.sharedWith);
@@ -495,8 +575,9 @@ function ShareModal({ item, onClose, onSaved }: { item: DriveItem; onClose: () =
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     try {
-      await api(`work/drive/items/${item.id}/sharing`, { method: "PUT", body: { visibility: everyone ? "workspace" : "private", viewers, editors } });
-      onSaved();
+      const visibility = everyone ? "workspace" : "private";
+      await api(`work/drive/items/${item.id}/sharing`, { method: "PUT", body: { visibility, viewers, editors } });
+      onSaved({ visibility, sharedWith: viewers, editors });
     } catch {
       setError(t("drive.failed"));
     }
@@ -530,15 +611,32 @@ function ShareModal({ item, onClose, onSaved }: { item: DriveItem; onClose: () =
   );
 }
 
-function MoveModal({ item, onClose, onMoved }: { item: DriveItem; onClose: () => void; onMoved: () => void }) {
+function MoveModal({ item, onClose, onMoved }: { item: DriveItem; onClose: () => void; onMoved: (to: string | null) => void }) {
   const t = useT();
   const [at, setAt] = useState<{ id: string | null; path: { id: string; name: string }[] }>({ id: null, path: [] });
-  const [folders, setFolders] = useState<DriveItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Folders come first in a listing: a page that ends in a file (or has no next page) has shown them all.
+  const foldersOf = (r: DriveData): Page<DriveItem> => ({
+    items: r.items.filter((x) => x.kind === "folder" && x.id !== item.id),
+    nextCursor: r.items.every((x) => x.kind === "folder") ? (r.nextCursor ?? null) : null,
+  });
+  const here = useRef<string | null>(null);
+  const {
+    items: folders,
+    reset,
+    ...more
+  } = usePaged<DriveItem>({
+    initial: { items: [], nextCursor: null },
+    keyOf: (x) => x.id,
+    fetchPage: (cursor) => api<DriveData>(`work/drive?cursor=${encodeURIComponent(cursor)}${here.current ? `&folder=${encodeURIComponent(here.current)}` : ""}`).then(foldersOf),
+  });
+  const [loaded, setLoaded] = useState(false);
   const load = async (id: string | null) => {
     try {
-      const r = await api<DriveData>(`work/drive${id ? `?folder=${id}` : ""}`);
-      setFolders(r.items.filter((x) => x.kind === "folder" && x.id !== item.id));
+      const r = await api<DriveData>(`work/drive${id ? `?folder=${encodeURIComponent(id)}` : ""}`);
+      here.current = id;
+      reset(foldersOf(r));
+      setLoaded(true);
       setAt({ id, path: r.path });
       setError(null);
     } catch {
@@ -552,7 +650,7 @@ function MoveModal({ item, onClose, onMoved }: { item: DriveItem; onClose: () =>
   const move = async () => {
     try {
       await api(`work/drive/items/${item.id}`, { method: "PATCH", body: { parentId: at.id } });
-      onMoved();
+      onMoved(at.id);
     } catch {
       setError(t("drive.moveFailed"));
     }
@@ -587,7 +685,7 @@ function MoveModal({ item, onClose, onMoved }: { item: DriveItem; onClose: () =>
           ))}
         </p>
         <ul className="border-hairline m-0 grid max-h-64 list-none overflow-y-auto rounded-md border p-1">
-          {(folders ?? []).map((f) => (
+          {folders.map((f) => (
             <li key={f.id}>
               <button type="button" className="hover:bg-hover flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm" onClick={() => void load(f.id)}>
                 <FolderIcon className="text-ink-2 size-4" />
@@ -595,7 +693,12 @@ function MoveModal({ item, onClose, onMoved }: { item: DriveItem; onClose: () =>
               </button>
             </li>
           ))}
-          {folders && folders.length === 0 ? <li className="text-ink-2 px-2 py-1.5 text-sm">{t("drive.noFolders")}</li> : null}
+          {loaded && folders.length === 0 ? <li className="text-ink-2 px-2 py-1.5 text-sm">{t("drive.noFolders")}</li> : null}
+          {more.hasMore ? (
+            <li>
+              <MoreRows hasMore state={more.state} onMore={more.loadMore} className="py-1.5" />
+            </li>
+          ) : null}
         </ul>
         {error ? (
           <p role="alert" className="text-block m-0 text-sm">

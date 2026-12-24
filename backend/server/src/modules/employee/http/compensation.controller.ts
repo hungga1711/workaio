@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Put, Req } from "@nestjs/common";
 import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
-import { withTransaction } from "@workaio/shared";
+import { recordAudit, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 
@@ -27,22 +27,34 @@ export class CompensationController extends EmployeeControllerBase {
     });
   }
 
-  /** Salary: own record (SELF), department (DEPARTMENT), or everyone (WORKSPACE). */
+  /**
+   * Salary: own record (SELF), department (DEPARTMENT), or everyone (WORKSPACE). Reading someone else's salary is an
+   * audit entry of its own (who viewed whose, never the amount), one per call: this endpoint is only called when a
+   * person or their AI tool asks for the figure, never while a list renders. A refused attempt at a real employee's
+   * salary is recorded too; a person reading their own is not.
+   */
   @Get("employees/:userId/compensation")
   async comp(@Req() req: Request, @Param("userId") userId: string) {
     const p = requirePrincipal(req);
-    return withTransaction(this.pool, async (c) => {
+    const own = p.id === userId;
+    const out = await withTransaction(this.pool, async (c) => {
       const e = await this.employee(c, userId).catch(() => null);
-      if (!e || !allowed(p, "employee.salary.read", { ownerId: userId, departmentId: e.department_id })) {
-        // Same answer for "no such employee" and "not allowed".
-        throw new ForbiddenException("not allowed to view compensation");
+      if (!e) return "forbidden" as const;
+      if (!allowed(p, "employee.salary.read", { ownerId: userId, departmentId: e.department_id })) {
+        if (!own) await recordAudit(c, { action: "employee.compensation.viewed", targetType: "member", targetId: userId, outcome: "denied", coalesceMinutes: 10 });
+        return "forbidden" as const;
       }
-      const r = await c.query(
+      const r = await c.query<{ baseSalary: number; currency: string; effectiveFrom: string }>(
         `SELECT base_salary::float AS "baseSalary", currency, effective_from::text AS "effectiveFrom" FROM compensation WHERE user_id = $1 AND effective_from <= now()::date ORDER BY effective_from DESC LIMIT 1`,
         [userId],
       );
-      if (!r.rows[0]) throw new NotFoundException("no compensation record");
+      if (!r.rows[0]) return "none" as const;
+      if (!own) await recordAudit(c, { action: "employee.compensation.viewed", targetType: "member", targetId: userId, meta: { effectiveFrom: r.rows[0].effectiveFrom } });
       return r.rows[0];
     });
+    // Same answer for "no such employee" and "not allowed".
+    if (out === "forbidden") throw new ForbiddenException("not allowed to view compensation");
+    if (out === "none") throw new NotFoundException("no compensation record");
+    return out;
   }
 }

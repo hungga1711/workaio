@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { cx } from "@/lib/ui";
 import { ChevronDownIcon, ClockIcon, PlusIcon, SearchIcon } from "@/components/app/icons";
+import { MoreRows } from "@/components/ui/MoreRows";
+import type { MoreState } from "@/components/ui/usePaged";
 import { groupByDay, matches } from "./chatHistory";
 import { TopicIcon } from "./TopicIcon";
 
@@ -19,7 +21,23 @@ interface Row {
  * Hỏi đáp's history as a popover: on phones (no rail) and on desktop once the rail is folded. A search field, then the
  * conversations by day; picking one, Escape or a click outside closes it.
  */
-export function HistoryPopover({ conversations, current, label, className }: { conversations: Row[]; current: string | null; label: string; className?: string }) {
+export function HistoryPopover({
+  conversations,
+  current,
+  label,
+  className,
+  more,
+  onSearch,
+}: {
+  conversations: Row[];
+  current: string | null;
+  label: string;
+  className?: string;
+  /** Older conversations still on the server: fetched as the end of the list comes near, or with the button. */
+  more?: { hasMore: boolean; state: MoreState; onMore: () => void };
+  /** What is typed in the search field, so the owner of the list can fetch older pages in bigger steps. */
+  onSearch?: (q: string) => void;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -63,7 +81,10 @@ export function HistoryPopover({ conversations, current, label, className }: { c
               <input
                 autoFocus
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  onSearch?.(e.target.value);
+                }}
                 placeholder={t("aiw.chat.search")}
                 aria-label={t("aiw.chat.search")}
                 className="text-ink placeholder:text-ink-2 min-w-0 flex-1 bg-transparent text-[13px] outline-none"
@@ -104,9 +125,11 @@ export function HistoryPopover({ conversations, current, label, className }: { c
                   </ul>
                 </section>
               ))
-            ) : (
+            ) : more?.hasMore ? null : (
               <p className="text-ink-2 m-0 px-2 py-3 text-[13px]">{t("aiw.chat.noMatch")}</p>
             )}
+            {/* The sentinel sits inside this scrolling box: it is "near" when the reader reaches the end of what is loaded. */}
+            {more ? <MoreRows hasMore={more.hasMore} state={more.state} onMore={more.onMore} label={t("aiw.chat.older")} className="py-2" /> : null}
           </div>
         </div>
       ) : null}

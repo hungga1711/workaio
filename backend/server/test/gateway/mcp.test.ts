@@ -54,7 +54,7 @@ function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 beforeAll(async () => {
-  const owner = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
+  const owner = `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`;
   await migrate(owner, fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
   await migrate(owner, fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
   identityApp = await createIdentityApp(identityDeps());
@@ -164,6 +164,8 @@ describe("MCP and personal API keys", () => {
   it("an API key can never reach the account, its keys or the workspace handover", async () => {
     expect(keyForbiddenPath("/api/identity/me/password")).toBe(true);
     expect(keyForbiddenPath("/api/identity/me/api-keys")).toBe(true);
+    expect(keyForbiddenPath("/api/identity/me/passkeys")).toBe(true);
+    expect(keyForbiddenPath("/api/identity/me/passkeys/options")).toBe(true);
     expect(keyForbiddenPath("/api/identity/members")).toBe(false);
     expect((await http(gw, "GET", "/api/identity/me/api-keys", { token: personal })).status).toBe(403);
     expect((await http(gw, "POST", "/api/identity/me/password", { token: personal, body: { current: "x", next: "y" } })).status).toBe(403);

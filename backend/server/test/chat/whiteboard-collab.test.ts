@@ -20,7 +20,10 @@ const boards: Record<string, { editors: string[]; viewers: string[] }> = { [BOAR
 let server: { url: string; close: () => Promise<void> };
 let rt: Realtime;
 const sockets: Socket[] = [];
-const pool = new pg.Pool({ connectionString: process.env.CHAT_DATABASE_URL ?? "postgres://workspace_chat:app_pw@localhost:5432/workaio_test", max: 2 });
+const pool = new pg.Pool({
+  connectionString: process.env.CHAT_DATABASE_URL ?? `postgres://workspace_chat:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+  max: 2,
+});
 const db = <R>(fn: (c: pg.PoolClient) => Promise<R>) => withTransaction(pool, fn);
 const stored = () => db(async (c) => (await c.query<{ u: Buffer }>("SELECT u FROM whiteboard_updates WHERE board_id = $1 ORDER BY seq", [BOARD])).rows.map((r) => r.u));
 const draftLeft = () =>
@@ -143,6 +146,28 @@ describe("whiteboard relay", () => {
     await pause(300);
     expect((await stored()).length).toBeGreaterThan(0);
     expect(await draftLeft()).toBeGreaterThan(24 * 3600 - 60);
+  });
+
+  it("tells the people in a board's room, and nobody else, that its comments changed", async () => {
+    const inRoom = await client("minh", {});
+    const viewer = await client("huy", {});
+    const outside = await connect("lan");
+    const heard: string[] = [];
+    inRoom.s.on("wb:comments", (m: { boardId: string }) => heard.push(`minh:${m.boardId}`));
+    viewer.s.on("wb:comments", (m: { boardId: string }) => heard.push(`huy:${m.boardId}`));
+    outside.on("wb:comments", () => heard.push("lan"));
+    // What chat's consumer does on work.whiteboard.commented / comment_changed (start.ts).
+    rt.whiteboards!.commentsChanged(BOARD);
+    await until(() => heard.length === 2);
+    await pause(150);
+    expect(heard.sort()).toEqual([`huy:${BOARD}`, `minh:${BOARD}`]);
+    // Someone who left the room hears no more.
+    await ask(viewer.s, "wb:leave", { boardId: BOARD });
+    rt.whiteboards!.commentsChanged(BOARD);
+    await until(() => heard.length === 3);
+    await pause(150);
+    expect(heard.filter((h) => h.startsWith("huy"))).toHaveLength(1);
+    for (const c of [inRoom.s, viewer.s, outside]) c.disconnect();
   });
 
   it("keeps open boards' drafts and prunes the ones nobody reopened within a day", async () => {

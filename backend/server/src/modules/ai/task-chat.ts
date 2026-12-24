@@ -10,12 +10,14 @@ import { titleFrom } from "./insight.js";
 import { chips, savePending, type PendingCard } from "./mcp/chat.js";
 import type { ExternalTools, ToolUse } from "./mcp/client.js";
 import { newState, runToolLoop, toolsFor, toolsUsable, type LoopMessage, type LoopResult, type LoopState, type Who } from "./mcp/loop.js";
+import { safetyNet } from "./safety-net.js";
 import { meteredGenerate, SYSTEM_RULES, untrusted, type Deps } from "./runtime.js";
-import { dataLang, LANGUAGE_NAME, LOCALES, replyIn, replyLocale, type Loc } from "./locale.js";
+import { LANGUAGE_NAME, LOCALES, replyIn, replyLocale, type Loc } from "./locale.js";
 import { briefStamp, buildBrief, citedSources, localTaskAnswer, normalizeCitations, type Brief, type BriefRelated, type BriefSource, type BriefTaskDetail } from "./task-brief.js";
 import type { Source } from "./tools.js";
 import { workspaceTools, type WorkspaceTools } from "./workspace-tools.js";
 import { datesLine } from "./ground.js";
+import { workWeekFor } from "./work-week.js";
 
 /**
  * "Hỏi AI về task": one person's private AI chat about one task. Before each answer the server builds a
@@ -140,11 +142,11 @@ function answerSources(text: string, brief: BriefSource[], found: Source[]): Bri
 async function answer(d: Deps, who: Who, loc: Loc, question: string, history: LoopMessage[], route: string | undefined, b: Awaited<ReturnType<typeof taskBrief>>): Promise<Answer> {
   // The built-in model writes nothing: the starter questions get an answer laid out from the brief itself.
   if (d.provider.name === "local") {
-    const local = localTaskAnswer(question, b.detail, b.related, dataLang(loc), b.names);
+    const local = localTaskAnswer(question, b.detail, b.related, loc, b.names);
     if (local) return { text: local, model: "local-extractive", uses: [], sources: [] };
   }
   const tz = await withTransaction(d.pool, workspaceTimeZone).catch(() => undefined);
-  const system = `${SYSTEM_RULES}\n\n${TASK_RULES}\n${datesLine(new Date(), tz, loc)}\n${replyIn(loc)}`;
+  const system = `${SYSTEM_RULES}\n\n${TASK_RULES}\n${datesLine(new Date(), tz, loc, await workWeekFor(d.services.employee, who.principal))}\n${replyIn(loc)}`;
   // The brief rides with the latest question only: earlier turns stay as they were asked.
   const ask: LoopMessage = {
     role: "user",
@@ -218,7 +220,13 @@ export async function saveTaskAnswer(c: PoolClient, chatId: string, a: { text: s
   await c.query("UPDATE ai_task_chats SET last_at = now(), model = CASE WHEN $2 = '' THEN model ELSE $2 END WHERE id = $1", [chatId, a.model]);
 }
 
-export const taskChatWho = (p: Principal, taskId: string): Who => ({ principal: p, agentId: null, feature: "task_chat", subject: { type: "task", id: taskId } });
+export const taskChatWho = (p: Principal, taskId: string): Who => ({
+  principal: p,
+  agentId: null,
+  feature: "task_chat",
+  subject: { type: "task", id: taskId },
+  safety: safetyNet("task_chat"),
+});
 export const outsideChips = outside;
 
 @Controller()
@@ -232,18 +240,30 @@ export class TaskChatController {
     assertAllowed(p, "ai.use");
     const detail = await guardAi(() => taskAs(this.d, p, id));
     return withTransaction(this.d.pool, async (c) => {
-      const chats = (
-        await c.query<ChatRow>(`SELECT id, title, last_at AS "lastAt", messages FROM ai_task_chats WHERE user_id = $1 AND task_id = $2 ORDER BY last_at DESC LIMIT 30`, [
+      // The person's latest 30 chats on this task (`chatsTruncated` says when there are older ones); one asked for by
+      // id opens whether or not it is among them.
+      const found = (
+        await c.query<ChatRow>(`SELECT id, title, last_at AS "lastAt", messages FROM ai_task_chats WHERE user_id = $1 AND task_id = $2 ORDER BY last_at DESC LIMIT 31`, [
           p.id,
           detail.task.id,
         ])
       ).rows;
-      const current = chatId ? chats.find((x) => x.id === chatId) : chats[0];
+      const chats = found.slice(0, 30);
+      const current = chatId
+        ? (chats.find((x) => x.id === chatId) ??
+          (
+            await c.query<ChatRow>(`SELECT id, title, last_at AS "lastAt", messages FROM ai_task_chats WHERE user_id = $1 AND task_id = $2 AND id = $3`, [
+              p.id,
+              detail.task.id,
+              chatId,
+            ])
+          ).rows[0])
+        : chats[0];
       if (chatId && !current) throw new NotFoundException("chat not found");
       const messages = current
         ? (await c.query(`SELECT id, role, content, at, sources, tool_calls AS "toolCalls" FROM ai_task_chat_messages WHERE chat_id = $1 ORDER BY at`, [current.id])).rows
         : [];
-      return { task: { id: detail.task.id, code: detail.task.code, title: detail.task.title }, chats, current: current?.id ?? null, messages };
+      return { task: { id: detail.task.id, code: detail.task.code, title: detail.task.title }, chats, chatsTruncated: found.length > 30, current: current?.id ?? null, messages };
     });
   }
 
@@ -270,20 +290,22 @@ export class TaskChatController {
       : [];
     const loc = replyLocale(b.content, req);
     const who = taskChatWho(p, taskId);
-    const a = await guardAi(async () => answer(this.d, who, loc, b.content, history, b.route, await taskBrief(this.d, p, detail, dataLang(loc))));
+    // The safety net on the question itself, before the model or the chat's history sees it (as in AI › Ask).
+    const content = await who.safety.screenAsk(this.d, p, b.content);
+    const a = await guardAi(async () => answer(this.d, who, loc, content, history, b.route, await taskBrief(this.d, p, detail, loc)));
     return withTransaction(this.d.pool, async (c) => {
       let chatId = b.chatId ?? null;
       if (!chatId) {
         chatId = newId();
-        await c.query("INSERT INTO ai_task_chats (id, user_id, task_id, title, model) VALUES ($1, $2, $3, $4, $5)", [chatId, p.id, taskId, titleFrom(b.content), a.model]);
+        await c.query("INSERT INTO ai_task_chats (id, user_id, task_id, title, model) VALUES ($1, $2, $3, $4, $5)", [chatId, p.id, taskId, titleFrom(content), a.model]);
       }
-      await c.query("INSERT INTO ai_task_chat_messages (id, chat_id, role, content, at) VALUES ($1, $2, 'user', $3, clock_timestamp())", [newId(), chatId, b.content]);
+      await c.query("INSERT INTO ai_task_chat_messages (id, chat_id, role, content, at) VALUES ($1, $2, 'user', $3, clock_timestamp())", [newId(), chatId, content]);
       await c.query("UPDATE ai_task_chats SET messages = messages + 1, last_at = now() WHERE id = $1", [chatId]);
       let pending: PendingCard | null = null;
       // A tool waiting for the person's yes: the answer joins the chat when they decide (mcp/controller).
       if (a.pending) pending = await savePending(c, p.id, chatId, { state: a.pending.state, call: a.pending.call });
       else await saveTaskAnswer(c, chatId, a);
-      return { chatId, answer: a.text, model: a.model, sources: a.sources, toolCalls: outside(a.uses), ...(pending ? { pending } : {}) };
+      return { chatId, answer: a.text, model: a.model, sources: a.sources, toolCalls: outside(a.uses), ...(pending ? { pending } : {}), ...who.safety.answer() };
     });
   }
 

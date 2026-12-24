@@ -2,6 +2,7 @@ import { dateFormat } from "@/lib/intl";
 /** Text helpers for the task chat (TaskChat.tsx): citations, the answer as plain text, its steps. Pure, tested. */
 
 import { workspaceTimeZone, zoneOffset } from "@/lib/timezone";
+import { DEFAULT_WORK_WEEK, lastWorkingWeekday, type WorkWeek } from "@/lib/work-week";
 
 export interface ChatSource {
   n: number;
@@ -42,7 +43,7 @@ const CODE = /\s*[([]?\b[A-Z][A-Z0-9]{0,9}-\d{1,6}\b[)\]]?\s*[:：—–-]?\s*/g
 export function shortTitle(step: string): string {
   const bracket = /\s*[[(（][^\])）]*[\])）]\.?\s*$/.exec(step);
   // Only a deadline is kept as the tail; "(T-718)" is a code to drop, not a date.
-  const due = bracket && /(hạn|due|deadline|by|截止|期限|vence|fecha)/i.test(bracket[0]) ? bracket : null;
+  const due = bracket && /(hạn|due|deadline|by)/i.test(bracket[0]) ? bracket : null;
   const tail = due ? due[0].trim().replace(/\.$/, "") : "";
   let core = (due ? step.slice(0, due.index) : step)
     .replace(CODE, " ")
@@ -119,7 +120,7 @@ function today(now: Date, tz: string): { y: number; m: number; d: number } {
 }
 
 /** A day written by a person or a model ("thứ 2 tuần tới", "14/11", "ngày mai", "next Friday") as [y, m, d], or null. */
-export function dayOf(text: string, now: Date, tz: string): [number, number, number] | null {
+export function dayOf(text: string, now: Date, tz: string, week: WorkWeek = DEFAULT_WORK_WEEK): [number, number, number] | null {
   const s = text
     .toLowerCase()
     .trim()
@@ -141,16 +142,18 @@ export function dayOf(text: string, now: Date, tz: string): [number, number, num
     if (!dm[3] && Date.UTC(y, m - 1, d) < base - 60 * 86400_000) y += 1;
     return [y, m, d];
   }
-  if (/\b(hôm nay|today|hoy)\b|今天/.test(s)) return at(base);
-  if (/\b(ngày mai|tomorrow|mañana)\b|^mai$|明天/.test(s)) return at(base + 86400_000);
+  if (/\b(hôm nay|today)\b/.test(s)) return at(base);
+  if (/\b(ngày mai|tomorrow)\b|^mai$/.test(s)) return at(base + 86400_000);
   const dow = (new Date(base).getUTCDay() + 6) % 7;
-  const nextWeek = /(tuần (tới|sau)|next week|\bnext\b|próxima semana|semana que viene|下周)/.test(s);
+  const nextWeek = /(tuần (tới|sau)|next week|\bnext\b)/.test(s);
   const weekAfter = /tuần sau nữa/.test(s);
   const wd =
     /(?:thứ\s*(2|3|4|5|6|7|hai|ba|tư|tu|năm|nam|sáu|sau|bảy|bay)\b|(chủ nhật|chu nhat|\bcn\b)|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)\b)/.exec(
       s,
     );
-  const target = wd ? WEEKDAY[(wd[1] ?? wd[2] ?? wd[3])!] : /cuối tuần|end of (the )?week|fin de semana|周末/.test(s) ? 4 : nextWeek || weekAfter ? 4 : undefined;
+  // No day named: the week's work ends on the company's last working day (Friday for Monday–Friday). Monday is 0 here.
+  const weekEnd = lastWorkingWeekday(week) - 1;
+  const target = wd ? WEEKDAY[(wd[1] ?? wd[2] ?? wd[3])!] : /cuối tuần|end of (the )?week/.test(s) ? weekEnd : nextWeek || weekAfter ? weekEnd : undefined;
   if (target === undefined) return null;
   const weekStart = base - dow * 86400_000 + (weekAfter ? 14 : nextWeek ? 7 : 0) * 86400_000;
   let day = weekStart + target * 86400_000;
@@ -171,25 +174,26 @@ export function dueOn(day: string, tz = workspaceTimeZone()): string | null {
  * A subtask step with its deadline taken out of the title: "Gửi báo giá [Hạn: Thứ 2 tuần tới]." becomes the title
  * "Gửi báo giá" due that Monday at 17:00 workspace time. A deadline that cannot be read stays in the title.
  */
-export function splitDue(step: string, now = new Date(), tz = workspaceTimeZone(), asked = ""): { title: string; dueAt: string | null } {
-  const word = "hạn chót|hạn|deadline|due|by|截止(?:日期)?|期限|vence|fecha límite|para el";
+export function splitDue(step: string, now = new Date(), tz = workspaceTimeZone(), asked = "", week: WorkWeek = DEFAULT_WORK_WEEK): { title: string; dueAt: string | null } {
+  const word = "hạn chót|hạn|deadline|due|by";
   const clauses = [
     new RegExp(`\\s*[[(（]\\s*(?:${word})\\s*[:：]?\\s*([^\\])）]+)[\\])）]\\.?\\s*$`, "iu"),
     new RegExp(`\\s*[—–-]\\s*(?:${word})\\s*[:：]?\\s*(.+?)\\.?\\s*$`, "iu"),
-    new RegExp(`\\s*[,;]?\\s*(?:hạn chót|hạn|deadline|due|截止|vence)\\s*[:：]\\s*(.+?)\\.?\\s*$`, "iu"),
-    // A bare trailing phrase ("… by Friday", "… trước thứ 6", "… antes del viernes"): kept only when it reads as a day.
-    /\s+(?:by|before|due|until|trước|hạn|antes del|para el|vence el)\s+((?:\S+\s+){0,2}\S+?)\.?\s*$/iu,
+    new RegExp(`\\s*[,;]?\\s*(?:hạn chót|hạn|deadline|due)\\s*[:：]\\s*(.+?)\\.?\\s*$`, "iu"),
+    // A bare trailing phrase ("… by Friday", "… trước thứ 6"): kept only when it reads as a day.
+    /\s+(?:by|before|due|until|trước|hạn)\s+((?:\S+\s+){0,2}\S+?)\.?\s*$/iu,
   ];
   for (const re of clauses) {
     const m = re.exec(step);
     if (!m?.[1]) continue;
-    let day = dayOf(m[1], now, tz);
+    let day = dayOf(m[1], now, tz, week);
     if (!day) continue;
-    // Asked for "next week", a model's date inside this week (often its Sunday) is moved to next week's Friday.
-    if (/(tuần (tới|sau)|next week|próxima semana|semana que viene|下周)/i.test(asked)) {
-      const nextFriday = dayOf("next week", now, tz)!;
-      const monday = Date.UTC(nextFriday[0], nextFriday[1] - 1, nextFriday[2]) - 4 * 86400_000;
-      if (Date.UTC(day[0], day[1] - 1, day[2]) < monday) day = nextFriday;
+    // Asked for "next week", a model's date inside this week (often its Sunday) is moved to the end of next week's
+    // work (its Friday for a Monday–Friday company).
+    if (/(tuần (tới|sau)|next week)/i.test(asked)) {
+      const weekEnd = dayOf("next week", now, tz, week)!;
+      const monday = Date.UTC(weekEnd[0], weekEnd[1] - 1, weekEnd[2]) - (lastWorkingWeekday(week) - 1) * 86400_000;
+      if (Date.UTC(day[0], day[1] - 1, day[2]) < monday) day = weekEnd;
     }
     const [y, mo, d] = day;
     const wall = Date.UTC(y, mo - 1, d, 17, 0, 0);

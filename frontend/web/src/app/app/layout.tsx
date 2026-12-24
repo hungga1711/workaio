@@ -24,6 +24,8 @@ import { aiStatus } from "@/lib/ai";
 import { AiProvider } from "@/lib/ai-context";
 import { FeaturesProvider } from "@/lib/features-context";
 import { workspaceInfo } from "@/lib/features";
+import { WorkWeekProvider } from "@/lib/work-week-context";
+import { workWeek } from "@/lib/work-week-server";
 import { TaskRefsProvider } from "@/lib/task-refs";
 import { CatchBoundary } from "@/components/ui/CatchBoundary";
 
@@ -39,9 +41,9 @@ interface Workspace {
 const DEFAULT_BRAND_COLOR = "#163b7a";
 
 /**
- * App shell: the grey ground with the sidebar (workspace switcher, destinations, channels, direct
- * messages) and the content on one floating white panel under its top bar. One request each to the BFF, all
- * started together; channel and member lists are shared with every screen below.
+ * App shell: the sidebar (workspace switcher, destinations, channels, direct messages) and, under the top bar, the
+ * content on the grey canvas: pages put their white cards straight on it, no panel in between. One request each to
+ * the BFF, all started together; channel and member lists are shared with every screen below.
  */
 /** The workspace as last read: one installation holds one workspace, so this is safe to share across requests. */
 let lastWorkspace: Workspace | null = null;
@@ -73,6 +75,8 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
       w.features?.attendance ? gw<{ attendanceToday: ShellAttendance["today"] }>("/api/employee/me").then((m): ShellAttendance => ({ today: m.attendanceToday ?? null })) : null,
     )
     .catch(() => null);
+  // The company's working days of the week, for every screen that mutes days off or steps to "the next working day".
+  const weekP = workWeek();
   let workspace: Workspace;
   try {
     workspace = await workspaceP;
@@ -88,7 +92,7 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
     workspace = lastWorkspace ?? { workspace: { name: "" }, features: {}, config: { branding: { displayName: "", primaryColor: DEFAULT_BRAND_COLOR, logoUrl: null } } };
   }
 
-  const [[inbox, chat, members, aiState], attendance] = await Promise.all([rest, attendanceP]);
+  const [[inbox, chat, members, aiState], attendance, week] = await Promise.all([rest, attendanceP, weekP]);
   // The AI switches (Admin › AI): assistant off hides Trợ lý AI, @AI and AI buttons; monitoring off hides the AI tabs.
   const ai = { assistant: aiState.assistant, monitoring: aiState.monitoring, assistantWanted: aiState.assistantWanted };
   const meRow = members.me ?? members.members.find((m) => m.userId === session.userId);
@@ -100,15 +104,17 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
     email: session.email,
     isAdmin: Boolean((meRow as { isOwner?: boolean } | undefined)?.isOwner || meRow?.roles?.some((r) => r === "Owner" || r === "Admin")),
   };
-  return (
+  const shell = (
     <DirectoryProvider
       me={session.userId}
-      people={members.members.map(({ userId, displayName, status, avatarVersion, nickname }) => ({
+      people={members.members.map(({ userId, displayName, status, avatarVersion, nickname, erased }) => ({
         userId,
         displayName,
         status,
         ...(avatarVersion ? { avatarVersion } : {}),
         ...(nickname ? { nickname } : {}),
+        // Personal data erased: the directory shows "Deleted member" instead of the stored placeholder.
+        ...(erased ? { erased } : {}),
       }))}
       total={members.total}
       complete={members.nextCursor === null}
@@ -161,6 +167,7 @@ async function AppLayoutInner({ children }: { children: React.ReactNode }) {
       </FeaturesProvider>
     </DirectoryProvider>
   );
+  return <WorkWeekProvider week={week}>{shell}</WorkWeekProvider>;
 }
 
 function NoAccess({ t }: { t: T }) {

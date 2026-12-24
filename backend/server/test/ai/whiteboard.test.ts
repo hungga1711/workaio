@@ -93,9 +93,13 @@ beforeAll(async () => {
   process.env.AI_LOCAL_MODEL = "1";
   await resetTestDatabase();
   for (const m of ["work", "ai"])
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)), m);
+    await migrate(
+      `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+      fileURLToPath(new URL(`../../migrations/${m}`, import.meta.url)),
+      m,
+    );
   const work = await createWorkApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 }),
     storage: new S3Storage({
       endpoint: "http://localhost:8333",
       region: "auto",

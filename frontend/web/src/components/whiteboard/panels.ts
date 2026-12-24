@@ -5,3 +5,4 @@ export { InsertTemplateDialog } from "./InsertTemplateDialog";
 export { AccessDialog } from "./AccessDialog";
 export { MoveDialog } from "./FolderDialogs";
 export { AiPanel } from "./AiPanel";
+export { CommentsPanel } from "./CommentsPanel";

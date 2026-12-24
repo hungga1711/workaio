@@ -86,19 +86,31 @@ export class UserDirectory {
 
   /**
    * Sets a new password. Every other session ends (a stolen session does not survive a password change);
-   * `keepSession` keeps the one the change was made from.
+   * `keepSession` keeps the one the change was made from. Returns how many passkeys a reset removed.
    */
-  async setPassword(userId: string, password: string, keepSession?: string, opts: { mustChange?: boolean } = {}): Promise<void> {
+  async setPassword(userId: string, password: string, keepSession?: string, opts: { mustChange?: boolean } = {}): Promise<{ passkeysRemoved: number }> {
     await this.pool.query("UPDATE users SET password_hash = $2, password_changed_at = now(), password_must_change = $3, updated_at = now() WHERE id = $1", [
       userId,
       await hashPassword(password),
       opts.mustChange ?? false,
     ]);
+    // A reset (no session kept: forgotten password, an admin's reset) may follow a takeover: whatever else signs in
+    // as the person goes too, passkeys first (one added by whoever took the account would outlive the new
+    // password). A change made by the signed-in person, who knew the old password, keeps their passkeys and
+    // integrations working.
+    const passkeysRemoved = keepSession ? 0 : await this.removePasskeys(userId);
     await this.revokeSessions(userId, "password_changed", keepSession);
-    // A reset (no session kept: forgotten password, an admin's reset) may follow a takeover; a change made by the
-    // signed-in person, who knew the old password, keeps their integrations working.
     if (!keepSession) await this.revokePersonalKeys(userId);
     await this.bumpVersion(userId);
+    return { passkeysRemoved };
+  }
+
+  /**
+   * Removes every passkey of an account: after a password reset, an admin's two-step reset and offboarding, where
+   * the password is the one way back in. Callers end the sessions (the ones a passkey opened included).
+   */
+  async removePasskeys(userId: string): Promise<number> {
+    return (await this.pool.query("DELETE FROM auth_passkeys WHERE user_id = $1", [userId])).rowCount ?? 0;
   }
 
   /** Whether the person still has to replace a password someone else set. */
@@ -110,8 +122,11 @@ export class UserDirectory {
     await this.pool.query("UPDATE users SET given_name = $2, updated_at = now() WHERE id = $1", [userId, givenName]);
   }
 
-  /** Signs the person out everywhere: every session and every access token already issued. */
-  /** Every session and every personal API key (keys act as the person). */
+  /**
+   * Signs the person out everywhere: every session (however it was opened: password or passkey), every access token
+   * already issued and every personal API key (keys act as the person). The password and the passkeys stay: they
+   * are how the person signs back in.
+   */
   async logoutAll(userId: string, reason = "logout_all"): Promise<void> {
     await this.revokeSessions(userId, reason);
     await this.revokePersonalKeys(userId);
@@ -129,6 +144,16 @@ export class UserDirectory {
     const r = await this.pool.query<{ id: string }>(
       "UPDATE auth_sessions SET revoked_at = now(), revoke_reason = $2 WHERE user_id = $1 AND revoked_at IS NULL AND ($3::text IS NULL OR id <> $3) RETURNING id",
       [userId, reason, except ?? null],
+    );
+    await this.markRevoked(r.rows.map((x) => x.id));
+    return r.rowCount ?? 0;
+  }
+
+  /** Ends the sessions one passkey opened (it was removed from the account); `except` keeps the one doing the removing. */
+  async revokePasskeySessions(userId: string, passkeyId: string, except?: string): Promise<number> {
+    const r = await this.pool.query<{ id: string }>(
+      "UPDATE auth_sessions SET revoked_at = now(), revoke_reason = 'passkey_removed' WHERE user_id = $1 AND passkey_id = $2 AND revoked_at IS NULL AND ($3::text IS NULL OR id <> $3) RETURNING id",
+      [userId, passkeyId, except ?? null],
     );
     await this.markRevoked(r.rows.map((x) => x.id));
     return r.rowCount ?? 0;

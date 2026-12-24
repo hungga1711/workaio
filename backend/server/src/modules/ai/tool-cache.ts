@@ -33,7 +33,7 @@ const entries = new Map<string, { at: number; userId: string; result: ToolResult
 
 /** Everything the result depends on: who asks (and as which agent), the language and zone it is written in, the call. */
 function keyOf(ctx: ToolContext, name: string, input: unknown): string {
-  return JSON.stringify([ctx.principal.id, ctx.agentId, ctx.lang ?? "", ctx.loc ?? "", ctx.timeZone ?? "", name, stable(input)]);
+  return JSON.stringify([ctx.principal.id, ctx.agentId, ctx.lang ?? "", ctx.timeZone ?? "", name, stable(input)]);
 }
 
 /** The input with its keys in order: {a, b} and {b, a} are the same call. */

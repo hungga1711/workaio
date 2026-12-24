@@ -19,6 +19,7 @@ test("tasks open over the list and the board, and the full page is one click awa
   await page.goto("/app/work/tasks");
   await page.getByRole("navigation", { name: "Các mục của Việc" }).getByRole("link", { name: "Việc của tôi" }).click();
   await page.getByRole("group", { name: "Việc của tôi" }).getByRole("link", { name: "Tôi giao" }).click();
+  await expect(page).toHaveURL(/scope=owned/);
   await page
     .getByRole("link", { name: /Viết tài liệu API/ })
     .first()
@@ -31,16 +32,48 @@ test("tasks open over the list and the board, and the full page is one click awa
   await expect(view).toHaveCount(0);
   await expect(page).toHaveURL(/\/app\/work\/tasks(\?|$)/);
 
-  // From the board: a status change shows behind the view without closing it.
+  // From the board: a field saved in the view changes that card behind it at once, from the save's own answer. The
+  // page is not read again for each field (no server render, no second read of the board), only once on close.
   await page.goto(`/app/work/projects/${project.id}`);
+  const todo = page.getByRole("region", { name: "Cần làm" });
+  const doing = page.getByRole("region", { name: "Đang làm", exact: true });
+  await expect(todo.locator("[data-card]")).toHaveCount(1);
   await page.getByRole("link", { name: "Viết tài liệu API" }).click();
   await expect(view).toBeVisible();
+  const reads: string[] = [];
+  const count = (req: { method(): string; url(): string; headers(): Record<string, string> }) => {
+    const url = new URL(req.url());
+    // A link that scrolls into view is prefetched (the moved card's): not a read of the page on screen.
+    if (req.method() !== "GET" || req.headers()["next-router-prefetch"]) return;
+    if (req.headers()["rsc"] === "1" || url.searchParams.has("_rsc")) reads.push(`page ${url.pathname}`);
+    else if (/\/api\/proxy\/work\/(projects\/[^/]+\/board|tasks)$/.test(url.pathname)) reads.push(`api ${url.pathname}`);
+  };
+  page.on("request", count);
   await view.getByRole("button", { name: "Trạng thái" }).click();
   await view.getByRole("option", { name: "Đang làm" }).click();
   await expect(view.getByRole("status").filter({ hasText: "Đã lưu" })).toBeVisible();
+  await expect(doing.locator("[data-card]")).toHaveCount(1);
+  await expect(todo.locator("[data-card]")).toHaveCount(0);
+  await view.getByRole("button", { name: "Ưu tiên" }).click();
+  await view.getByRole("option", { name: "Cao", exact: true }).click();
+  await expect(view.getByRole("status").filter({ hasText: "Đã lưu" })).toBeVisible();
+  await view.getByRole("textbox", { name: "Tiêu đề" }).fill("Viết tài liệu API v2");
+  await view.getByRole("textbox", { name: "Tiêu đề" }).blur();
+  await expect(doing.locator("[data-card]").filter({ hasText: "Viết tài liệu API v2" })).toHaveCount(1);
+  await view.getByRole("textbox", { name: "Tiêu đề" }).fill("Viết tài liệu API");
+  await view.getByRole("textbox", { name: "Tiêu đề" }).blur();
+  await expect(doing.locator("[data-card]").filter({ hasText: "Viết tài liệu API v2" })).toHaveCount(0);
+  // Four saves: nothing was read again while the view stayed open.
+  expect(reads).toEqual([]);
   await view.getByRole("button", { name: "Đóng" }).click();
   await expect(view).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/app/work/projects/${project.id}$`));
+  // Closing reads the page behind once, so counts, order and filters are the server's again.
+  await expect.poll(() => reads.filter((r) => r.startsWith("page ")).length).toBe(1);
+  page.off("request", count);
+  await expect(doing.locator("[data-card]").filter({ hasText: "Viết tài liệu API" })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Đang làm", exact: true }).locator("[data-card]").filter({ hasText: "Viết tài liệu API" })).toHaveCount(1);
 
   // "Open full page" is a real page, not the view.
   await page.getByRole("link", { name: "Viết tài liệu API" }).click();
@@ -49,6 +82,16 @@ test("tasks open over the list and the board, and the full page is one click awa
   await expect(page).toHaveURL(new RegExp(`/app/work/tasks/${task.code}$`));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Tiêu đề" })).toHaveValue("Viết tài liệu API");
+  // The full page sits on the canvas like every other page: nothing white between the canvas and its cards.
+  const backgrounds = await page.getByRole("textbox", { name: "Tiêu đề" }).evaluate((el) => {
+    const seen: string[] = [];
+    for (let n: Element | null = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      if (bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") seen.push(bg);
+    }
+    return { seen, canvas: getComputedStyle(document.body).backgroundColor };
+  });
+  expect(backgrounds.seen.filter((bg) => bg !== backgrounds.canvas)).toEqual([]);
 
   // The code in any case, and the id of older links, open the same task.
   for (const ref of [task.code.toLowerCase(), task.id]) {

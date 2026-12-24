@@ -106,6 +106,49 @@ describe("audit mapping", () => {
     expect(JSON.stringify({ rows, prev })).not.toContain("nội dung");
   });
 
+  it("says whose task or page was deleted, from the last audited state", () => {
+    const task = {
+      taskId: "t1",
+      code: "T-9",
+      title: "Báo giá",
+      description: "mật",
+      ownerId: "u1",
+      assigneeId: "u2",
+      projectId: null,
+      status: "todo",
+      priority: "normal",
+      dueAt: null,
+      labels: [],
+      version: 1,
+      blockedReason: null,
+      source: null,
+    };
+    const t = chain([ev("work.task.created.v1", task), ev("work.task.deleted.v1", { taskId: "t1", code: "T-9" })]);
+    expect(t.rows[1]).toMatchObject({ action: "work.task.deleted", targetLabel: "T-9 · Báo giá", meta: { ownerId: "u1", assigneeId: "u2" } });
+    const doc = { documentId: "d1", code: "D-1", title: "Kế hoạch", ownerId: "u1", spaceId: null, projectId: null, sharedWith: [], text: "nội dung mật", version: 1 };
+    const d = chain([ev("work.document.created.v1", doc), ev("work.document.deleted.v1", { documentId: "d1" })]);
+    expect(d.rows[1]).toMatchObject({ action: "work.document.deleted", targetLabel: "D-1 · Kế hoạch", meta: { ownerId: "u1" } });
+    expect(JSON.stringify([t.rows, d.rows])).not.toMatch(/mật/);
+    // Created before the trail: still an entry, with nothing known about the owner.
+    expect(mapEvent(ev("work.task.deleted.v1", { taskId: "t0", code: "T-1" }), null, "user:a")!.rows[0]).toEqual({
+      action: "work.task.deleted",
+      targetType: "task",
+      targetId: "t0",
+      targetLabel: "T-1",
+    });
+  });
+
+  it("records who decided a request or a leave, also when a delegate or HR decided for the approver", () => {
+    const a = mapEvent(
+      ev("work.approval.decided.v1", { approvalId: "a1", title: "Mua máy", requesterId: "u1", approverId: "u2", decision: "rejected", decidedBy: "u3" }),
+      null,
+      "user:u3",
+    )!;
+    expect(a.rows[0]).toMatchObject({ action: "work.approval.rejected", meta: { requesterId: "u1", approverId: "u2", decidedBy: "u3" } });
+    const l = mapEvent(ev("employee.leave.decided.v1", { requestId: "l1", userId: "u1", approverId: "u2", decision: "approved", decidedBy: "u3" }), null, "user:u3")!;
+    expect(l.rows[0]).toMatchObject({ action: "employee.leave.approved", targetType: "leave_request", meta: { userId: "u1", approverId: "u2", decidedBy: "u3" } });
+  });
+
   it("drops the free text of approvals, decisions, leave and attendance notes", () => {
     const rows = [
       mapEvent(ev("work.approval.commented.v1", { approvalId: "a", title: "Mua laptop", authorId: "u", recipientId: "v", body: "giá bao nhiêu?" }), null, "user:u")!,

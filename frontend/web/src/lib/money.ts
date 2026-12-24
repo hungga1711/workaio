@@ -8,7 +8,7 @@ import { INTL_TAG, type Locale } from "@/lib/i18n/config";
  */
 export function formatMoney(amount: number, currency = "VND", locale: Locale = "en"): { short: string; full: string } {
   if (currency !== "VND") {
-    // The UI language decides separators and where the symbol goes ("$1,250" in English, "1250 US$" in Spanish).
+    // The UI language decides separators and where the symbol goes ("$1,250" in English, "1.250,00 US$" in Vietnamese).
     const tag = INTL_TAG[locale];
     const nf = (opts: Intl.NumberFormatOptions) => {
       try {

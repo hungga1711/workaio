@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { dateFormat } from "@/lib/intl";
 import { useFeature } from "@/lib/features-context";
 import Link from "next/link";
@@ -81,7 +82,13 @@ export function HomeBoard({
   top,
   aiOn,
   week,
+  openTotal,
+  mentionsCut,
 }: {
+  /** All my open tasks, when `tasks` is only the first of them (the tile's figure and "N more" count them all). */
+  openTotal?: number;
+  /** True when the list of what waits for me was cut by the server: the mentions here may not be all of them. */
+  mentionsCut?: boolean;
   tasks: HomeTask[];
   meetings: AgendaItem[];
   mentions: MentionItem[];
@@ -160,6 +167,7 @@ export function HomeBoard({
   // under the bento, so an empty day never leaves tall blank cards.
   const hasCalendar = useFeature("calendar");
   const meetingsFull = hasCalendar && !failed.meetings && !!next;
+  const openCount = Math.max(openTotal ?? 0, myTasks.length);
   const tasksFull = !failed.tasks && myTasks.length > 0;
   const mentionsFull = !failed.mentions && day.mentions.length > 0;
   const full = 1 + Number(meetingsFull) + Number(tasksFull) + Number(mentionsFull);
@@ -229,7 +237,7 @@ export function HomeBoard({
       link={{ href: "/app/work/tasks?view=list", label: t("home.tiles.allTasks") }}
       className={full === 4 ? "@4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1" : undefined}
     >
-      <Figure n={myTasks.length} label={t("home.tiles.open", { count: myTasks.length })}>
+      <Figure n={openCount} label={t("home.tiles.open", { count: openCount })}>
         {day.late.length ? <span className="bg-block-wash text-block rounded-full px-2 py-0.5 text-xs font-medium">{t("home.tiles.late", { count: day.late.length })}</span> : null}
       </Figure>
       <ul className="m-0 mt-3 list-none p-0">
@@ -249,7 +257,7 @@ export function HomeBoard({
       {/* Ends on an action like the week tile beside it, so short lists still balance the row. */}
       <div className="mt-auto pt-5">
         <Link href="/app/work/tasks?view=list" className={cx(btn, "w-full")}>
-          {myTasks.length > TASK_ROWS ? t("home.tiles.more", { count: myTasks.length - TASK_ROWS }) : t("home.tiles.allTasks")}
+          {openCount > TASK_ROWS ? t("home.tiles.more", { count: openCount - TASK_ROWS }) : t("home.tiles.allTasks")}
         </Link>
       </div>
     </Tile>
@@ -297,6 +305,7 @@ export function HomeBoard({
           </li>
         ))}
       </ul>
+      <CutNote cut={mentionsCut} kind="figures" className="mt-2" />
     </Tile>
   ) : (
     <Quiet

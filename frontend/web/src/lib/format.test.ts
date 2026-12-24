@@ -90,8 +90,6 @@ describe("shortDate", () => {
   it("names the month outside Vietnamese, so 9 Nov is never read as 11 Sep", () => {
     at(12);
     expect(makeFormat("en", makeT("en")).shortDate(d, "UTC")).toBe("Nov 9");
-    expect(makeFormat("es", makeT("es")).shortDate(d, "UTC")).toBe("9 nov");
-    expect(makeFormat("zh", makeT("zh")).shortDate(d, "UTC")).toBe("11月9日");
     expect(makeFormat("vi", makeT("vi")).shortDate(d, "UTC")).toBe("09/11");
   });
   it("adds the year for another year", () => {

@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { EventEnvelope } from "@workaio/contracts";
-import { DEFAULT_TIME_ZONE, isTimeZone } from "@workaio/shared";
+import { DEFAULT_TIME_ZONE, isTimeZone, normalizeWorkWeek } from "@workaio/shared";
 import { defaultFormats } from "./codes.js";
 
 /** Projection of the workspace settings (code formats, timezone). Version-gated: older events never overwrite newer state. */
@@ -10,7 +10,7 @@ export async function applySettingsEvent(e: EventEnvelope, c: PoolClient): Promi
     await c.query(`INSERT INTO workspace_settings (code_formats, timezone, locale, version) VALUES ($1, $2, $3, 1) ON CONFLICT DO NOTHING`, [
       JSON.stringify(defaultFormats(locale)),
       isTimeZone(tz) ? tz : DEFAULT_TIME_ZONE,
-      locale === "en" || locale === "vi" || locale === "zh" || locale === "es" ? locale : "en",
+      locale === "vi" ? "vi" : "en",
     ]);
   }
   if (e.eventType === "platform.workspace.config_changed.v1") {
@@ -20,9 +20,28 @@ export async function applySettingsEvent(e: EventEnvelope, c: PoolClient): Promi
        ON CONFLICT (singleton) DO UPDATE SET code_formats = EXCLUDED.code_formats, timezone = EXCLUDED.timezone,
          locale = coalesce(EXCLUDED.locale, workspace_settings.locale), version = EXCLUDED.version
        WHERE workspace_settings.version < EXCLUDED.version`,
-      [JSON.stringify(p.config.codeFormats), p.config.timezone, ["en", "vi", "zh", "es"].includes(p.config.locale ?? "") ? p.config.locale : null, p.version],
+      [JSON.stringify(p.config.codeFormats), p.config.timezone, ["en", "vi"].includes(p.config.locale ?? "") ? p.config.locale : null, p.version],
     );
   }
+  if (e.eventType === "employee.settings.work_week_changed.v1") {
+    const { workWeek } = e.payload as { workWeek: number[] };
+    // Events have no order: an older change never replaces a newer one.
+    await c.query(
+      `INSERT INTO work_calendar (work_week, changed_at) VALUES ($1, $2)
+       ON CONFLICT (singleton) DO UPDATE SET work_week = EXCLUDED.work_week, changed_at = EXCLUDED.changed_at
+       WHERE work_calendar.changed_at < EXCLUDED.changed_at`,
+      [normalizeWorkWeek(workWeek), e.occurredAt],
+    );
+  }
+}
+
+/**
+ * The working days of the week (ISO weekdays, 1 = Monday … 7 = Sunday) as the employee module last announced them;
+ * Monday to Friday until an admin changes them.
+ */
+export async function workspaceWorkWeek(c: Pick<PoolClient, "query">): Promise<number[]> {
+  const r = (await c.query<{ work_week: number[] }>("SELECT work_week FROM work_calendar LIMIT 1")).rows[0];
+  return normalizeWorkWeek(r?.work_week);
 }
 
 /** SQL for the workspace's IANA zone (the projection above, one row). */

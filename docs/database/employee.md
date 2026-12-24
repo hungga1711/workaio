@@ -67,17 +67,30 @@ One row per check-in: a day may hold several, and a night shift ends the next da
 Indexes `attendance_open_idx` UNIQUE `(user_id) WHERE check_out IS NULL` (one open check-in per person),
 `attendance_user_day_idx (user_id, day)`.
 
+Team today (`GET /attendance/team`) reads one day of it for the caller's reporting line, or the company for HR. The
+answer is paged: `limit` (default 100, at most 500) and `cursor` (the previous answer's `nextCursor`), ordered by state
+(missed check-out, late, not in, in, left, on leave, day off), then name. `total` and `counts` per state cover the whole
+team on every page; the Me › Time list shows the first people and fetches the next page as its end is reached.
+
+The other people lists read the same way, by name: the monthly report (`GET /attendance/report`: `limit` default 200,
+at most 500; `total` people and `openTotal` missed check-outs for the whole company on every page; the payroll CSV
+reads every page) and the period summary (`GET /attendance/summary`, `total` in scope). None stops at a row count: a
+reader that needs everyone follows `nextCursor` until it is null.
+
 ### `attendance_corrections`
 Self-service corrections of a check-in, decided by the person's manager. `id` PK, `user_id`, `day`, `check_in`,
 `check_out` (CHECK `>= check_in`), `reason` (1–300 chars), `status` (DEFAULT `pending`, CHECK
 `pending`/`approved`/`rejected`/`cancelled`), `approver_id`, `decided_by`, `decided_at`, `created_at`. Indexes
 `attendance_corrections_approver_idx (approver_id, status)`, `attendance_corrections_user_idx (user_id, created_at
-DESC)`.
+DESC)`. `GET /attendance/corrections` lists them newest first, a page at a time (`limit` default 100, at most 200;
+`status=pending` for the approver's queue; `total` for the filter).
 
 ### `leave_balances`
 `user_id`, `leave_type` (`leave_types.code`, by value), `year` integer,
 `entitled_days` numeric(5,1), `used_days` numeric(5,1) DEFAULT 0, CHECK `used_days <= entitled_days`.
-PK `(user_id, leave_type, year)`.
+PK `(user_id, leave_type, year)`. HR's overview (`GET /leave/balances`) lists active people by name, a page at a time
+(`limit` default 200, at most 500), with `total` and `missing` (people with no balance for that year and type) for the
+whole company on every page.
 
 ### `leave_requests`
 
@@ -99,6 +112,10 @@ PK `(user_id, leave_type, year)`.
 
 Indexes `leave_requests_approver_idx (approver_id, status)`, `leave_requests_user_idx (user_id)`.
 
+Every request for HR (`GET /leave/requests`: pending first, then newest) and who is off for a manager (`GET /leave/out`:
+by start date) are paged with `limit` (default 200, at most 500), `cursor` and `nextCursor`; neither stops at a row
+count.
+
 ### `leave_types`
 The workspace's own leave types (`settings.ts`, `http/leave.controller.ts`). The built-ins (`annual`, `sick`,
 `unpaid`) are written the first time anyone reads them; an admin can rename or retire them. `code` PK (CHECK
@@ -115,7 +132,9 @@ Projection of work module `approval_delegations` (`work.delegation.*` events, co
 
 ### `employee_settings`
 One row (`singleton` PK): work week, shift, lateness and the start-of-year leave grant (`settings.ts`,
-`leave-grant.ts`). `work_week` smallint[] DEFAULT `{1,2,3,4,5}`, `shift_start`, `shift_end` time, `late_after_min`
+`leave-grant.ts`). `work_week` smallint[] DEFAULT `{1,2,3,4,5}` (ISO weekdays, 1 = Monday … 7 = Sunday: the days leave,
+attendance and every "working day" count on, through `backend/packages/shared/src/work-week.ts`; a change is announced
+with `employee.settings.work_week_changed.v1`, which the work module copies for what repeats on weekdays), `shift_start`, `shift_end` time, `late_after_min`
 (0–240, DEFAULT 0), `leave_auto_grant` (DEFAULT false), `leave_type_code` (DEFAULT `annual`), `leave_default_days`
 numeric(5,1) DEFAULT 12, `leave_prorate` (DEFAULT true), `leave_seniority` (DEFAULT false), `leave_carry_over_max`
 numeric(5,1) DEFAULT 0, `leave_last_granted_year` (makes job `leave-yearly-grant` idempotent per year), `updated_at`.
@@ -165,8 +184,6 @@ The workspace's time zone, projected from platform events (consumer `employee-pr
 `outbox`, `processed_events` and `dead_events` have the standard shapes ([README §4](README.md#4-outbox-and-idempotent-consumers)).
 
 ![Employee schema](../diagrams/db-employee.svg)
-
-<sub>[Open the full-size diagram](../diagrams/db-employee.html)</sub>
 
 Core tables for the ER diagram:
 

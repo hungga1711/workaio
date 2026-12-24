@@ -44,7 +44,11 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 const q = <R>(sql: string, args: unknown[] = []) => withTransaction(pool, async (c) => (await c.query(sql, args)).rows as R[]);
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/ai", import.meta.url)),
+    "ai",
+  );
   // Employee module stand-in: the directory the oversight audience is built from.
   employees = createServer((_req, res) => {
     res.setHeader("content-type", "application/json");

@@ -17,6 +17,7 @@ export function groupKeyOf(kind: string, refId: string | null, url: string): str
       return kind;
     case "task.commented":
     case "doc.commented":
+    case "whiteboard.commented":
       return refId ? `${kind}:${refId}` : null;
     case "task.mention": {
       const task = /\/app\/work\/tasks\/([^/?#]+)/.exec(url)?.[1];

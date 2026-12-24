@@ -6,17 +6,12 @@ import { ErrorScreen } from "@/components/ui/ErrorScreen";
 import { reportClientError } from "@/components/rum/report";
 import { I18nProvider } from "@/lib/i18n/client";
 import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, type Locale } from "@/lib/i18n/config";
-import { mergeCatalog, type Catalog, type Messages } from "@/lib/i18n/core";
+import { mergeCatalog, type Messages } from "@/lib/i18n/core";
 
-const CATALOGS: Record<Exclude<Locale, "en">, () => Promise<Catalog>> = {
-  vi: () => import("@/lib/i18n/messages/vi").then((m) => m.vi),
-  zh: () => import("@/lib/i18n/messages/zh").then((m) => m.zh),
-  es: () => import("@/lib/i18n/messages/es").then((m) => m.es),
-};
-/** English plus the viewer's catalog over it, each downloaded only when this screen shows. */
+/** English, with the Vietnamese catalog over it for a Vietnamese viewer, each downloaded only when this screen shows. */
 async function loadMessages(locale: Locale): Promise<Messages> {
   const { en } = await import("@/lib/i18n/messages/en");
-  return locale === "en" ? en : mergeCatalog(en, await CATALOGS[locale]());
+  return locale === "en" ? en : mergeCatalog(en, (await import("@/lib/i18n/messages/vi")).vi);
 }
 
 /**

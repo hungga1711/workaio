@@ -1,27 +1,10 @@
 import { docCreateBody } from "@workaio/contracts";
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, decodeTimeCursor, pageSize, parse, requirePrincipal } from "@workaio/service-kit";
 import { recordAudit, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
-import {
-  canEditDoc,
-  canReadDoc,
-  createDoc,
-  deleteDoc,
-  DOC_SELECT,
-  docText,
-  getDoc,
-  listVersions,
-  moveDoc,
-  noNul,
-  readableHtml,
-  restoreVersion,
-  saveDoc,
-  shareDoc,
-  updateDocMeta,
-  type DocRow,
-} from "../documents.js";
+import { canEditDoc, createDoc, deleteDoc, docText, getDoc, listVersions, moveDoc, noNul, readableHtml, restoreVersion, saveDoc, shareDoc, updateDocMeta } from "../documents.js";
 import { NotFound } from "../errors.js";
 import {
   addComment as addDocComment,
@@ -29,7 +12,8 @@ import {
   createSpace,
   deleteComment as deleteDocComment,
   docContext,
-  docsByLabel,
+  docsPage,
+  pageDto,
   docsHome,
   listComments as listDocComments,
   listSpaces,
@@ -57,15 +41,22 @@ export class DocsController extends WorkControllerBase {
     return guard(() => withTransaction(this.pool, (c) => createDoc(c, p, b)));
   }
 
+  /**
+   * Pages the caller may open, most recently updated first; `label` narrows to one label, `q` to titles holding
+   * those words. Paged: `limit` (default 200, at most 500) and `cursor` (the previous answer's `nextCursor`, null on
+   * the last page).
+   */
   @Get("docs")
-  async docs(@Req() req: Request, @Query("label") label?: string) {
+  async docs(@Req() req: Request, @Query("label") label?: string, @Query("q") q?: string, @Query("limit") limit?: string, @Query("cursor") cursor?: string) {
     const p = requirePrincipal(req);
     assertAllowed(p, "document.read");
+    const after = decodeTimeCursor(cursor);
+    const size = pageSize(limit, 200, 500);
     return withTransaction(this.pool, async (c) => {
-      if (label) return { documents: await docsByLabel(c, p, label) };
-      const rows = (await c.query<DocRow>(`${DOC_SELECT} ORDER BY d.updated_at DESC LIMIT 400`)).rows.filter((d) => canReadDoc(p, d)).slice(0, 200);
+      const page = await docsPage(c, p, { label: label || null, q: q?.trim().slice(0, 200) || null }, size, after);
+      if (label) return { documents: page.rows.map(pageDto), nextCursor: page.nextCursor };
       return {
-        documents: rows.map((d) => ({
+        documents: page.rows.map((d) => ({
           id: d.id,
           code: d.code,
           title: d.title,
@@ -76,6 +67,7 @@ export class DocsController extends WorkControllerBase {
           spaceId: d.space_id,
           emoji: d.emoji,
         })),
+        nextCursor: page.nextCursor,
       };
     });
   }

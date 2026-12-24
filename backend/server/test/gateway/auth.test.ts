@@ -42,8 +42,16 @@ async function signup(tag: string): Promise<{ email: string }> {
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/identity", import.meta.url)),
+    "identity",
+  );
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/platform", import.meta.url)),
+    "platform",
+  );
   identityApp = await createIdentityApp(iDeps);
   await identityApp.listen(0);
   const identityUrl = await urlOf(identityApp);

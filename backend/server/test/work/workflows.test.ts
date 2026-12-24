@@ -32,9 +32,16 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    process.env.MIGRATE_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
+  pool = new pg.Pool({
+    connectionString: process.env.WORK_DATABASE_URL ?? `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    max: 5,
+  });
   const storage = new S3Storage({
     endpoint: "http://localhost:8333",
     region: "auto",
@@ -131,6 +138,12 @@ describe("asking for changes instead of approving", () => {
     const thread = (await call(lan, "GET", `/runs/${id}/questions`)).body;
     expect(thread.run.steps.map((s: { state: string }) => s.state)).toEqual(["pending", "pending", "pending"]);
     expect(thread.run.steps[0].rework).toMatchObject({ note: "Shorter, and drop the pricing claim", by: "lan" });
+    // The refusal is in the audit trail like an approval is: who sent it back on which task, never the note.
+    const sentBack = await pool.query<{ payload: { actorId: string; payload: { action: string; meta: Record<string, unknown> } } }>(
+      "SELECT payload FROM outbox WHERE type = 'audit.entry.recorded.v1' AND payload->'payload'->>'action' = 'work.workflow.sent_back'",
+    );
+    expect(sentBack.rows.map((x) => [x.payload.actorId, x.payload.payload.meta.runId])).toEqual([["user:lan", id]]);
+    expect(JSON.stringify(sentBack.rows)).not.toContain("pricing claim");
     // The runner is handed the step again, its instruction carrying the request and the result it replaces.
     const claim = (await call(lan, "POST", "/runner/claim", { device: "laptop", protocol: 2 })).body;
     expect(claim.next.run.id).toBe(id);

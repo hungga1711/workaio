@@ -48,6 +48,8 @@ export function Picker({
   heading,
   numbered,
   renderOption,
+  onQuery,
+  loading,
 }: {
   label: string;
   value: string;
@@ -78,6 +80,13 @@ export function Picker({
   numbered?: boolean;
   /** Draws an option's label in the list (e.g. a task status as its coloured pill). */
   renderOption?: (o: PickerOption) => React.ReactNode;
+  /**
+   * The options come from a search (people in a large workspace, `usePeopleOptions`): the filter box is always there,
+   * what is typed goes here instead of filtering `options`, and `options` is what matched.
+   */
+  onQuery?: (q: string) => void;
+  /** With `onQuery`: an answer is on its way. */
+  loading?: boolean;
 }) {
   const tx = useT();
   const [open, setOpen] = useState(false);
@@ -86,18 +95,40 @@ export function Picker({
   const [hi, setHi] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const searchable = options.length > 7;
-  const shown = q ? options.filter((o) => `${o.label} ${o.keywords ?? ""}`.toLowerCase().includes(q.toLowerCase())) : options;
-  const current = options.find((o) => o.value === value);
+  const searchable = !!onQuery || options.length > 7;
+  const shown = q && !onQuery ? options.filter((o) => `${o.label} ${o.keywords ?? ""}`.toLowerCase().includes(q.toLowerCase())) : options;
+  // While a search narrows the options the chosen one may not be among them: the trigger keeps showing it.
+  const last = useRef<PickerOption | undefined>(undefined);
+  const found = options.find((o) => o.value === value);
+  if (found) last.current = found;
+  const current = found ?? (last.current?.value === value ? last.current : undefined);
+  const asked = useRef(false);
+  const ask = (text: string) => {
+    asked.current = !!onQuery && !!text;
+    setQ(text);
+    setHi(0);
+    onQuery?.(text);
+  };
+  // Closed by any route (a pick, Esc, a click away): the next opening starts from the whole list again.
+  useEffect(() => {
+    if (!open && onQuery) {
+      asked.current = false;
+      setQ("");
+      onQuery("");
+    }
+  }, [open, onQuery]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", away);
+    // Search results arriving while typing keep the top match under Enter; otherwise the list opens on the value.
     setHi(
-      Math.max(
-        0,
-        options.findIndex((o) => o.value === value),
-      ),
+      asked.current
+        ? 0
+        : Math.max(
+            0,
+            options.findIndex((o) => o.value === value),
+          ),
     );
     if (!searchable) ref.current?.querySelector<HTMLElement>("[role=listbox]")?.focus();
     return () => document.removeEventListener("mousedown", away);
@@ -194,10 +225,7 @@ export function Picker({
             <input
               autoFocus
               value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setHi(0);
-              }}
+              onChange={(e) => ask(e.target.value)}
               placeholder={tx("ui.filter")}
               aria-label={tx("ui.filter")}
               aria-controls={listId}
@@ -228,7 +256,11 @@ export function Picker({
                 ) : null}
               </div>,
             ])}
-            {shown.length === 0 ? <p className="text-ink-2 m-0 px-2 py-1.5 text-sm">{tx("ui.noMatch")}</p> : null}
+            {shown.length === 0 ? (
+              <p className="text-ink-2 m-0 px-2 py-1.5 text-sm" role="status">
+                {tx(loading ? "ui.searching" : "ui.noMatch")}
+              </p>
+            ) : null}
           </div>
           {footer ? <div className="border-hairline -mx-1 mt-1 border-t px-1 pt-1">{footer}</div> : null}
         </div>

@@ -96,6 +96,77 @@ export function decodeNameCursor(s: string): { name: string; userId: string } {
   }
 }
 
+/**
+ * Keyset cursor for any paged list: the sort key of the last row sent (`[created_at, id]`, `[seq]`, …), opaque to
+ * clients. `decodeKeyCursor` answers 400 unless it holds exactly `arity` strings, numbers or nulls.
+ */
+export type CursorPart = string | number | null;
+export const encodeKeyCursor = (...parts: (CursorPart | Date)[]) => Buffer.from(JSON.stringify(parts.map((p) => (p instanceof Date ? p.toISOString() : p)))).toString("base64url");
+
+export function decodeKeyCursor(s: string, arity: number): CursorPart[] {
+  try {
+    const parts = JSON.parse(Buffer.from(s, "base64url").toString()) as unknown;
+    if (!Array.isArray(parts) || parts.length !== arity) throw new Error();
+    if (!parts.every((p) => p === null || typeof p === "string" || (typeof p === "number" && Number.isFinite(p)))) throw new Error();
+    return parts as CursorPart[];
+  } catch {
+    throw new BadRequestException("bad cursor");
+  }
+}
+
+/**
+ * `limit` as asked, within 1…max; the default when it is missing or not a number. A list is either paged this way
+ * and answers `nextCursor` (null on the last page), or says `truncated: true`: none stops at a row count silently.
+ */
+export function pageSize(limit: string | number | undefined, def: number, max: number): number {
+  const n = Math.floor(Number(limit));
+  return limit !== undefined && limit !== "" && Number.isFinite(n) && n >= 1 ? Math.min(n, max) : def;
+}
+
+/**
+ * One page of rows read with `LIMIT size + 1`: the first `size`, and the cursor that continues after the last of
+ * them (`key` gives its sort key) when one more row came back.
+ */
+export function pageOf<T>(rows: T[], size: number, key: (last: T) => (CursorPart | Date)[]): { items: T[]; nextCursor: string | null } {
+  const items = rows.slice(0, size);
+  const last = items.at(-1);
+  return { items, nextCursor: rows.length > size && last ? encodeKeyCursor(...key(last)) : null };
+}
+
+/**
+ * As `pageOf`, for rows that carry their sort key as Postgres text in a column `k` (a timestamp, see
+ * `decodeTimeCursor`, or a lower-cased name):
+ * the cursor is `(k, id)` and `k` is left out of the rows sent.
+ */
+export function pageByKey<T extends { k: string }>(rows: T[], size: number, idOf: (row: T) => string): { items: Omit<T, "k">[]; nextCursor: string | null } {
+  const page = pageOf(rows, size, (r) => [r.k, idOf(r)]);
+  return {
+    items: page.items.map((row) => {
+      const { k, ...rest } = row;
+      void k;
+      return rest;
+    }),
+    nextCursor: page.nextCursor,
+  };
+}
+
+/** For a list that is a window by design (the latest N): rows read with `LIMIT n + 1`, cut to `n`, saying whether more exist. */
+export function cutAt<T>(rows: T[], n: number): { items: T[]; truncated: boolean } {
+  return { items: rows.length > n ? rows.slice(0, n) : rows, truncated: rows.length > n };
+}
+
+/**
+ * A `(timestamp, id)` keyset cursor as a client sends it: `[null, null]` for the first page, 400 when it is not one
+ * of ours. The timestamp travels as Postgres text (`col::text`): the column holds microseconds, a JavaScript date
+ * only milliseconds, and a rounded key would skip or repeat rows.
+ */
+export function decodeTimeCursor(cursor: string | undefined): [string | null, string | null] {
+  if (!cursor) return [null, null];
+  const [at, id] = decodeKeyCursor(cursor, 2);
+  if (typeof at !== "string" || typeof id !== "string" || Number.isNaN(Date.parse(at))) throw new BadRequestException("bad cursor");
+  return [at, id];
+}
+
 /** Throws 403 unless the principal may perform permission on resource. */
 export function assertAllowed(principal: Principal, permission: string, resource: Resource = {}): void {
   const d = authorize(principal, permission, resource);

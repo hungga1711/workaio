@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import { withTransaction, workspaceTimeZone, type Principal } from "@workaio/shared";
 import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { isSensitiveBlocked, safetyNet, type SafetyNet } from "./safety-net.js";
 import { meteredGenerate, parseJson, replyLanguage, untrusted, type Deps, type Subject } from "./runtime.js";
 import { assistSystem as ask } from "./prompts.js";
 import { guardAi } from "./budgets.js";
@@ -10,6 +11,7 @@ import { newState, runToolLoop, toolsFor, TOOL_RULES } from "./mcp/loop.js";
 import type { ModelCatalog } from "./workspace-gateway.js";
 import { DEPS } from "./ai.controller.js";
 import { colleague } from "./workspace-tools.js";
+import { workWeekFor, workWeekLine } from "./work-week.js";
 import { LANGUAGE_NAME, replyLocale } from "./locale.js";
 
 /**
@@ -133,8 +135,8 @@ export function stepRoute(model: string | undefined): { tier: "fast" | "smart"; 
 export class AssistController {
   constructor(@Inject(DEPS) private readonly d: Deps) {}
 
-  private async gen<T>(p: Principal, subject: Subject | null, feature: string, system: string, content: string, maxTokens = 900): Promise<T> {
-    const r = await meteredGenerate(this.d, { principal: p, agentId: null, feature, subject }, { tier: "fast", system, maxTokens, messages: [{ role: "user", content }] });
+  private async gen<T>(safety: SafetyNet, p: Principal, subject: Subject | null, feature: string, system: string, content: string, maxTokens = 900): Promise<T> {
+    const r = await meteredGenerate(this.d, { principal: p, agentId: null, feature, subject, safety }, { tier: "fast", system, maxTokens, messages: [{ role: "user", content }] });
     const x = parseJson<T>(r.text);
     if (!x) throw new HttpException({ error: "ai_malformed_output" }, 502);
     return x;
@@ -155,6 +157,9 @@ export class AssistController {
     // The task is written in the language of the request (a Vietnamese request on an English screen is a Vietnamese task).
     const lang = LANGUAGE_NAME[replyLocale(b.data.text, req)];
     const work = this.d.services.work;
+    const safety = safetyNet("task_write");
+    // The request is the person's own words (wrapped as untrusted below only against prompt injection).
+    const asked = this.d.provider.name === "local" ? b.data.text : await safety.screenAsk(this.d, p, b.data.text);
     const [wf, pr] = await Promise.all([
       work
         .request<{ workflows: { id: string; name: string; category: string; runner: string; description: string }[] }>("GET", "/workflows", undefined, p)
@@ -170,6 +175,7 @@ export class AssistController {
         const zone = await withTransaction(this.d.pool, workspaceTimeZone).catch(() => "UTC");
         const today = new Date().toLocaleString("en-GB", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: zone });
         const x = await this.gen<{ title?: string; description?: string; workflowId?: string | null; projectId?: string | null; assignee?: string | null; dueAt?: string | null }>(
+          safety,
           p,
           null,
           "task_propose",
@@ -180,7 +186,7 @@ export class AssistController {
             `Turn the request into one task. title: imperative, under 80 characters, without the person or the date. description: Markdown: the goal in 1-2 sentences, then a '## Done when' heading (written in the task's language) with 2-5 checklist items (- [ ] …); do not repeat who does it or when it is due. workflowId: the id of the listed workflow that fits the work, or null. projectId: the listed project it belongs to, or null. assignee: the name of the person the request gives the task to, as written, or null when it names nobody. dueAt: the due date the request gives as YYYY-MM-DD (today is ${today}), or null when it gives none.`,
           ),
           `<facts>${JSON.stringify({ workflows, projects })}</facts>
-${untrusted(b.data.text)}`,
+${untrusted(asked)}`,
           900,
         );
         proposal = {
@@ -192,9 +198,10 @@ ${untrusted(b.data.text)}`,
         // Who and when, as the request said them: the card opens with them set (the person can still change both).
         const who = typeof x.assignee === "string" && x.assignee.trim() ? await colleague(this.d.services, p, x.assignee.trim().slice(0, 120)) : null;
         const due = typeof x.dueAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.dueAt) && !Number.isNaN(Date.parse(x.dueAt)) ? x.dueAt : null;
-        return { ...proposal, workflows, projects, assigneeId: who?.userId ?? null, dueDate: due };
-      } catch {
-        /* the rule-made proposal stands */
+        return { ...proposal, workflows, projects, assigneeId: who?.userId ?? null, dueDate: due, ...safety.answer() };
+      } catch (e) {
+        // Refused by the safety net: the person is told, as anywhere else. Any other failure: the rule-made proposal stands.
+        if (isSensitiveBlocked(e)) throw e;
       }
     }
     return { ...proposal, workflows, projects, assigneeId: null, dueDate: null };
@@ -245,7 +252,9 @@ ${untrusted(b.data.text)}`,
     const { tier, route } = stepRoute(b.data.model);
     const live = b.data.runId && b.data.step !== undefined ? stepReporter(this.d, b.data.runId, b.data.step) : null;
     return guardAi(async () => {
-      const who = { principal: p, agentId: null, feature: "workflow_step", subject: { type: "task" as const, id: b.data.taskId } };
+      // Nobody is watching a pipeline: text the company blocks stops the step with the reason, for a person to fix
+      // and run again (work/workflows.ts); under "redact" the model works from the masked text.
+      const who = { principal: p, agentId: null, feature: "workflow_step", subject: { type: "task" as const, id: b.data.taskId }, safety: safetyNet("workflow", "unattended") };
       const system = stepSystem(lang, b.data.role ?? "");
       const maxTokens = b.data.maxTokens ?? 2000;
       const started = Date.now();
@@ -335,6 +344,7 @@ ${untrusted(b.data.text)}`,
       .safeParse(body);
     if (!b.success) throw new BadRequestException("invalid request");
     const { action, instruction, candidates } = b.data;
+    const safety = safetyNet("task_assist");
     return guardAi(async () => {
       const t = await this.d.services.work.request<TaskDetail>("GET", `/tasks/${id}`, undefined, p);
       const facts = JSON.stringify({
@@ -355,6 +365,7 @@ ${untrusted(b.data.text)}`,
       switch (action) {
         case "summarize": {
           const x = await this.gen<{ summary: string }>(
+            safety,
             p,
             { type: "task", id: t.task.id },
             "task_summarize",
@@ -365,6 +376,7 @@ ${untrusted(b.data.text)}`,
         }
         case "subtasks": {
           const x = await this.gen<{ subtasks: string[] }>(
+            safety,
             p,
             { type: "task", id: t.task.id },
             "task_subtasks",
@@ -381,6 +393,7 @@ ${untrusted(b.data.text)}`,
         }
         case "description": {
           const x = await this.gen<{ description: string }>(
+            safety,
             p,
             { type: "task", id: t.task.id },
             "task_description",
@@ -392,6 +405,7 @@ ${untrusted(b.data.text)}`,
         }
         case "priority": {
           const x = await this.gen<{ priority: string; reason: string; overdueRisk: string; riskReason: string }>(
+            safety,
             p,
             { type: "task", id: t.task.id },
             "task_priority",
@@ -425,6 +439,7 @@ ${untrusted(b.data.text)}`,
             })
             .join("\n");
           const x = await this.gen<{ assigneeId: string | null; reason: string }>(
+            safety,
             p,
             { type: "task", id: t.task.id },
             "task_assignee",
@@ -442,7 +457,10 @@ ${untrusted(b.data.text)}`,
         case "update": {
           if (!instruction.trim()) throw new BadRequestException("instruction required");
           const roster = candidates.map((c) => `${c.id}: ${c.name}`).join("\n");
+          // Only said when the company does not work Monday to Friday ("by the end of the week" is then another day).
+          const weekLine = workWeekLine(await workWeekFor(this.d.services.employee, p));
           const x = await this.gen<{ patch: Record<string, unknown>; explanation: string }>(
+            safety,
             p,
             { type: "task", id: t.task.id },
             "task_update",
@@ -450,7 +468,7 @@ ${untrusted(b.data.text)}`,
               lang,
               "task_update",
               `{"patch": {"title"?: string, "description"?: string, "status"?: "todo"|"in_progress"|"review"|"done"|"cancelled", "priority"?: "low"|"medium"|"high"|"urgent", "dueAt"?: ISO-8601 string|null, "assigneeId"?: string|null, "blockedReason"?: string|null}, "explanation": string}`,
-              `Turn the user's request into field changes only. Times are in ${await withTransaction(this.d.pool, workspaceTimeZone)}.\nPeople (id: name) for assigneeId:\n${roster || "(none)"}`,
+              `Turn the user's request into field changes only. Times are in ${await withTransaction(this.d.pool, workspaceTimeZone)}.${weekLine ? ` ${weekLine}` : ""}\nPeople (id: name) for assigneeId:\n${roster || "(none)"}`,
             ),
             `${content}\n<request>${instruction.replaceAll("<", "‹")}</request>`,
           );
@@ -467,7 +485,7 @@ ${untrusted(b.data.text)}`,
           return { patch, explanation: String(x.explanation ?? "").slice(0, 500) };
         }
       }
-    });
+    }).then((r) => ({ ...r, ...safety.answer() }));
   }
 
   @Post("docs/:id/assist")
@@ -489,6 +507,7 @@ ${untrusted(b.data.text)}`,
       .safeParse(body);
     if (!b.success) throw new BadRequestException("invalid request");
     const { action } = b.data;
+    const safety = safetyNet("doc");
     return guardAi(async () => {
       const d = await this.d.services.work.request<{ document: { title: string; version: number }; content: string; text?: string }>("GET", `/docs/${id}?track=0`, undefined, p);
       // Rich-text pages come with a plain-text version; older Markdown pages are text already.
@@ -496,6 +515,7 @@ ${untrusted(b.data.text)}`,
       switch (action) {
         case "summarize": {
           const x = await this.gen<{ summary: string; keyPoints: string[] }>(
+            safety,
             p,
             { type: "document", id },
             "doc_summarize",
@@ -508,6 +528,7 @@ ${untrusted(b.data.text)}`,
         case "ask": {
           if (!b.data.question.trim()) throw new BadRequestException("question required");
           const x = await this.gen<{ answer: string; quotes: string[] }>(
+            safety,
             p,
             { type: "document", id },
             "doc_ask",
@@ -525,6 +546,7 @@ ${untrusted(b.data.text)}`,
         case "actions": {
           const roster = b.data.people.map((x) => `${x.id}: ${x.name}`).join("\n");
           const x = await this.gen<{ actions: { title: string; assigneeId: string | null; due: string | null }[] }>(
+            safety,
             p,
             { type: "document", id },
             "doc_actions",
@@ -548,6 +570,7 @@ ${untrusted(b.data.text)}`,
           if (from >= d.document.version) return { from, to: d.document.version, changes: [] as string[] };
           const old = await this.d.services.work.request<{ content: string; text?: string }>("GET", `/docs/${id}?version=${from}`, undefined, p);
           const x = await this.gen<{ changes: string[] }>(
+            safety,
             p,
             { type: "document", id },
             "doc_changes",
@@ -560,6 +583,7 @@ ${untrusted(b.data.text)}`,
         case "draft": {
           if (!b.data.instruction.trim()) throw new BadRequestException("instruction required");
           const x = await this.gen<{ draft: string }>(
+            safety,
             p,
             { type: "document", id },
             "doc_draft",
@@ -570,6 +594,6 @@ ${untrusted(b.data.text)}`,
           return { draft: String(x.draft ?? "").slice(0, 20000) };
         }
       }
-    });
+    }).then((r) => ({ ...r, ...safety.answer() }));
   }
 }

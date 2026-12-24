@@ -101,16 +101,16 @@ result with `isError: true` and the reason. Input schemas are generated from the
 | `list_documents` / `read_document` | Documents I may read; a document's Markdown or text (up to `maxChars`) | read-only |
 | `create_document` | A new page from Markdown (private unless placed in a space, project or the workspace) | write |
 | `list_whiteboards` / `read_whiteboard` | Boards I may open; the words on one (stickies, labels, text) | read-only |
-| `list_channels` / `read_channel` / `read_thread` | My channels and DMs with unread counts; recent messages (oldest first, with names); a thread | read-only |
+| `list_channels` / `read_channel` / `read_thread` | My channels and DMs with unread counts, and the channels I could join a page at a time (`canJoinTotal`, `canJoinNextCursor`; pass it back as `canJoinCursor`); recent messages (oldest first, with names); a thread | read-only |
 | `post_message` | Post as me in a channel I belong to, or reply in a thread | write |
 | `find_people` | The directory (name, title, department, manager), or one person | read-only |
 | `search` | Full-text search over messages, channels, files, people, tasks, projects and documents | read-only |
 | `team_workload` | Open, overdue, at-risk and blocked work per person and department for the people I manage | read-only |
 | `overdue_work` | Tasks past due or at risk among those I may read, optionally for one project | read-only |
-| `blocked_work` | Blocked tasks, longest blocked first, with the open tasks each waits on | read-only |
+| `blocked_work` | Blocked tasks, longest blocked first, with the open tasks each waits on: the 60 longest blocked of `total` (`truncated` when the workspace has more blocked work than the report reads) | read-only |
 | `team_output` | Tasks finished per person I manage over 7, 14, 30 or 90 days, against the window before, with the on-time rate | read-only |
 | `unanswered_questions` | Questions put to me in chat that nobody answered after `hours`, looking back `days` | read-only |
-| `attendance_summary` | Days worked, hours, late arrivals, missed clock-outs, leave and absences per person I may see (92 days at most) | read-only |
+| `attendance_summary` | Days worked, hours, late arrivals, missed clock-outs, leave and absences per person I may see (92 days at most), a page of people at a time (`limit`, `cursor`; `total` and `nextCursor` in the answer) | read-only |
 | `ai_insights_summary` | AI use by department, tool and topic over 7/30/90 days; aggregates only | read-only |
 
 A tool is listed only for a connection that holds what it needs (`TOOL_NEEDS` in `mcp-tools.ts`), and a feature the
@@ -159,7 +159,7 @@ endpoint with a personal key:
 }
 ```
 
-Checked on 2026-11-13 against a running server, with a personal key made for the check and revoked after:
+Checked against a running server, with a personal key made for the check and revoked after:
 
 - The MCP SDK's own client (`@modelcontextprotocol/sdk` `Client` + `StdioClientTransport` starting the bridge):
   initialize, `tools/list`, `tools/call` (a read, a tool error for a task that does not exist), `prompts/list`,

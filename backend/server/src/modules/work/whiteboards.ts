@@ -8,6 +8,7 @@ import { resolveRef } from "./ref.js";
 import { canReadTask, createTask, TASK_COLS, type TaskRow } from "./tasks.js";
 import { boardText, checkSceneLimits, checkThumbnail, emptyScene, mergeScenes, normalizeScene, SceneError, type Scene } from "./whiteboard-scene.js";
 import { buildTemplate, templateName, type TemplateKey } from "./whiteboard-templates.js";
+import { followPins } from "./whiteboard-comments.js";
 import {
   accessFor,
   boardEffective,
@@ -373,6 +374,8 @@ export async function saveScene(c: PoolClient, p: Principal, ref: string, input:
     );
     // Search only cares about words: moving or recolouring shapes announces nothing.
     if (text !== cur.text) await emit(c, "work.whiteboard.updated.v1", "work.whiteboard", b.id, whiteboardFeedPayload(b, isOpen(eff), text));
+    // Comment pins on elements that moved (or were deleted) take their new place.
+    await followPins(c, b.id, m.scene.elements);
     return { sceneVersion: next, merged };
   } catch (e) {
     if (e instanceof SceneError) throw new Invalid(e.message);

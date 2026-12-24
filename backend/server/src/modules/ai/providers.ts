@@ -17,6 +17,7 @@ import {
   type Lang,
   type RosterEntry,
 } from "./local-model.js";
+import { workWeekIn } from "./work-week.js";
 import { clusterNotes, suggestIdeas, summarizeBoard } from "./whiteboard-local.js";
 import { localAdoption, localTaskPrompt } from "./hub-local.js";
 import { callWithWebTools } from "./anthropic-web.js";
@@ -41,6 +42,8 @@ export const imagesRefused = (e: unknown) =>
 export interface ModelImage {
   mediaType: string;
   data: string;
+  /** The file's name, for the data safety net only (safety-net.ts reads it with the image's embedded text); no backend sends it. */
+  name?: string;
 }
 export interface ModelMessage {
   role: "user" | "assistant";
@@ -404,7 +407,8 @@ function localAssist(action: string, system: string, input: string): string {
     case "task_update": {
       const request = block(input, "request");
       const tz = system.match(/Times are in ([\w/+-]+)\./)?.[1];
-      const patch = parseTaskRequest(request, { now: facts.now ? new Date(facts.now) : new Date(), ...(tz ? { timeZone: tz } : {}), roster });
+      const workWeek = workWeekIn(system);
+      const patch = parseTaskRequest(request, { now: facts.now ? new Date(facts.now) : new Date(), ...(tz ? { timeZone: tz } : {}), ...(workWeek ? { workWeek } : {}), roster });
       const ok = Object.keys(patch).length > 0;
       return JSON.stringify({
         patch,

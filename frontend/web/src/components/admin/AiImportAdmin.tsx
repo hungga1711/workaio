@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { IconTile } from "@/components/ui/Bento";
 import { DownloadIcon } from "@/components/app/icons";
 import { useState } from "react";
@@ -33,7 +34,13 @@ interface Result {
  * conversations.json) needs no mapping: it becomes one row per conversation and day. The file is read here; only
  * the mapped fields of each row are sent. Loaded on demand from the admin page.
  */
-export function AiImportAdmin({ history: initial }: { history: AiImportLog[] }) {
+export function AiImportAdmin({
+  history: initial,
+  historyTruncated,
+}: {
+  history: AiImportLog[];
+  /** The history is the latest imports: true when there were more. */ historyTruncated?: boolean;
+}) {
   const t = useT();
   const { ago } = useFormat();
   const [name, setName] = useState("");
@@ -44,6 +51,7 @@ export function AiImportAdmin({ history: initial }: { history: AiImportLog[] }) 
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [history, setHistory] = useState(initial);
+  const [cut, setCut] = useState(!!historyTruncated);
   const pick = async (file: File | undefined) => {
     setMsg(null);
     if (!file) return;
@@ -91,8 +99,11 @@ export function AiImportAdmin({ history: initial }: { history: AiImportLog[] }) 
       setMsg({ text: t("aiInsights.import.result", sum), ok: true });
       setTable(null);
       setExp(null);
-      const h = await api<{ imports: AiImportLog[] }>("ai/insights/imports").catch(() => null);
-      if (h) setHistory(h.imports);
+      const h = await api<{ imports: AiImportLog[]; truncated?: boolean }>("ai/insights/imports").catch(() => null);
+      if (h) {
+        setHistory(h.imports);
+        setCut(!!h.truncated);
+      }
     } catch {
       setMsg({ text: t("aiInsights.import.failed"), ok: false });
     } finally {
@@ -241,6 +252,7 @@ export function AiImportAdmin({ history: initial }: { history: AiImportLog[] }) 
               </li>
             ))}
           </ul>
+          <CutNote cut={cut} count={history.length} />
         </div>
       ) : null}
     </section>

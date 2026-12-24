@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { CutNote } from "@/components/ui/CutNote";
+import { allPages } from "@/lib/all-pages";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
 import { btn, btnPrimary, cx, input } from "@/lib/ui";
 import { CheckIcon, ChevronRightIcon, CloseIcon, FileIcon, FolderIcon, SearchIcon } from "@/components/app/icons";
 import { kb } from "@/components/chat/attachments";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { usePaged } from "@/components/ui/usePaged";
 import { Segmented } from "@/components/ui/Segmented";
 
 /*
@@ -157,9 +161,20 @@ function useDebounced(value: string, ms = 250) {
 export function PagePicker({ picked, full, onPick }: { picked: Set<string>; full: boolean; onPick: (p: { id: string; title: string }) => void }) {
   const t = useT();
   const [q, setQ] = useState("");
-  const r = useRead(() => api<{ documents: { id: string; title: string }[] }>("work/docs").then((x) => x.documents), "pages");
+  // Every page (the list is paged: all pages): the search below is over all of them.
+  const r = useRead(
+    () =>
+      allPages((cursor) =>
+        api<{ documents: { id: string; title: string }[]; nextCursor?: string | null }>(`work/docs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`).then((x) => ({
+          items: x.documents,
+          nextCursor: x.nextCursor ?? null,
+        })),
+      ),
+    "pages",
+  );
   const words = q.trim().toLowerCase();
-  const rows = (r.data ?? []).filter((p) => !words || p.title.toLowerCase().includes(words)).slice(0, 60);
+  const matching = (r.data ?? []).filter((p) => !words || p.title.toLowerCase().includes(words));
+  const rows = matching.slice(0, 60);
   return (
     <>
       <SearchField value={q} onChange={setQ} placeholder={t("workflows.studio.res.search.pages")} />
@@ -167,6 +182,11 @@ export function PagePicker({ picked, full, onPick }: { picked: Set<string>; full
         <LoadFailed what={t("workflows.studio.res.loadFailed")} onRetry={r.retry} className="px-2" />
       ) : (
         <ul className={listBox} aria-busy={r.loading}>
+          {matching.length > rows.length ? (
+            <li className="px-2 py-1">
+              <CutNote cut kind="first" count={rows.length} />
+            </li>
+          ) : null}
           {rows.map((p) => (
             <Option
               key={p.id}
@@ -192,6 +212,11 @@ interface DriveItem {
   name: string;
   size: number;
 }
+interface DrivePage {
+  items: DriveItem[];
+  path?: { id: string; name: string }[];
+  nextCursor?: string | null;
+}
 type Where = "recent" | "mine" | "shared";
 
 /** Files of the workspace's Drive: recent ones first, My Drive and shared folders to walk through, or a search by name. */
@@ -202,8 +227,7 @@ export function DrivePicker({ picked, full, onPick }: { picked: Set<string>; ful
   const [folder, setFolder] = useState<string | null>(null);
   const words = useDebounced(q.trim());
   const query = words ? `?q=${encodeURIComponent(words)}` : folder ? `?folder=${encodeURIComponent(folder)}` : where === "mine" ? "" : `?section=${where}`;
-  const r = useRead(() => api<{ items: DriveItem[]; path?: { id: string; name: string }[] }>(`work/drive${query}`), `drive${query}`);
-  const items = r.data?.items ?? [];
+  const r = useRead(() => api<DrivePage>(`work/drive${query}`), `drive${query}`);
   const path = !words && folder ? (r.data?.path ?? []) : [];
   return (
     <>
@@ -240,8 +264,14 @@ export function DrivePicker({ picked, full, onPick }: { picked: Set<string>; ful
       {r.failed ? (
         <LoadFailed what={t("workflows.studio.res.loadFailed")} onRetry={r.retry} className="px-2" />
       ) : (
-        <ul className={listBox} aria-busy={r.loading}>
-          {items.map((it) =>
+        <DriveRows
+          key={`${query}:${r.data ? "read" : "wait"}`}
+          first={r.data}
+          query={query}
+          loading={r.loading}
+          empty={t(words ? "workflows.studio.res.none" : "workflows.studio.res.drive.emptyFolder")}
+        >
+          {(it) =>
             it.kind === "folder" ? (
               <Option
                 key={it.id}
@@ -260,12 +290,44 @@ export function DrivePicker({ picked, full, onPick }: { picked: Set<string>; ful
                 disabled={full}
                 onPick={() => onPick({ id: it.id, name: it.name })}
               />
-            ),
-          )}
-          {!r.loading && !items.length ? <li className={quiet}>{t(words ? "workflows.studio.res.none" : "workflows.studio.res.drive.emptyFolder")}</li> : null}
-        </ul>
+            )
+          }
+        </DriveRows>
       )}
     </>
+  );
+}
+
+/** One place's rows: a folder and My Drive come a page at a time, the next one as the end of the box comes near. */
+function DriveRows({
+  first,
+  query,
+  loading,
+  empty,
+  children,
+}: {
+  first: DrivePage | null;
+  query: string;
+  loading: boolean;
+  empty: string;
+  children: (it: DriveItem) => ReactNode;
+}) {
+  const rows = usePaged<DriveItem>({
+    initial: { items: first?.items ?? [], nextCursor: first?.nextCursor ?? null },
+    keyOf: (it) => it.id,
+    fetchPage: (cursor) =>
+      api<DrivePage>(`work/drive${query ? `${query}&` : "?"}cursor=${encodeURIComponent(cursor)}`).then((x) => ({ items: x.items, nextCursor: x.nextCursor ?? null })),
+  });
+  return (
+    <ul className={listBox} aria-busy={loading}>
+      {rows.items.map(children)}
+      {!loading && !rows.items.length ? <li className={quiet}>{empty}</li> : null}
+      {rows.hasMore ? (
+        <li>
+          <MoreRows hasMore state={rows.state} onMore={rows.loadMore} className="py-1.5" />
+        </li>
+      ) : null}
+    </ul>
   );
 }
 

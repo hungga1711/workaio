@@ -11,6 +11,7 @@ import { DEFAULT_TIME_ZONE } from "@/lib/timezone";
 import { authCta, control, cx } from "@/lib/ui";
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { setup, type SetupState } from "./actions";
 
 // The searchable IANA picker (and the Picker it is built on) loads when the form renders on the client, not with
@@ -29,6 +30,17 @@ export function SetupForm({ tokenRequired, ai = true, aiDefault = false }: { tok
   const tx = useT();
   const [state, action, pending] = useActionState<SetupState, FormData>(setup, { error: null, fields: {} });
   const [company, setCompany] = useState(state.fields.companyName ?? "");
+  // The owner's password as typed (for the strength meter), with the name and email it should not be built from.
+  const [pw, setPw] = useState("");
+  const [owner, setOwner] = useState({ name: state.fields.ownerName ?? "", email: state.fields.ownerEmail ?? "" });
+  // The server's refusal is about the password that was sent: it goes away as soon as that one is edited.
+  const [refusedPw, setRefusedPw] = useState<string | null>(null);
+  useEffect(() => {
+    setRefusedPw(state.passwordError ? pw : null);
+    // Only when an answer comes back, with the password as it was sent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+  const refused = state.passwordError && refusedPw === pw ? state.passwordError : null;
   // The company's language and time zone: the browser's until the admin says otherwise. Picking a language here
   // also switches this page (the cookie), so the admin reads the rest of setup in it.
   const locale = useLocale();
@@ -224,30 +236,53 @@ export function SetupForm({ tokenRequired, ai = true, aiDefault = false }: { tok
             required
             maxLength={80}
             defaultValue={state.fields.ownerName}
+            onChange={(e) => setOwner((o) => ({ ...o, name: e.target.value }))}
             autoComplete="name"
             placeholder={tx("signIn.signupForm.nguyen_van_minh")}
           />
         </label>
         <label className={label}>
           {tx("signIn.signupForm.email_cong_viec")}
-          <input className={field} name="ownerEmail" type="email" required defaultValue={state.fields.ownerEmail} autoComplete="email" />
-        </label>
-        <label className={label}>
-          {tx("signIn.signupForm.mat_khau")}
           <input
             className={field}
-            name="password"
-            type="password"
+            name="ownerEmail"
+            type="email"
             required
-            minLength={8}
-            autoComplete="new-password"
-            aria-invalid={state.error === "weak_password" ? true : undefined}
-            aria-describedby="setup-password-hint"
+            defaultValue={state.fields.ownerEmail}
+            onChange={(e) => setOwner((o) => ({ ...o, email: e.target.value }))}
+            autoComplete="email"
           />
-          <span id="setup-password-hint" className={cx(hint, state.passwordError && "text-block")}>
-            {state.passwordError ? tx(`signIn.resetPasswordActions.${state.passwordError as "pw_too_short"}`) : tx("setup.passwordHint")}
-          </span>
         </label>
+        <div className="grid gap-1.5">
+          <label className={label}>
+            {tx("signIn.signupForm.mat_khau")}
+            <input
+              className={field}
+              name="password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              aria-invalid={refused ? true : undefined}
+              aria-describedby="setup-password-hint"
+            />
+          </label>
+          {/* Outside the label: a description of the field, not part of its name. The server's refusal (a common or
+              breached password, a rule) shows until the password is edited; then the meter takes over. */}
+          {refused ? (
+            <span id="setup-password-hint" className={cx(hint, "text-block")} role="alert">
+              {refused === "common" || refused === "breached" ? tx(`auth.refused.${refused}`) : tx(`signIn.resetPasswordActions.${refused as "pw_too_short"}`)}
+            </span>
+          ) : pw ? (
+            <PasswordStrength id="setup-password-hint" value={pw} context={[owner.email, owner.name, company]} />
+          ) : (
+            <span id="setup-password-hint" className={cx(hint, "min-h-[28px]")}>
+              {tx("setup.passwordHint")}
+            </span>
+          )}
+        </div>
         {tokenRequired ? (
           <label className={label}>
             {tx("setup.token")}

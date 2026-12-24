@@ -54,6 +54,13 @@ export const employeeEvents = {
     intent: "audit",
     payload: z.object({ userId: id }),
   }),
+  "employee.settings.work_week_changed.v1": defineEvent({
+    aggregateType: "employee.settings",
+    summary: "The workspace's working days of the week changed",
+    intent: "projection",
+    // ISO weekdays, 1 = Monday … 7 = Sunday.
+    payload: z.object({ workWeek: z.array(z.number().int().min(1).max(7)).min(1).max(7) }),
+  }),
   "employee.holiday.set.v1": defineEvent({
     aggregateType: "employee.holiday",
     summary: "A company holiday was added or renamed",

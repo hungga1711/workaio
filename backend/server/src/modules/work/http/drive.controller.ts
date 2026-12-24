@@ -3,7 +3,7 @@ import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
-import { createFolder, finishDriveUpload, listDrive, purgeItem, requestDriveUpload, shareItem, trashItem, updateItem } from "../drive.js";
+import { createFolder, DRIVE_PAGE_MAX, finishDriveUpload, listDrive, purgeItem, requestDriveUpload, shareItem, trashItem, updateItem } from "../drive.js";
 import { confirmUpload, deleteFile, downloadUrl, requestUpload } from "../files.js";
 
 import { WorkControllerBase } from "./base.controller.js";
@@ -36,10 +36,21 @@ export class DriveController extends WorkControllerBase {
 
   // ---- drive: folders and files ----
   @Get("drive")
-  async drive(@Req() req: Request, @Query("folder") folder?: string, @Query("section") section?: string, @Query("q") q?: string) {
+  async drive(@Req() req: Request, @Query() query: Record<string, unknown>) {
     const p = requirePrincipal(req);
     assertAllowed(p, "file.read");
-    return guard(() => withTransaction(this.pool, (c) => listDrive(c, p, { folder, section, q })));
+    // A folder and My Drive come a page at a time: `cursor` is the previous answer's `nextCursor`.
+    const v = parse(
+      z.object({
+        folder: z.string().min(1).max(64).optional(),
+        section: z.string().max(20).optional(),
+        q: z.string().max(200).optional(),
+        cursor: z.string().min(1).max(2000).optional(),
+        limit: z.coerce.number().int().min(1).max(DRIVE_PAGE_MAX).optional(),
+      }),
+      query,
+    );
+    return guard(() => withTransaction(this.pool, (c) => listDrive(c, p, v)));
   }
 
   @Post("drive/folders")

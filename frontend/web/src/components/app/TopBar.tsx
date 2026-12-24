@@ -177,7 +177,7 @@ function ScreenTitle({ path }: { path: string }) {
   }
   return (
     <span className="flex min-w-0 items-center">
-      {/* Phones: a long title (Spanish runs ~30% longer) wraps to two lines rather than losing its end. */}
+      {/* Phones: a long title wraps to two lines rather than losing its end. */}
       <span data-screen-title="" className={cx("text-ink min-w-0 text-sm font-semibold max-md:line-clamp-2 max-md:leading-tight md:truncate", switcher && "max-md:hidden")}>
         {destination}
       </span>

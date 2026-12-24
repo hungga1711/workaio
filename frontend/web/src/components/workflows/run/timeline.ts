@@ -21,7 +21,7 @@ export type Moment = { id: string; at: number; step: number } & (
   | { kind: "awaiting" }
   /** Nothing happened for a while: `ms` long, and whether the run was waiting for people. */
   | { kind: "gap"; ms: number; people: boolean }
-  | { kind: "finished"; status: "done" | "failed" | "cancelled"; error: string | null }
+  | { kind: "finished"; status: "done" | "failed" | "cancelled"; error: string | null; blocked?: { by: string } | null }
 );
 
 /** A step whose start line and history entry are the same attempt are this close. */
@@ -31,7 +31,7 @@ export const GAP_MS = 60_000;
 // Same instant: the order things are written in.
 const RANK: Record<Moment["kind"], number> = { started: 0, env: 1, awaiting: 2, attempt: 3, activity: 4, asked: 5, ended: 6, note: 7, gap: 8, finished: 9 };
 
-type RunFacts = Pick<Run, "id" | "status" | "startedBy" | "createdAt" | "finishedAt" | "error" | "inputs" | "config" | "env" | "asks"> & {
+type RunFacts = Pick<Run, "id" | "status" | "startedBy" | "createdAt" | "finishedAt" | "error" | "blocked" | "inputs" | "config" | "env" | "asks"> & {
   steps: Pick<RunStep, "kind" | "history" | "startedAt" | "state">[];
 };
 
@@ -97,7 +97,7 @@ export function buildTimeline(run: RunFacts, events: StepActivity[]): Moment[] {
   for (const r of run.asks ?? []) add({ id: `q${r.id}`, at: ms(r.askedAt), step: r.stepIndex, kind: "asked", round: r });
 
   if (run.finishedAt && (run.status === "done" || run.status === "failed" || run.status === "cancelled"))
-    add({ id: "finished", at: ms(run.finishedAt), step: -1, kind: "finished", status: run.status, error: run.error });
+    add({ id: "finished", at: ms(run.finishedAt), step: -1, kind: "finished", status: run.status, error: run.error, blocked: run.blocked ?? null });
 
   // In the same instant a verdict comes before the work it sends back.
   const rank = (m: Moment) => RANK[m.kind] + (m.kind === "note" && m.entry.kind !== "checked" ? 0.5 : 0);

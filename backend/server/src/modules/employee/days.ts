@@ -1,14 +1,9 @@
 import type { PoolClient } from "pg";
-import { DEFAULT_WORK_WEEK } from "./settings.js";
+import { countWorkingDays, DEFAULT_WORK_WEEK } from "@workaio/shared";
 
 /** Working days in [start, end]: the workspace's work week (Mon–Fri unless the admin changed it) minus company holidays. */
 export function workingDays(start: string, end: string, holidays: ReadonlySet<string> = new Set(), workWeek: readonly number[] = DEFAULT_WORK_WEEK): number {
-  let n = 0;
-  for (let d = new Date(`${start}T00:00:00Z`); d <= new Date(`${end}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
-    const iso = d.getUTCDay() || 7;
-    if (workWeek.includes(iso) && !holidays.has(d.toISOString().slice(0, 10))) n++;
-  }
-  return n;
+  return countWorkingDays(start, end, workWeek, holidays);
 }
 
 /** The workspace's holidays between two dates (inclusive), as YYYY-MM-DD. */

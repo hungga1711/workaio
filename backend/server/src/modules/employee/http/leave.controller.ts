@@ -14,8 +14,8 @@ import {
   Query,
   Req,
 } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
-import { newId, recordAudit, withTransaction } from "@workaio/shared";
+import { assertAllowed, decodeKeyCursor, decodeNameCursor, encodeKeyCursor, encodeNameCursor, parse, requirePrincipal } from "@workaio/service-kit";
+import { newId, recordAudit, withTransaction, type Principal } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 import { leaveApprover } from "../delegations.js";
@@ -24,9 +24,14 @@ import { holidaysBetween, localDay, workingDays } from "../days.js";
 import { grantBalances } from "../leave-grant.js";
 import { employeeSettings, leaveTypes } from "../settings.js";
 import { EmployeeControllerBase } from "./base.controller.js";
-import { allowed, date, emit } from "./common.js";
+import { allowed, date, emit, pageSize } from "./common.js";
 
 const CODE = /^[a-z][a-z0-9_]{0,29}$/;
+
+const leaveDecisionBody = z.object({ decision: z.enum(["approved", "rejected"]), note: z.string().trim().max(500).optional() });
+
+/** A timestamptz as Postgres prints it (a cursor keeps its microseconds). */
+const PG_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/;
 
 /** Last reminder per request (one server process, ADR 0021): a restart only allows one early extra nudge. */
 const REMINDED = new Map<string, number>();
@@ -130,28 +135,61 @@ export class LeaveController extends EmployeeControllerBase {
     });
   }
 
-  /** HR overview of leave for a year and type: entitled, used, pending and remaining per active employee. */
+  /**
+   * HR overview of leave for a year and type: entitled, used, pending and remaining per active employee.
+   * Paged by name: `limit` (default 200, at most 500) and `cursor`; `total` counts everyone the filter matches and
+   * `nextCursor` is null on the last page.
+   */
   @Get("leave/balances")
-  async balances(@Req() req: Request, @Query("year") yearQ?: string, @Query("type") type?: string, @Query("userId") userIdQ?: string) {
+  async balances(
+    @Req() req: Request,
+    @Query("year") yearQ?: string,
+    @Query("type") type?: string,
+    @Query("userId") userIdQ?: string,
+    @Query("limit") limit?: string,
+    @Query("cursor") cursor?: string,
+  ) {
     const p = requirePrincipal(req);
     assertAllowed(p, "member.manage");
     const year = /^\d{4}$/.test(yearQ ?? "") ? Number(yearQ) : Number(localDay(await this.timeZone()).slice(0, 4));
     const t = type && CODE.test(type) ? type : "annual";
-    return withTransaction(this.pool, async (c) => ({
-      year,
-      type: t,
-      policy: (await employeeSettings(c)).leavePolicy,
-      employees: (
-        await c.query(
+    const size = pageSize(limit, 200, 500);
+    const after = cursor ? decodeNameCursor(cursor) : null;
+    const one = typeof userIdQ === "string" && userIdQ.length <= 64 ? userIdQ : null;
+    return withTransaction(this.pool, async (c) => {
+      const rows = (
+        await c.query<{ userId: string; displayName: string }>(
           `SELECT e.user_id AS "userId", e.code, e.display_name AS "displayName", e.hire_date::text AS "hireDate",
                 b.entitled_days::float AS entitled, coalesce(b.used_days, 0)::float AS used,
                 coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = e.user_id AND l.leave_type = $2 AND l.status = 'pending' AND extract(year FROM l.start_date) = $1), 0)::float AS pending
            FROM employees e LEFT JOIN leave_balances b ON b.user_id = e.user_id AND b.leave_type = $2 AND b.year = $1
-          WHERE e.active AND ($3::text IS NULL OR e.user_id = $3) ORDER BY e.display_name LIMIT 2000`,
-          [year, t, typeof userIdQ === "string" && userIdQ.length <= 64 ? userIdQ : null],
+          WHERE e.active AND ($3::text IS NULL OR e.user_id = $3)
+            AND ($4::text IS NULL OR (e.display_name, e.user_id) > ($4, $5))
+          ORDER BY e.display_name, e.user_id LIMIT $6`,
+          [year, t, one, after?.name ?? null, after?.userId ?? null, size + 1],
         )
-      ).rows,
-    }));
+      ).rows;
+      const employees = rows.slice(0, size);
+      const tail = employees.at(-1);
+      const counted = (
+        await c.query<{ total: number; missing: number }>(
+          `SELECT count(*)::int AS total, count(*) FILTER (WHERE b.user_id IS NULL)::int AS missing
+             FROM employees e LEFT JOIN leave_balances b ON b.user_id = e.user_id AND b.leave_type = $2 AND b.year = $1
+            WHERE e.active AND ($3::text IS NULL OR e.user_id = $3)`,
+          [year, t, one],
+        )
+      ).rows[0]!;
+      return {
+        year,
+        type: t,
+        policy: (await employeeSettings(c)).leavePolicy,
+        employees,
+        total: counted.total,
+        /** People with no balance row for this year and type, whatever the page (the "not granted yet" count). */
+        missing: counted.missing,
+        nextCursor: rows.length > size && tail ? encodeNameCursor(tail.displayName, tail.userId) : null,
+      };
+    });
   }
 
   /**
@@ -259,7 +297,42 @@ export class LeaveController extends EmployeeControllerBase {
   @HttpCode(204)
   async decideLeave(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
     const p = requirePrincipal(req);
-    const b = parse(z.object({ decision: z.enum(["approved", "rejected"]), note: z.string().trim().max(500).optional() }), body);
+    const b = parse(leaveDecisionBody, body);
+    await this.decideOne(p, id, b);
+  }
+
+  /**
+   * "Approve selected" in Requests: one call for the whole selection. Each id is decided in its own transaction by
+   * the same rules as `POST leave/:id/decision` (and emits the same event), so one that fails (no balance left,
+   * not the approver) leaves the others decided; the answer says what happened to each. A request already decided
+   * this way answers `ok` with `already`, so sending the selection twice changes nothing.
+   */
+  @Post("leave/decisions")
+  @HttpCode(200)
+  async decideLeaveMany(@Req() req: Request, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    const b = parse(leaveDecisionBody.extend({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) }), body);
+    // Said once for the whole batch, before anything is decided.
+    if (b.decision === "rejected" && !b.note) throw new BadRequestException({ error: "reason_required", message: "a rejection needs a reason" });
+    const results: ({ id: string; ok: true; already?: true } | { id: string; ok: false; error: string; status?: string })[] = [];
+    for (const id of [...new Set(b.ids)]) {
+      try {
+        await this.decideOne(p, id, b);
+        results.push({ id, ok: true });
+      } catch (e) {
+        if (e instanceof NotFoundException) results.push({ id, ok: false, error: "not_found" });
+        else if (e instanceof ForbiddenException) results.push({ id, ok: false, error: "forbidden" });
+        else if (e instanceof ConflictException) {
+          const r = e.getResponse() as { error?: string; status?: string };
+          if (r.error === "already_decided" && r.status === b.decision) results.push({ id, ok: true, already: true });
+          else results.push({ id, ok: false, error: r.error ?? "conflict", ...(r.status ? { status: r.status } : {}) });
+        } else throw e;
+      }
+    }
+    return { results };
+  }
+
+  private async decideOne(p: Principal, id: string, b: z.infer<typeof leaveDecisionBody>): Promise<void> {
     await withTransaction(this.pool, async (c) => {
       const r = await c.query<{ user_id: string; approver_id: string; status: string; leave_type: string; days: string; start_date: string; on_behalf_of: string | null }>(
         "SELECT user_id, approver_id, status, leave_type, days, start_date::text, on_behalf_of FROM leave_requests WHERE id = $1 FOR UPDATE",
@@ -339,6 +412,9 @@ export class LeaveController extends EmployeeControllerBase {
    * Admin › Nghỉ phép › Đơn nghỉ: everyone's requests, for HR (leave.approve for the whole company; a manager's
    * team-scoped grant sees only what is routed to them, through GET leave?role=approver). Pending first, then newest.
    * `from`/`to` keep requests that overlap the period.
+   *
+   * Paged: `limit` (default 200, at most 500) and `cursor`; `total` counts what the filters match and `nextCursor`
+   * is null on the last page.
    */
   @Get("leave/requests")
   async allRequests(@Req() req: Request, @Query() query: Record<string, string>) {
@@ -352,41 +428,92 @@ export class LeaveController extends EmployeeControllerBase {
         from: date.optional(),
         to: date.optional(),
         limit: z.coerce.number().int().min(1).max(500).default(200),
+        cursor: z.string().min(1).max(400).optional(),
       }),
       query,
     );
-    return withTransaction(this.pool, async (c) => ({
-      requests: (
-        await c.query(
-          `SELECT r.id, r.user_id AS "userId", e.display_name AS "displayName", e.department_id AS "departmentId", d.name AS department,
+    // The place in "pending first, then newest": 0 for pending, 1 for the rest; then created_at and id, descending.
+    let after: { rank: number; at: string; id: string } | null = null;
+    if (q.cursor) {
+      const [rank, at, id] = decodeKeyCursor(q.cursor, 3);
+      if ((rank !== 0 && rank !== 1) || typeof at !== "string" || typeof id !== "string" || !PG_TIMESTAMP.test(at)) throw new BadRequestException("bad cursor");
+      after = { rank, at, id };
+    }
+    const where = `($1 = 'all' OR r.status = $1) AND ($2::text IS NULL OR r.user_id = $2) AND ($3::text IS NULL OR e.department_id = $3)
+              AND ($4::date IS NULL OR r.end_date >= $4) AND ($5::date IS NULL OR r.start_date <= $5)`;
+    const from = `FROM leave_requests r
+             LEFT JOIN employees e ON e.user_id = r.user_id
+             LEFT JOIN departments d ON d.id = e.department_id`;
+    const filters = [q.status, q.userId ?? null, q.departmentId ?? null, q.from ?? null, q.to ?? null];
+    const rank = "(CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END)";
+    return withTransaction(this.pool, async (c) => {
+      const r = await c.query<{ id: string; cursorAt: string; status: string }>(
+        `SELECT r.id, r.user_id AS "userId", e.display_name AS "displayName", e.department_id AS "departmentId", d.name AS department,
                   r.leave_type AS "type", r.start_date::text AS "startDate", r.end_date::text AS "endDate", r.days::float, r.status, r.reason,
                   r.created_at AS "createdAt", r.on_behalf_of AS "onBehalfOf", r.approver_id AS "approverId", r.decided_at AS "decidedAt",
-                  r.decided_by AS "decidedBy", r.decision_note AS "decisionNote"
-             FROM leave_requests r
-             LEFT JOIN employees e ON e.user_id = r.user_id
-             LEFT JOIN departments d ON d.id = e.department_id
-            WHERE ($1 = 'all' OR r.status = $1) AND ($2::text IS NULL OR r.user_id = $2) AND ($3::text IS NULL OR e.department_id = $3)
-              AND ($4::date IS NULL OR r.end_date >= $4) AND ($5::date IS NULL OR r.start_date <= $5)
-            ORDER BY (r.status = 'pending') DESC, r.created_at DESC
-            LIMIT $6`,
-          [q.status, q.userId ?? null, q.departmentId ?? null, q.from ?? null, q.to ?? null, q.limit],
-        )
-      ).rows,
-    }));
+                  r.decided_by AS "decidedBy", r.decision_note AS "decisionNote", r.created_at::text AS "cursorAt"
+             ${from}
+            WHERE ${where}
+              AND ($6::int IS NULL OR ${rank} > $6 OR (${rank} = $6 AND (r.created_at, r.id) < ($7::timestamptz, $8)))
+            ORDER BY ${rank}, r.created_at DESC, r.id DESC
+            LIMIT $9`,
+        [...filters, after?.rank ?? null, after?.at ?? null, after?.id ?? null, q.limit + 1],
+      );
+      const rows = r.rows.slice(0, q.limit);
+      const last = rows.at(-1);
+      const total = (await c.query<{ n: number }>(`SELECT count(*)::int AS n ${from} WHERE ${where}`, filters)).rows[0]!.n;
+      return {
+        requests: rows.map(({ cursorAt: _k, ...x }) => x),
+        total,
+        nextCursor: r.rows.length > q.limit && last ? encodeKeyCursor(last.status === "pending" ? 0 : 1, last.cursorAt, last.id) : null,
+      };
+    });
   }
 
+  /**
+   * My leave requests (or, with `role=approver`, the ones routed to me), a page at a time. `status=pending` lists
+   * the longest-waiting first, `status=decided` the latest decision first; without it, the newest first whatever
+   * their state. The first page also carries `total` for the filter.
+   */
   @Get("leave")
-  async myLeave(@Req() req: Request, @Query("role") role?: string) {
+  async myLeave(@Req() req: Request, @Query() query: Record<string, string>) {
     const p = requirePrincipal(req);
-    return withTransaction(this.pool, async (c) => ({
-      requests: (
-        await c.query(
-          `SELECT id, user_id AS "userId", leave_type AS "type", start_date::text AS "startDate", end_date::text AS "endDate", days::float, status, reason, created_at AS "createdAt", on_behalf_of AS "onBehalfOf",
-                  approver_id AS "approverId", decided_at AS "decidedAt"
-          FROM leave_requests WHERE ${role === "approver" ? "approver_id" : "user_id"} = $1 ORDER BY created_at DESC LIMIT 100`,
-          [p.id],
-        )
-      ).rows,
-    }));
+    const q = parse(
+      z.object({
+        role: z.enum(["approver", "requester"]).optional().catch(undefined),
+        status: z.enum(["pending", "decided"]).optional(),
+        limit: z.coerce.number().int().min(1).max(200).default(100),
+        cursor: z.string().min(1).max(400).optional(),
+      }),
+      query,
+    );
+    const who = q.role === "approver" ? "approver_id" : "user_id";
+    const state = q.status === "pending" ? "AND status = 'pending'" : q.status === "decided" ? "AND status <> 'pending'" : "";
+    const key = q.status === "decided" ? "coalesce(decided_at, created_at)" : "created_at";
+    const dir = q.status === "pending" ? { order: "ASC", cmp: ">" } : { order: "DESC", cmp: "<" };
+    let after: { at: string; id: string } | null = null;
+    if (q.cursor) {
+      const [at, id] = decodeKeyCursor(q.cursor, 2);
+      if (typeof at !== "string" || typeof id !== "string" || !PG_TIMESTAMP.test(at)) throw new BadRequestException("bad cursor");
+      after = { at, id };
+    }
+    return withTransaction(this.pool, async (c) => {
+      const r = await c.query<{ id: string; cursorAt: string }>(
+        `SELECT id, user_id AS "userId", leave_type AS "type", start_date::text AS "startDate", end_date::text AS "endDate", days::float, status, reason, created_at AS "createdAt", on_behalf_of AS "onBehalfOf",
+                approver_id AS "approverId", decided_at AS "decidedAt", ${key}::text AS "cursorAt"
+           FROM leave_requests WHERE ${who} = $1 ${state} AND ($2::timestamptz IS NULL OR (${key}, id) ${dir.cmp} ($2::timestamptz, $3))
+          ORDER BY ${key} ${dir.order}, id ${dir.order} LIMIT $4`,
+        [p.id, after?.at ?? null, after?.id ?? null, q.limit + 1],
+      );
+      const rows = r.rows.slice(0, q.limit);
+      const last = rows.at(-1);
+      const page = {
+        requests: rows.map(({ cursorAt: _k, ...x }) => x),
+        nextCursor: r.rows.length > q.limit && last ? encodeKeyCursor(last.cursorAt, last.id) : null,
+      };
+      if (after) return page;
+      const total = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM leave_requests WHERE ${who} = $1 ${state}`, [p.id])).rows[0]!.n;
+      return { ...page, total };
+    });
   }
 }

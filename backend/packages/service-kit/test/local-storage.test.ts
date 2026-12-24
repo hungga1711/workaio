@@ -55,6 +55,20 @@ describe("LocalStorage (STORAGE_DRIVER=local)", () => {
     expect((await fetch(get)).status).toBe(404);
   });
 
+  it("copies an object inside the store: same bytes and type, a life of its own", async () => {
+    const from = objectKey("documents", newId());
+    const to = objectKey("documents", newId());
+    const body = Buffer.from([137, 80, 78, 71, 1, 2, 3]);
+    expect((await fetch(await storage.presignPut(from, "image/png", body.length, 60), { method: "PUT", headers: { "content-type": "image/png" }, body })).status).toBe(200);
+    await storage.copy(from, to);
+    expect(await storage.head(to)).toEqual({ size: body.length, contentType: "image/png" });
+    // The original may go; the copy stays.
+    await storage.delete(from);
+    const down = await fetch(await storage.presignGet(to, 60, "a.png"));
+    expect(Buffer.from(await down.arrayBuffer()).equals(body)).toBe(true);
+    await expect(storage.copy(from, objectKey("documents", newId()))).rejects.toThrow(/gone/);
+  });
+
   it("hands back a file a browser would run as a download, even through an inline link", async () => {
     for (const [type, body] of [
       ["text/html", "<script>alert(1)</script>"],

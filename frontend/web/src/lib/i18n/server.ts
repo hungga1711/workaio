@@ -12,7 +12,7 @@ import { getTimeZone, getWorkspaceLocale } from "@/lib/setup";
 
 /**
  * The viewer's language: the cookie set from the language menu, else the browser's Accept-Language when it lists one
- * of ours (English-first product: a Spanish or Chinese browser gets its language on the first visit), else the
+ * of ours, else the
  * workspace's language (Admin › Settings), else English.
  */
 export const getLocale = cache(async (): Promise<Locale> => {

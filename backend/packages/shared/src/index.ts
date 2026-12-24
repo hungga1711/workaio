@@ -8,3 +8,4 @@ export * from "./password-policy.js";
 export * from "./audit.js";
 export * from "./deploy-features.js";
 export * from "./upload-types.js";
+export * from "./work-week.js";

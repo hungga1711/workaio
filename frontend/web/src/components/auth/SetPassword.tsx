@@ -5,10 +5,15 @@ import { useT } from "@/lib/i18n/client";
 import { useActionState, useState } from "react";
 import { authCta, cx } from "@/lib/ui";
 import { setPassword, type SetState } from "@/app/(auth)/reset-password/actions";
+import { passwordProblem } from "@/lib/password-strength";
+import { PasswordStrength } from "./PasswordStrength";
 
 const field = `${control} min-h-11 w-full font-normal`;
 
-/** Shared by password reset and invite activation; rules mirror the backend (8+ chars, letters and digits). */
+/**
+ * Shared by password reset and invite activation; rules mirror the backend (8+ characters, at most 72 bytes, letters
+ * and digits), with the strength meter under the field. The server also refuses very common passwords.
+ */
 export function SetPasswordForm({ token, email, purpose }: { token: string; email: string; purpose: "reset" | "activate" }) {
   const [state, action, pending] = useActionState<SetState, FormData>(setPassword, { error: null });
   const [pw, setPw] = useState("");
@@ -19,7 +24,7 @@ export function SetPasswordForm({ token, email, purpose }: { token: string; emai
     [/[A-Za-z]/.test(pw) && /\d/.test(pw), t("auth.ruleMix")],
     [pw.length > 0 && pw === pw2, t("auth.ruleMatch")],
   ] as const;
-  const ok = rules.every(([v]) => v);
+  const ok = rules.every(([v]) => v) && !passwordProblem(pw);
   return (
     <form action={action} className="grid grid-cols-1 gap-4">
       <input type="hidden" name="token" value={token} />
@@ -32,10 +37,24 @@ export function SetPasswordForm({ token, email, purpose }: { token: string; emai
           {state.error}
         </p>
       ) : null}
-      <label className="grid gap-1.5 text-sm font-medium">
-        {t("auth.newPassword")}
-        <input name="password" type="password" required autoComplete="new-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} className={field} />
-      </label>
+      <div className="grid gap-1.5">
+        <label className="grid gap-1.5 text-sm font-medium">
+          {t("auth.newPassword")}
+          <input
+            name="password"
+            type="password"
+            required
+            autoComplete="new-password"
+            autoFocus
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            className={field}
+            aria-describedby="new-password-strength"
+          />
+        </label>
+        {/* Outside the label: the meter's words are a description of the field, not part of its name. */}
+        <PasswordStrength id="new-password-strength" value={pw} context={[email]} />
+      </div>
       <label className="grid gap-1.5 text-sm font-medium">
         {t("auth.repeatPassword")}
         <input type="password" required autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className={field} />

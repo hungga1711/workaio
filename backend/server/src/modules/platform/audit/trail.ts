@@ -104,6 +104,22 @@ export async function auditEvent(c: PoolClient, event: EventEnvelope): Promise<n
   return n;
 }
 
+const ERASED = "identity.member.erased.v1";
+
+/**
+ * A former member was erased (docs/compliance.md "Erasing a former member"): the trail keeps what they did and what
+ * was done to them under their id, and loses their email, names, address and browser (SQL function
+ * audit_trail_erase_member: the module's role cannot update the trail itself). The erasure's own entry is identity's
+ * `identity.member.erased`, which names nobody. Running it again changes nothing.
+ */
+export async function eraseMemberFromTrail(c: PoolClient, event: EventEnvelope): Promise<number> {
+  const e = asKnown(event);
+  if (e?.eventType !== ERASED) return 0;
+  // Browser errors they ran into (kept 30 days) no longer say whose browser it was.
+  await c.query("UPDATE client_errors SET user_id = NULL WHERE user_id = $1", [e.payload.userId]);
+  return (await c.query<{ n: number }>("SELECT audit_trail_erase_member($1) AS n", [e.payload.userId])).rows[0]?.n ?? 0;
+}
+
 /**
  * The `platform-audit` consumer. Not `startConsumer`: an event with no mapping (most of them) returns before any
  * database work, and the trail's primary key (the event id) already makes a redelivery a no-op, so no
@@ -116,6 +132,10 @@ export function startAuditConsumer(bus: EventBus, pool: Pool, topics: readonly s
     topics: [...topics],
     deadLetters: pool,
     handle: async (event) => {
+      if (event.eventType === ERASED) {
+        await withTransaction(pool, (c) => eraseMemberFromTrail(c, event));
+        return;
+      }
       if (!MAPPED_TYPES.has(event.eventType)) return;
       await withTransaction(pool, (c) => auditEvent(c, event));
     },

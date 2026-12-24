@@ -24,6 +24,8 @@ Schema `chat` of the `workaio` database; the server connects as `workspace_chat`
 | `created_at` | timestamptz | NOT NULL DEFAULT now() | |
 | `is_default` | boolean | NOT NULL DEFAULT false | Every new member joins |
 | `auto_join` | boolean | NOT NULL DEFAULT false | Public channel new members join, archivable |
+| `member_count` | integer | NOT NULL DEFAULT 0 | Rows of `channel_members` for the channel (kept by trigger) |
+| `last_message_at` | timestamptz | NULL | `created_at` of the top-level message with the highest `seq` (kept by trigger) |
 
 Index `channels_name_uq` UNIQUE `(lower(name)) WHERE kind IN ('public','private')`.
 
@@ -39,8 +41,27 @@ Index `channels_name_uq` UNIQUE `(lower(name)) WHERE kind IN ('public','private'
 | `muted` | boolean | NOT NULL DEFAULT false | |
 | `notify` | text | NULL, CHECK `all`/`mentions`/`none` | NULL = channel default |
 | `muted_until` | timestamptz | NULL | Timed mute |
+| `unread_mentions` | integer | NOT NULL DEFAULT 0 | Messages with `seq > last_read_seq` whose `mentions` hold `user_id` (kept by trigger) |
 
 FK `(channel_id) → channels` ON DELETE CASCADE. Index `channel_members_user_idx (user_id)`.
+
+### Channel list counters
+
+`GET /chat/channels` reads a person's whole list from `channel_members` joined to `channels`, with nothing counted
+per channel: unread is `last_seq - last_read_seq`, and `member_count`, `last_message_at` and `unread_mentions` are
+stored. Triggers (`003_channel_counters.sql`) keep them equal to a count from scratch for every writer, the API or
+a script:
+
+| Trigger | On | Does |
+|---|---|---|
+| `messages_counters_ins` / `_upd` / `_del` | `messages` insert, update of `mentions` or `created_at`, delete | `last_message_at`; `unread_mentions` ±1 for each mentioned member who has not read past the message |
+| `channel_members_read_mark` | `channel_members` update of `last_read_seq` | Recounts that member's `unread_mentions` (0 without looking when they read to the end) |
+| `channel_members_joined` / `_left` | `channel_members` insert / delete (per statement) | `member_count`; a newcomer's `unread_mentions` when they start behind `last_seq` |
+
+A soft-deleted message keeps its `mentions` and still counts, as it keeps its place in `seq`. A change to who is
+mentioned and a new membership both take the channel's row lock (posting holds it for `last_seq`), so neither
+misses the other; code that deletes a membership locks the channel row first, the order posting uses
+(`test/chat/counters.test.ts` compares the list with a recount after every kind of write, concurrent ones included).
 
 ### `known_members`
 Every member chat has heard of (identity and platform events are not ordered), so provisioning can add them
@@ -81,7 +102,7 @@ usage counts); `messages_threads_idx (last_reply_at DESC NULLS LAST) WHERE reply
 | Table | Key | Other columns |
 |---|---|---|
 | `reactions` | `(message_id, user_id, emoji)` | `emoji` CHECK length 1–32; `created_at` (who reacted, in order) |
-| `saved_messages` | `(user_id, message_id)` | `saved_at` |
+| `saved_messages` | `(user_id, message_id)` | `saved_at`; indexes `saved_messages_message_idx (message_id)` (cascade) and `saved_messages_recent_idx (user_id, saved_at DESC, message_id DESC)` (the Saved list, a page at a time) |
 | `pins` | `(channel_id, message_id)` | `pinned_by`, `pinned_at`; index `pins_message_idx (message_id)` |
 
 ### `polls`, `poll_votes`
@@ -173,8 +194,6 @@ SECURITY DEFINER, owned by `workspace_maintenance`, EXECUTE granted to `workspac
 events feed the search indexer (topics `workspace.chat.message`, `workspace.chat.channel`).
 
 ![Chat schema](../diagrams/db-chat.svg)
-
-<sub>[Open the full-size diagram](../diagrams/db-chat.html)</sub>
 
 Core tables for the ER diagram:
 

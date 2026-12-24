@@ -125,6 +125,13 @@ export interface RunStep extends WorkflowStep {
   retried?: number | undefined;
   /** approval: the wait in progress (a step waits again after its work was sent back); notices and quick actions name it. */
   waitId?: string | undefined;
+  /** The step did not fail, a rule stopped it: the company's data safety net refused what it would send (the kinds found). Gone when it runs again. */
+  blocked?: RunBlocked | undefined;
+}
+/** Why a rule stopped a step (today only the data safety net of the company's AI, ai/safety-net.ts). */
+export interface RunBlocked {
+  by: "safety";
+  kinds: string[];
 }
 /**
  * One line of a step's log. An "attempt" is one time the step ran: what it was given, what came back, the model and
@@ -304,7 +311,15 @@ export const runDto = (r: RunRow) => ({
   // What started it, when a trigger did; what an outside system posted stays with the run's steps.
   trigger: r.trigger ? { kind: r.trigger.kind, id: r.trigger.id, ...(r.trigger.detail ? { detail: r.trigger.detail } : {}) } : null,
   canRetry: r.status === "failed" && r.current_step < r.steps.length,
+  // A failed run that a rule stopped (the data safety net) reads as blocked, not as an error: which rule, what it found.
+  blocked: blockedOf(r),
 });
+
+/** The rule that stopped a failed run at its current step, or null when it failed for any other reason. */
+export const blockedOf = (r: Pick<RunRow, "status" | "steps" | "current_step">): (RunBlocked & { step: string }) | null => {
+  const s = r.status === "failed" ? r.steps[r.current_step] : undefined;
+  return s?.blocked ? { ...s.blocked, step: s.title } : null;
+};
 
 /** The creator edits their workflow; people who manage the company's AI agents edit any. */
 export const canEditWorkflow = (p: Principal, w: Pick<WorkflowRow, "created_by">) => w.created_by === p.id || allowedAny(p, "ai.agent.manage", [{}]);
@@ -522,6 +537,8 @@ export async function oneRun(c: PoolClient, p: Principal, runId: string) {
 /** A task's visibility fields, so a run is only counted or shown to people who may read its task. */
 type Visible = { owner_id: string; assignee_id: string | null; team_id: string | null; project_id: string | null };
 
+const ACTIVITY_RUNS = 5000;
+
 /**
  * The Workflow page's live picture: headline figures, each workflow's use and the latest runs. Every
  * run and task is filtered with the same rule as a task read (`canReadTask`), so nobody learns of a task they cannot
@@ -544,9 +561,12 @@ export async function workflowActivity(c: PoolClient, p: Principal, limit = 40) 
             END AS steps
        FROM task_agent_runs r JOIN tasks t ON t.id = r.task_id
       WHERE r.created_at > now() - interval '90 days' OR r.status = ANY($1)
-      ORDER BY r.created_at DESC LIMIT 5000`,
+      ORDER BY r.created_at DESC LIMIT ${ACTIVITY_RUNS + 1}`,
     [ACTIVE],
   );
+  // The figures are counted over the latest ACTIVITY_RUNS runs of the window: `truncated` says when there were more.
+  const truncated = runs.rows.length > ACTIVITY_RUNS;
+  runs.rows.length = Math.min(runs.rows.length, ACTIVITY_RUNS);
   const latest = await c.query<
     Visible &
       Pick<RunRow, "id" | "task_id" | "workflow_id" | "workflow_name" | "runner" | "status" | "current_step" | "started_by" | "created_at" | "updated_at" | "finished_at"> & {
@@ -554,10 +574,12 @@ export async function workflowActivity(c: PoolClient, p: Principal, limit = 40) 
         title: string;
         environment: string | null;
         steps: Pick<RunStep, "title" | "kind" | "state" | "status" | "startedAt" | "finishedAt" | "approver" | "approverId">[];
+        blocked_by: string | null;
       }
   >(
     `SELECT r.id, r.task_id, r.workflow_id, r.workflow_name, r.runner, r.status, r.current_step, r.started_by, r.created_at, r.updated_at, r.finished_at,
             r.config->'environment'->>'kind' AS environment,
+            CASE WHEN r.status = 'failed' THEN r.steps->r.current_step->'blocked'->>'by' END AS blocked_by,
             t.code, t.title, t.owner_id, t.assignee_id, t.team_id, t.project_id,
             COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('title', s->>'title', 'kind', s->>'kind', 'state', s->>'state', 'status', s->>'status', 'startedAt', s->>'startedAt', 'finishedAt', s->>'finishedAt', 'approver', s->>'approver', 'approverId', s->>'approverId')) ORDER BY i)
                         FROM jsonb_array_elements(r.steps) WITH ORDINALITY AS x(s, i)), '[]'::jsonb) AS steps
@@ -641,31 +663,32 @@ export async function workflowActivity(c: PoolClient, p: Principal, limit = 40) 
       },
     ]),
   );
-  const recent = latest.rows
-    .filter((r) => canReadTask(p, r))
-    .slice(0, limit)
-    .map((r) => ({
-      id: r.id,
-      taskId: r.task_id,
-      taskCode: r.code,
-      taskTitle: r.title,
-      workflowId: r.workflow_id,
-      workflowName: r.workflow_name,
-      runner: r.runner,
-      environment: r.environment ?? (r.runner === "server" ? "assistant" : "computer"),
-      status: r.status,
-      currentStep: r.current_step,
-      steps: r.steps.map(({ approver: _a, approverId: _i, ...s }) => s),
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-      finishedAt: r.finished_at,
-      canApprove: r.status === "waiting_approval" && canApprove(p, r, r),
-      // Answering the AI's questions: whoever started it, the assignee, or anyone who may edit the task (answerRun).
-      canAnswer: r.status === "waiting_input" && canAnswer(p, r, r),
-      // Pause, continue and stop (pauseRun, resumeRun, cancelRun).
-      canControl: ACTIVE.includes(r.status) && canControl(p, r, r),
-    }));
-  return { stats, usage: out, runs: recent };
+  const readable = latest.rows.filter((r) => canReadTask(p, r));
+  const recent = readable.slice(0, limit).map((r) => ({
+    id: r.id,
+    taskId: r.task_id,
+    taskCode: r.code,
+    taskTitle: r.title,
+    workflowId: r.workflow_id,
+    workflowName: r.workflow_name,
+    runner: r.runner,
+    environment: r.environment ?? (r.runner === "server" ? "assistant" : "computer"),
+    status: r.status,
+    // A failed run that a rule stopped (the data safety net), so the list says "blocked", not "failed".
+    blocked: r.blocked_by === "safety" ? { by: "safety" as const } : null,
+    currentStep: r.current_step,
+    steps: r.steps.map(({ approver: _a, approverId: _i, ...s }) => s),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    finishedAt: r.finished_at,
+    canApprove: r.status === "waiting_approval" && canApprove(p, r, r),
+    // Answering the AI's questions: whoever started it, the assignee, or anyone who may edit the task (answerRun).
+    canAnswer: r.status === "waiting_input" && canAnswer(p, r, r),
+    // Pause, continue and stop (pauseRun, resumeRun, cancelRun).
+    canControl: ACTIVE.includes(r.status) && canControl(p, r, r),
+  }));
+  // `runs` is the latest few (a task's own page lists all of its runs): `runsTruncated` says when there are more.
+  return { stats, usage: out, runs: recent, runsTruncated: readable.length > limit || latest.rows.length === 200, truncated };
 }
 
 async function getRun(c: PoolClient, id: string, lock = false): Promise<RunRow> {
@@ -852,7 +875,7 @@ export async function approveRun(c: PoolClient, p: Principal, runId: string, not
 
 /** A step back to "not run yet": what it is stays, what it did goes, its log (and a check's count) is kept. */
 function reset(x: RunStep): RunStep {
-  const { input: _i, output: _o, startedAt: _s, finishedAt: _f, rework: _r, decide: _d, waitedMs: _w, waitingSince: _ws, ran: _ran, retried: _rt, ...keep } = x;
+  const { input: _i, output: _o, startedAt: _s, finishedAt: _f, rework: _r, decide: _d, waitedMs: _w, waitingSince: _ws, ran: _ran, retried: _rt, blocked: _b, ...keep } = x;
   return { ...keep, state: "pending" };
 }
 
@@ -895,6 +918,7 @@ export async function reworkRun(c: PoolClient, p: Principal, runId: string, note
   requeue(r);
   await saveRun(c, r);
   await activity(c, "task", r.task_id, "agent_run_rework", { runId });
+  await auditRun(c, r, "sent_back");
   return r;
 }
 
@@ -1135,6 +1159,10 @@ export interface StepResult {
   exitCode?: number | undefined;
   /** Why it failed, in words for the run's error (server: the AI's reason). */
   reason?: string | undefined;
+  /** Running it again as it is cannot help (the company's safety net refused the text): no retry, a person decides. */
+  final?: boolean | undefined;
+  /** The step was stopped by a rule, not by an error: the run ends as blocked and the people on it are told. */
+  blocked?: RunBlocked | undefined;
 }
 
 /**
@@ -1165,7 +1193,7 @@ export async function completeStep(c: PoolClient, r: RunRow, index: number, res:
     ]);
     // A check that could not be read is asked once more before the run fails over it.
     const allowed = s.kind === "check" ? Math.max(1, s.retries ?? 0) : (s.retries ?? 0);
-    if ((s.retried ?? 0) < allowed) {
+    if (!res.final && (s.retried ?? 0) < allowed) {
       const ended = endAttempt(s, res.timeout ? "timeout" : "failed", { output: res.output, ran: res.ran, text: why });
       r.steps[index] = { ...logNote(ended, "retry", "system", why), state: "pending", retried: (s.retried ?? 0) + 1 };
       if (held) r.claimed_by = null;
@@ -1177,6 +1205,7 @@ export async function completeStep(c: PoolClient, r: RunRow, index: number, res:
       ...endAttempt(s, res.timeout ? "timeout" : "failed", { output: res.output, ran: res.ran, text: why }),
       state: "failed",
       output: res.output ? res.output.slice(0, 20_000) : undefined,
+      ...(res.blocked ? { blocked: res.blocked } : {}),
     };
     await fail(c, r, why || res.output.trim().slice(-500) || `step "${s.title}" failed`);
     return;
@@ -1323,8 +1352,17 @@ async function fail(c: PoolClient, r: RunRow, message: string) {
   const cur = r.steps[r.current_step];
   if (cur) r.steps[r.current_step] = { ...endAttempt(cur, "failed", { text: r.error }), state: "failed", finishedAt: new Date().toISOString() };
   await saveRun(c, r);
-  await activity(c, "task", r.task_id, "agent_run_failed", { runId: r.id, error: r.error });
-  await emit(c, "work.run.finished.v1", "work.run", r.id, { ...(await runEvent(c, r)), status: "failed", error: r.error });
+  const blocked = blockedOf(r);
+  await activity(c, "task", r.task_id, "agent_run_failed", { runId: r.id, error: r.error, ...(blocked ? { blocked: blocked.by } : {}) });
+  // Stopped by a rule with nobody watching: whoever started the run and the task's assignee are told (home), since
+  // only a person can take the data out and run the step again.
+  const told = blocked ? (await c.query<{ assignee_id: string | null }>("SELECT assignee_id FROM tasks WHERE id = $1", [r.task_id])).rows[0]?.assignee_id : null;
+  await emit(c, "work.run.finished.v1", "work.run", r.id, {
+    ...(await runEvent(c, r)),
+    status: "failed",
+    error: r.error,
+    ...(blocked ? { blocked, recipientIds: [...new Set([r.started_by, told].filter((x): x is string => !!x))] } : {}),
+  });
   await auditRun(c, r, "finished", true);
 }
 
@@ -1364,13 +1402,19 @@ export async function driveServerRun(e: Engine, p: Principal, runId: string): Pr
         const r = await Promise.race([e.ai.request<{ text: string; ran?: StepRan }>("POST", "/workflows/step", body, p), timeoutAfter(x.timeoutMin * 60_000)]);
         res = { ok: true, output: r.text ?? "", ran: r.ran };
       } catch (err) {
-        const er = err as { status?: number; body?: { error?: string; message?: string }; name?: string };
+        const er = err as { status?: number; body?: { error?: string; message?: string; kinds?: string[] }; name?: string };
         const timeout = er.name === "TimeoutError" || er.name === "AbortError";
+        // The data safety net refused what the step would send (the company's policy is "block"): the run stops here
+        // for a person, who takes the data out of the task or the step and runs it again from this step.
+        const blocked = er.body?.error === "sensitive_blocked";
         res = {
           ok: false,
           output: "",
           timeout,
-          reason: er.body?.message ?? er.body?.error ?? (timeout ? "the AI took too long to answer" : er.status ? `the AI step failed (${er.status})` : "the AI step failed"),
+          ...(blocked ? { final: true, blocked: { by: "safety" as const, kinds: (er.body?.kinds ?? []).map(String).slice(0, 12) } } : {}),
+          reason: blocked
+            ? `the company's safety net blocked this step: its instructions or the task carry sensitive data (${(er.body?.kinds ?? []).join(", ") || "sensitive data"}). Remove it, then run again from this step`
+            : (er.body?.message ?? er.body?.error ?? (timeout ? "the AI took too long to answer" : er.status ? `the AI step failed (${er.status})` : "the AI step failed")),
         };
       }
       const stop = await withTransaction(e.pool, async (c) => {
@@ -1839,7 +1883,7 @@ export function canApprove(p: Principal, r: Pick<RunRow, "started_by" | "current
 async function auditRun(
   c: PoolClient,
   r: Pick<RunRow, "id" | "task_id" | "workflow_name" | "runner">,
-  action: "started" | "approved" | "paused" | "resumed" | "cancelled" | "finished",
+  action: "started" | "approved" | "sent_back" | "paused" | "resumed" | "cancelled" | "finished",
   failed = false,
 ) {
   const t = (await c.query<{ code: string; title: string }>("SELECT code, title FROM tasks WHERE id = $1", [r.task_id])).rows[0];
@@ -1958,6 +2002,8 @@ export async function answerRun(c: PoolClient, p: Principal, questionId: string,
   return r;
 }
 
+// Not cut: these are the rounds of runs that are paused for an answer right now (one open round per paused run,
+// task_agent_run_questions_open_idx), and a cut would hide a question from the one person who can answer it.
 type OpenRow = QuestionRow & Visible & { started_by: string; workflow_name: string; runner: Runner; step_title: string | null; code: string; title: string };
 
 async function openRows(c: PoolClient, where: string, args: unknown[]) {
@@ -1967,7 +2013,7 @@ async function openRows(c: PoolClient, where: string, args: unknown[]) {
               t.code, t.title, t.owner_id, t.assignee_id, t.team_id, t.project_id
          FROM task_agent_run_questions q JOIN task_agent_runs r ON r.id = q.run_id JOIN tasks t ON t.id = q.task_id
         WHERE q.closed_at IS NULL AND r.status = 'waiting_input'${where}
-        ORDER BY q.asked_at DESC LIMIT 200`,
+        ORDER BY q.asked_at DESC`,
       args,
     )
   ).rows;
@@ -2023,7 +2069,7 @@ export async function openApprovals(c: PoolClient, p: Principal) {
          FROM task_agent_runs r JOIN tasks t ON t.id = r.task_id
         WHERE r.status = 'waiting_approval'
           AND (r.started_by = $1 OR t.owner_id = $1 OR t.assignee_id = $1 OR r.steps->r.current_step->>'approverId' = $1)
-        ORDER BY r.updated_at DESC LIMIT 100`,
+        ORDER BY r.updated_at DESC`,
       [p.id],
     )
   ).rows;
@@ -2069,6 +2115,7 @@ export async function askThread(c: PoolClient, p: Principal, runId: string) {
       currentStep: r.current_step,
       startedBy: r.started_by,
       error: r.error,
+      blocked: blockedOf(r),
       // Every step's times draw the conversation's timeline. An approval step carries what it was asked to approve (the
       // last result before it, and the step that made it) and, once given, the note.
       steps: r.steps.map((s, i) => {

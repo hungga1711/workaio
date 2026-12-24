@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import { btn, btnDanger, btnPrimary, cx, iconBtn, input } from "@/lib/ui";
 import { Avatar, useDirectory } from "@/lib/people";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { Segmented } from "@/components/ui/Segmented";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -36,14 +37,11 @@ function MemberPicker({ grants, onChange }: { grants: WbGrant[]; onChange: (g: W
   const options = useMemo(() => {
     const opts = [];
     for (const d of departments) if (!taken.has(`department:${d.id}`)) opts.push({ value: `department:${d.id}`, label: d.name, group: t("whiteboard.access.departments") });
-    for (const p of dir.people)
-      if (p.status !== "disabled" && p.userId !== dir.me && !taken.has(`user:${p.userId}`))
-        opts.push({ value: `user:${p.userId}`, label: p.displayName, keywords: p.email ?? "", group: t("whiteboard.access.people") });
     return opts;
-  }, [taken, departments, dir.people, dir.me, t]);
+  }, [taken, departments, t]);
   return (
     <div className="grid min-w-0 gap-2">
-      <Picker
+      <PersonPicker
         variant="field"
         label={t("whiteboard.folder.addMembers")}
         placeholder={t("whiteboard.folder.addMembers")}
@@ -52,7 +50,10 @@ function MemberPicker({ grants, onChange }: { grants: WbGrant[]; onChange: (g: W
           const i = v.indexOf(":");
           onChange([...grants, { subjectType: v.slice(0, i) as WbGrant["subjectType"], subjectId: v.slice(i + 1), role: "edit" }]);
         }}
-        options={options}
+        selected={[]}
+        lead={options}
+        include={(p) => p.userId !== dir.me && !taken.has(`user:${p.userId}`)}
+        option={(p) => ({ value: `user:${p.userId}`, label: p.displayName, keywords: p.email ?? "", group: t("whiteboard.access.people") })}
       />
       {grants.length ? (
         <ul className="divide-divider-soft m-0 grid max-h-56 list-none divide-y overflow-auto p-0">

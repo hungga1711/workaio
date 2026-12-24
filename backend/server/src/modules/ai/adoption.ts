@@ -10,6 +10,7 @@ import { guardAi } from "./budgets.js";
 import { helpfulScore } from "./capability.js";
 import { classifyTopic, TOPICS, words, type Topic } from "./insight.js";
 import { assistSystem } from "./prompts.js";
+import { safetyNet } from "./safety-net.js";
 import { meteredGenerate, parseJson, replyLanguage, untrusted, type Deps } from "./runtime.js";
 
 /** A person as work's Follow-up shows them to the caller (GET /followup/team, /followup/me). */
@@ -390,6 +391,7 @@ export class AdoptionController {
     assertAllowed(p, "ai.use");
     const lang = replyLanguage(req);
     const days = [7, 30, 90].includes(Number(daysQ)) ? Number(daysQ) : 30;
+    const safety = safetyNet("adoption");
     return guardAi(async () => {
       const r = await this.load(p, days);
       const facts = {
@@ -411,7 +413,7 @@ export class AdoptionController {
       const extra = `You advise ${r.scope === "team" ? "a manager on how their team" : "one person on how they"} could use AI in their everyday work. summary: 2-3 sentences on where AI could save the most time, grounded in the numbers. ideas: 3-5 concrete ideas, most valuable first; title = short imperative; topic = one of ${TOPICS.join(", ")}; who = which people or departments (from the facts; empty for one person); how = 2-3 sentences on how to do it with an AI chat assistant, including how to check the result; prompt = a ready-to-paste prompt with [placeholders] for the details. Never suggest sending personal ID numbers, salaries, passwords or customer contact lists to AI.`;
       const out = await meteredGenerate(
         this.d,
-        { principal: p, agentId: null, feature: "adoption_ideas" },
+        { principal: p, agentId: null, feature: "adoption_ideas", safety },
         {
           tier: "fast",
           system: assistSystem(lang, "adoption_ideas", shape, extra),
@@ -430,6 +432,7 @@ export class AdoptionController {
           how: clip(i.how, 800),
           prompt: clip(i.prompt, 1500),
         })),
+        ...safety.answer(),
       };
     });
   }
@@ -447,6 +450,7 @@ export class AdoptionController {
     const b = z.object({ taskId: z.string().min(1).max(40) }).safeParse(body);
     if (!b.success) throw new BadRequestException("invalid request");
     const lang = replyLanguage(req);
+    const safety = safetyNet("adoption");
     return guardAi(async () => {
       const t = await this.d.services.work.request<{ task: { code: string; title: string; description: string; status: string; dueAt: string | null } }>(
         "GET",
@@ -460,7 +464,7 @@ export class AdoptionController {
         "Write one ready-to-paste prompt the person can give an AI chat assistant (ChatGPT, Claude, the company's AI) to get real help with this task: say what the task is, what to produce, the format, and how to check it; use [placeholders] for details you do not know. 60-140 words, in the person's language, no preamble. Never ask them to paste personal ID numbers, salaries, passwords or customer contact lists.";
       const r = await meteredGenerate(
         this.d,
-        { principal: p, agentId: null, feature: "adoption_prompt" },
+        { principal: p, agentId: null, feature: "adoption_prompt", safety },
         {
           tier: "fast",
           system: assistSystem(lang, "adoption_prompt", shape, extra),
@@ -471,7 +475,7 @@ export class AdoptionController {
       const raw = parseJson<{ prompt?: unknown }>(r.text);
       const prompt = clip(raw?.prompt, 2000);
       if (!prompt) throw new HttpException({ error: "ai_malformed_output" }, 502);
-      return { prompt };
+      return { prompt, ...safety.answer() };
     });
   }
 }

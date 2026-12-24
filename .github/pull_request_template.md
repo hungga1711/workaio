@@ -8,9 +8,9 @@
 
 ## Checklist
 
-- [ ] `pnpm typecheck`, `pnpm lint` and `pnpm format:check` pass
+- [ ] `pnpm check` passes
 - [ ] Tests added or updated (Playwright spec in `frontend/web/e2e/` for UI changes)
 - [ ] UI follows [DESIGN.md](../DESIGN.md) (Tailwind tokens only); before/after screenshots attached
 - [ ] New user-facing text is in both `vi.ts` and `en.ts`
-- [ ] Works without an AI provider configured
+- [ ] What worked without an AI provider still does (chat, tasks, docs, calendar, time)
 - [ ] New environment variables are documented in `.env.example`

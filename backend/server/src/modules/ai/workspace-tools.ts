@@ -853,7 +853,7 @@ markTools(
 );
 /** A workspace tool by name (registered here or in the area files), or undefined. */
 export const workspaceTool = (name: string): Tool | undefined => registry.get(name);
-/** A tool's name in words, in the answer's language (Chinese and Spanish read the English one). */
+/** A tool's name in words, in the answer's language. */
 export const toolTitle = (name: string, loc: Loc): string =>
   L(loc, writes.get(name)?.title ?? TITLES[name] ?? EXTRA_TITLES[name] ?? { en: name.replace(/_/g, " "), vi: name.replace(/_/g, " ") });
 /** What the confirm card shows for a write tool, or null for any other tool. */
@@ -914,8 +914,7 @@ export function workspaceTools(
     agentId: who.agentId,
     // One answer reads the directory once, however many tools ask for it.
     services: answerServices(services),
-    lang: opts.loc === "vi" ? "vi" : "en",
-    loc: opts.loc,
+    lang: opts.loc,
     ...(opts.timeZone ? { timeZone: opts.timeZone } : {}),
     // What the answer is doing, shown as it happens (progress.ts).
     ...(who.progress ? { progress: who.progress } : {}),

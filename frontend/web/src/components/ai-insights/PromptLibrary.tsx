@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
@@ -51,6 +52,8 @@ export interface LibraryList {
   manage: Manage;
   departmentId: string | null;
   prompts: LibraryPrompt[];
+  /** The list is the most used ones of the tab: true when more match (a search or a topic narrows it). */
+  truncated?: boolean;
   counts: Record<LibraryTab, number>;
   total: number;
 }
@@ -330,6 +333,7 @@ export function PromptLibrary({
             })}
           </ul>
         )}
+        <CutNote cut={data?.truncated} kind="first" count={prompts.length} className="mt-3" />
       </section>
 
       {drawer ? (

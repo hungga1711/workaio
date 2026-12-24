@@ -213,6 +213,7 @@ export function mapEvent(e: KnownEvent, prev: SubjectState | null, actor: string
         code: x.code,
         title: x.title,
         status: x.status,
+        ownerId: x.ownerId,
         assigneeId: x.assigneeId,
         priority: x.priority,
         dueAt: x.dueAt,
@@ -247,9 +248,18 @@ export function mapEvent(e: KnownEvent, prev: SubjectState | null, actor: string
       );
       return { rows: [{ ...target, action, changes }], save };
     }
+    // Whose task it was (owner, assignee) comes from the last audited state: the row is gone by now.
     case "work.task.deleted.v1":
       return {
-        rows: [{ action: "work.task.deleted", targetType: "task", targetId: e.payload.taskId, targetLabel: label(e.payload.code, typeof p0.title === "string" ? p0.title : null) }],
+        rows: [
+          {
+            action: "work.task.deleted",
+            targetType: "task",
+            targetId: e.payload.taskId,
+            targetLabel: label(e.payload.code, typeof p0.title === "string" ? p0.title : null),
+            ...(prev ? { meta: { ownerId: p0.ownerId ?? null, assigneeId: p0.assigneeId ?? null } } : {}),
+          },
+        ],
         save: "drop",
       };
     case "work.task.commented.v1":
@@ -324,7 +334,15 @@ export function mapEvent(e: KnownEvent, prev: SubjectState | null, actor: string
     case "work.document.created.v1":
     case "work.document.updated.v1": {
       const x = e.payload;
-      const state = { code: x.code, title: x.title, projectId: x.projectId, spaceId: x.spaceId, sharedWith: sorted(x.sharedWith), text: fingerprint(x.text) };
+      const state = {
+        code: x.code,
+        title: x.title,
+        ownerId: x.ownerId,
+        projectId: x.projectId,
+        spaceId: x.spaceId,
+        sharedWith: sorted(x.sharedWith),
+        text: fingerprint(x.text),
+      };
       const target = { targetType: "document", targetId: x.documentId, targetLabel: label(x.code, x.title) };
       // A page's version counts content saves only (a rename keeps it), so it cannot order these events.
       const save = { version: null, state };
@@ -353,7 +371,16 @@ export function mapEvent(e: KnownEvent, prev: SubjectState | null, actor: string
     }
     case "work.document.deleted.v1":
       return {
-        rows: [{ action: "work.document.deleted", targetType: "document", targetId: e.payload.documentId, targetLabel: label(p0.code as string, p0.title as string) }],
+        rows: [
+          {
+            action: "work.document.deleted",
+            targetType: "document",
+            targetId: e.payload.documentId,
+            targetLabel: label(p0.code as string, p0.title as string),
+            // Whose page it was: the owner in the last audited state.
+            ...(prev ? { meta: { ownerId: p0.ownerId ?? null } } : {}),
+          },
+        ],
         save: "drop",
       };
     case "work.document.commented.v1":
@@ -419,7 +446,8 @@ export function mapEvent(e: KnownEvent, prev: SubjectState | null, actor: string
             targetType: "approval",
             targetId: e.payload.approvalId,
             targetLabel: e.payload.title,
-            meta: { requesterId: e.payload.requesterId, approverId: e.payload.approverId },
+            // decidedBy differs from approverId when a delegate or an admin decided in the approver's place.
+            meta: { requesterId: e.payload.requesterId, approverId: e.payload.approverId, decidedBy: e.payload.decidedBy },
           },
         ],
       };
@@ -504,7 +532,16 @@ export function mapEvent(e: KnownEvent, prev: SubjectState | null, actor: string
       };
     }
     case "employee.leave.decided.v1":
-      return { rows: [{ action: `employee.leave.${e.payload.decision}`, targetType: "leave_request", targetId: e.payload.requestId, meta: { userId: e.payload.userId } }] };
+      return {
+        rows: [
+          {
+            action: `employee.leave.${e.payload.decision}`,
+            targetType: "leave_request",
+            targetId: e.payload.requestId,
+            meta: { userId: e.payload.userId, approverId: e.payload.approverId, decidedBy: e.payload.decidedBy },
+          },
+        ],
+      };
     case "employee.leave.balances_granted.v1":
       return {
         rows: [

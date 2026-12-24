@@ -155,17 +155,25 @@ describe("datesLine", () => {
     expect(line).toContain('"next week" with no day means Friday 20/11/2026');
     expect(line).toContain("(due dd/mm/yyyy)");
     expect(datesLine(new Date("2026-11-08T20:00:00Z"), "Asia/Ho_Chi_Minh", "vi")).toContain("(hạn dd/mm/yyyy)");
-    expect(datesLine(new Date("2026-11-08T20:00:00Z"), "Asia/Ho_Chi_Minh", "es")).toContain("(vence dd/mm/yyyy)");
+  });
+  it("ends the week on the company's last working day when it is not Monday to Friday", () => {
+    const at = new Date("2026-11-08T20:00:00Z"); // Monday 09/11 in Hanoi
+    const sunThu = datesLine(at, "Asia/Ho_Chi_Minh", "en", [1, 2, 3, 4, 7]);
+    expect(sunThu).toContain('"next week" with no day means Thursday 19/11/2026');
+    expect(sunThu).toContain("the working week runs Sunday to Thursday");
+    expect(datesLine(at, "Asia/Ho_Chi_Minh", "en", [1, 2, 3, 4, 5, 6])).toContain('"next week" with no day means Saturday 21/11/2026');
+    // Monday to Friday says nothing more than before.
+    expect(datesLine(at, "Asia/Ho_Chi_Minh")).not.toContain("Working days");
   });
   it("on a Sunday, next week starts tomorrow", () => {
     expect(datesLine(new Date("2026-11-15T03:00:00Z"), "UTC")).toContain("runs Monday 16/11/2026 to Sunday 22/11/2026");
   });
 });
 
-describe("the boss's questions in four languages", () => {
+describe("the boss's questions in English and Vietnamese", () => {
   const all = ["team_status", "project_status", "who_is_out", "my_leave_balance", "list_my_tasks", "goals_status", "delegated_status", "team_ai_usage"];
   const route = (q: string) => routeIntent(q, all);
-  it("finds late questions in en, vi, zh and es", () => {
+  it("finds late questions in en and vi", () => {
     // English
     expect(lateIntent("Who is late?")).toEqual({});
     expect(lateIntent("who is late in Sales?")).toEqual({ department: "Sales" });
@@ -178,18 +186,6 @@ describe("the boss's questions in four languages", () => {
     expect(lateIntent("Tessa Byrne đang trễ những việc nào?")).toEqual({ person: "Tessa Byrne" });
     expect(lateIntent("việc trễ hạn của Lan?")).toEqual({ person: "Lan" });
     expect(lateIntent("Nhân viên nào đang chậm việc?")).toEqual({});
-    // 中文
-    expect(lateIntent("谁的任务逾期了？")).toEqual({});
-    expect(lateIntent("工程部谁的任务逾期了？")).toEqual({ department: "工程" });
-    expect(lateIntent("Tessa Byrne有哪些逾期任务？")).toEqual({ person: "Tessa Byrne" });
-    expect(lateIntent("团队里谁落后了？")).toEqual({});
-    expect(lateIntent("哪些人有延期的任务？")).toEqual({});
-    // Español
-    expect(lateIntent("¿Quién tiene tareas atrasadas?")).toEqual({});
-    expect(lateIntent("¿Quién está retrasado en el equipo de Ventas?")).toEqual({ department: "Ventas" });
-    expect(lateIntent("¿Qué tareas tiene Tessa Byrne atrasadas?")).toEqual({ person: "Tessa Byrne" });
-    expect(lateIntent("¿Tessa Byrne tiene tareas vencidas?")).toEqual({ person: "Tessa Byrne" });
-    expect(lateIntent("¿Quiénes van atrasados en el equipo?")).toEqual({});
   });
   it("routes finished, project, leave and blocked questions", () => {
     // English
@@ -204,23 +200,10 @@ describe("the boss's questions in four languages", () => {
     expect(route("Dự án Customer portal 2.0 thế nào?")).toEqual({ tool: "project_status", input: { project: "Customer portal 2.0" } });
     expect(route("Ai đang nghỉ phép?")?.tool).toBe("who_is_out");
     expect(route("Việc nào đang bị chặn?")).toEqual({ tool: "team_status", input: {} });
-    // 中文
-    expect(route("销售部本周完成了什么？")).toEqual({ tool: "team_status", input: { department: "销售" } });
-    expect(route("张伟本周完成了什么？")).toEqual({ tool: "team_status", input: { person: "张伟" } });
-    expect(route("Customer portal 2.0项目怎么样？")).toEqual({ tool: "project_status", input: { project: "Customer portal 2.0" } });
-    expect(route("今天谁请假了？")?.tool).toBe("who_is_out");
-    expect(route("哪些任务被阻塞了？")).toEqual({ tool: "team_status", input: {} });
-    // Español
-    expect(route("¿Qué terminó Lily esta semana?")).toEqual({ tool: "team_status", input: { person: "Lily" } });
-    expect(route("¿Qué terminó el equipo de Ventas esta semana?")).toEqual({ tool: "team_status", input: { department: "Ventas" } });
-    expect(route("¿Cómo va el proyecto Customer portal 2.0?")).toEqual({ tool: "project_status", input: { project: "Customer portal 2.0" } });
-    expect(route("¿Quién está de vacaciones hoy?")?.tool).toBe("who_is_out");
-    expect(route("¿Qué tareas están bloqueadas?")).toEqual({ tool: "team_status", input: {} });
   });
   it("writes the late answer in the asker's language", () => {
     const now = Date.parse("2026-11-02T10:00:00Z");
-    expect(renderLate(team, { person: "tessa" }, "zh", now, "UTC").text).toContain("有 2 个逾期任务");
-    expect(renderLate(team, { person: "tessa" }, "es", now, "UTC").text).toContain("tiene 2 tareas atrasadas");
+    expect(renderLate(team, { person: "tessa" }, "vi", now, "UTC").text).toContain("đang trễ 2 việc");
     expect(renderLate(team, {}, "en", now, "UTC").text).toMatch(/late tasks \(\d+ in all\)/);
   });
   it("refuses answers built on placeholders or figures the data does not hold", () => {
@@ -232,22 +215,14 @@ describe("the boss's questions in four languages", () => {
 
 describe("aboutWorkspace", () => {
   it("tells questions about the company's own data from plain chat", () => {
-    for (const q of [
-      "What did Sales finish this week?",
-      "Doanh số tuần này của phòng Sales?",
-      "销售团队这周完成了什么？",
-      "¿Qué hizo el equipo de ventas esta semana?",
-      "How is the Atlas project?",
-    ])
-      expect(aboutWorkspace(q)).toBe(true);
-    for (const q of ["Write a polite email declining a meeting", "Viết email chào khách mới", "解释一下什么是OKR", "Escribe un correo de bienvenida"])
-      expect(aboutWorkspace(q)).toBe(false);
+    for (const q of ["What did Sales finish this week?", "Doanh số tuần này của phòng Sales?", "How is the Atlas project?"]) expect(aboutWorkspace(q)).toBe(true);
+    for (const q of ["Write a polite email declining a meeting", "Viết email chào khách mới"]) expect(aboutWorkspace(q)).toBe(false);
   });
 });
 
 describe("blocked work and department names", () => {
-  it("finds blocked questions in four languages", () => {
-    for (const q of ["What's blocked?", "Việc nào đang bị chặn?", "哪些任务被阻塞了？", "¿Qué tareas están bloqueadas?"]) expect(blockedIntent(q)).not.toBeNull();
+  it("finds blocked questions in both languages", () => {
+    for (const q of ["What's blocked?", "Việc nào đang bị chặn?"]) expect(blockedIntent(q)).not.toBeNull();
     expect(blockedIntent("Who is late?")).toBeNull();
   });
   it("lists blocked tasks with who has them and why", () => {
@@ -267,13 +242,10 @@ describe("blocked work and department names", () => {
     const en = renderBlocked(t, {}, "en").text;
     expect(en).toContain("1 task is blocked");
     expect(en).toContain("Waiting for bank API keys");
-    expect(renderBlocked(t, {}, "es").text).toContain("1 tarea está bloqueada");
-    expect(renderBlocked({ ...t, people: [] }, {}, "zh").text).toContain("没有被阻塞");
+    expect(renderBlocked(t, {}, "vi").text).toContain("Waiting for bank API keys");
   });
   it("matches department names across languages", () => {
-    expect(deptMatches("Sales", "销售")).toBe(true);
-    expect(deptMatches("Sales", "Ventas")).toBe(true);
-    expect(deptMatches("Engineering", "Ingeniería")).toBe(true);
+    expect(deptMatches("Sales", "kinh doanh")).toBe(true);
     expect(deptMatches("Engineering", "kỹ thuật")).toBe(true);
     expect(deptMatches("Marketing", "Sales")).toBe(false);
   });

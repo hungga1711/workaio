@@ -348,7 +348,7 @@ export async function setMemberRoles(c: PoolClient, userId: string, roleIds: str
 }
 
 export class MemberStateError extends Error {
-  constructor(readonly code: "not_found" | "owner" | "invited") {
+  constructor(readonly code: "not_found" | "owner" | "invited" | "erased") {
     super(code);
     this.name = "MemberStateError";
   }
@@ -359,8 +359,15 @@ export class MemberStateError extends Error {
  * wrote. Returns false when the member was already in the requested state.
  */
 export async function setMemberEnabled(c: PoolClient, userId: string, enabled: boolean): Promise<boolean> {
-  const m = (await c.query<{ status: string; is_owner: boolean; email: string }>("SELECT status, is_owner, email FROM members WHERE user_id = $1 FOR UPDATE", [userId])).rows[0];
+  const m = (
+    await c.query<{ status: string; is_owner: boolean; email: string; erased: boolean }>(
+      "SELECT status, is_owner, email, erased_at IS NOT NULL AS erased FROM members WHERE user_id = $1 FOR UPDATE",
+      [userId],
+    )
+  ).rows[0];
   if (!m) throw new MemberStateError("not_found");
+  // An erased member has no account left to come back to (erasure.ts): invite the person again instead.
+  if (m.erased && enabled) throw new MemberStateError("erased");
   if (m.status === "invited") throw new MemberStateError("invited");
   if (m.is_owner && !enabled) throw new MemberStateError("owner");
   if ((m.status === "active") === enabled) return false;

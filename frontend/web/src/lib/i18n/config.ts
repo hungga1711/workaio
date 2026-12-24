@@ -1,19 +1,19 @@
 /**
- * Supported UI languages. English is the default and the source catalog (messages/en.ts); the others are partial
- * catalogs merged over it, so a key not yet translated shows in English. Add a locale here plus a messages file.
+ * Supported UI languages. English is the default and the source catalog (messages/en.ts); Vietnamese is a partial
+ * catalog merged over it, so a key not yet translated shows in English. Add a locale here plus a messages file.
  */
-export const LOCALES = ["en", "vi", "zh", "es"] as const;
+export const LOCALES = ["en", "vi"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 /** Readable by the client (the language menu writes it); one year. */
 export const LOCALE_COOKIE = "wos_locale";
 /** BCP 47 tags for Intl formatting. */
-export const INTL_TAG: Record<Locale, string> = { en: "en-US", vi: "vi-VN", zh: "zh-CN", es: "es-ES" };
-export const LOCALE_NAME: Record<Locale, string> = { en: "English", vi: "Tiếng Việt", zh: "中文 (简体)", es: "Español" };
+export const INTL_TAG: Record<Locale, string> = { en: "en-US", vi: "vi-VN" };
+export const LOCALE_NAME: Record<Locale, string> = { en: "English", vi: "Tiếng Việt" };
 
 export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (LOCALES as readonly string[]).includes(v);
 
-/** The first of our languages the browser lists, in its order of preference (zh-TW, es-MX… match by language); null when it lists none. */
+/** The first of our languages the browser lists, in its order of preference (vi-VN, en-GB… match by language); null when it lists none. */
 export function browserLocale(acceptLanguage: string | null): Locale | null {
   if (!acceptLanguage) return null;
   const ranked = acceptLanguage

@@ -53,7 +53,10 @@ const gateway = createServer((req, res) => {
   res.writeHead(hit.s, { "content-type": hit.t ?? "application/json" });
   res.end(hit.e ? Buffer.from(hit.b, "base64") : hit.b);
 }).listen(GW_PORT);
-const LIVE_DEMO = JSON.stringify({ recordedAt: fx.recordedAt, user: { ...fx.user, name: me.displayName, givenName: me.displayName.split(" ")[0] } });
+// The demo's clock: the first whole minute after the recording, and a second. What screens count in minutes ("in 12
+// min", "1.3 h") turns over on the minute, so the browser has most of a minute to show what the build rendered.
+const CLOCK = Math.ceil(Date.parse(fx.recordedAt) / 60_000) * 60_000 + 1000;
+const LIVE_DEMO = JSON.stringify({ recordedAt: new Date(CLOCK).toISOString(), user: { ...fx.user, name: me.displayName, givenName: me.displayName.split(" ")[0] } });
 const app = spawn(process.execPath, ["--require", join(import.meta.dirname, "preload.cjs"), join(web, "node_modules/next/dist/bin/next"), "start", "-p", String(WEB_PORT)], {
   cwd: web,
   env: { ...env, GATEWAY_URL: `http://localhost:${GW_PORT}`, LIVE_DEMO, NODE_OPTIONS: "" },
@@ -91,7 +94,7 @@ const proposal = {
   workflows: flows.map(({ id, name, category, runner }) => ({ id, name, category, runner })),
   projects: JSON.parse(fx.get["/api/work/projects"].b).projects.map(({ id, name }) => ({ id, name })),
 };
-const D = { base: BASE, recordedAt: Date.parse(fx.recordedAt), pages: {}, rsc: {}, peek: {}, redirects: {}, api: {}, post: fx.post, search, ask, proposal };
+const D = { base: BASE, recordedAt: CLOCK, pages: {}, rsc: {}, peek: {}, redirects: {}, api: {}, post: fx.post, search, ask, proposal };
 
 try {
   for (let i = 0; ; i++) {

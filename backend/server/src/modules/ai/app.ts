@@ -4,7 +4,7 @@ import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import pg from "pg";
-import { env, ErrorFilter, moduleUrl, principalMiddleware, ServiceClient, type ModuleName } from "@workaio/service-kit";
+import { dataExportController, env, ErrorFilter, moduleUrl, principalMiddleware, ServiceClient, type ModuleName } from "@workaio/service-kit";
 import { AiController, DEPS } from "./ai.controller.js";
 import { AssistController } from "./assist.js";
 import { ActivityController } from "./activity.js";
@@ -38,6 +38,8 @@ export async function createAiApp(deps: Deps, internalSecret: string): Promise<I
   const Principal = principalMiddleware(internalSecret);
   @Module({
     controllers: [
+      // The whole-workspace export never carries other services' tokens or the extension's pairing codes.
+      dataExportController(deps.pool, { excludeTables: ["mcp_oauth_states", "mcp_tokens", "ai_monitor_tokens"] }),
       AiController,
       MentionController,
       AssistController,

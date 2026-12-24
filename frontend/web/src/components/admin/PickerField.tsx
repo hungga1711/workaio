@@ -13,6 +13,8 @@ export function PickerField({
   onChange,
   hint,
   placeholder,
+  onQuery,
+  loading,
 }: {
   label: string;
   value: string;
@@ -20,13 +22,25 @@ export function PickerField({
   onChange: (v: string) => void;
   hint?: string;
   placeholder?: string;
+  /** Typing in the filter box asks the caller (a server search), as on `Picker`. */
+  onQuery?: (q: string) => void;
+  loading?: boolean;
 }) {
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       <span className="text-sm font-medium" aria-hidden="true">
         {label}
       </span>
-      <Picker variant="field" label={label} value={value} options={options} onChange={onChange} placeholder={placeholder} />
+      <Picker
+        variant="field"
+        label={label}
+        value={value}
+        options={options}
+        onChange={onChange}
+        placeholder={placeholder}
+        {...(onQuery ? { onQuery } : {})}
+        {...(loading !== undefined ? { loading } : {})}
+      />
       {hint ? <span className="text-ink-2 text-xs">{hint}</span> : null}
     </div>
   );

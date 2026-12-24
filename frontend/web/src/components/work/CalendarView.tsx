@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { dateFormat } from "@/lib/intl";
 import { fromWallTime, wallTime, workspaceTimeZone } from "@/lib/timezone";
 import { FormField } from "./FormField";
@@ -12,6 +13,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnPrimary, btnSm, cx, input, btnDanger, hitPad, meta, smallText } from "@/lib/ui";
+import { nextWorkingDay, type WorkWeek } from "@/lib/work-week";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Tabs } from "@/components/ui/Tabs";
 import { Segmented } from "@/components/ui/Segmented";
@@ -30,7 +33,7 @@ import { INTL_TAG } from "@/lib/i18n/config";
 import { useLocale } from "@/lib/i18n/client";
 import { MonthGrid } from "./MonthGrid";
 import { addDays, at, calendarZone, isAllDay, monthGridStart, parts, today, weekStart } from "./calTime";
-import { REPEAT } from "./recurrence";
+import { useRepeatLabels } from "./recurrence";
 import { useNewParam } from "@/lib/deeplink";
 import { WeekGrid } from "./WeekGrid";
 import type { CalEvent, Project } from "./types";
@@ -41,13 +44,16 @@ type CalMode = "week" | "month" | "agenda";
 const KIND = (tx: T): Record<string, string> => ({ meeting: tx("work.calendarview.cuoc_hop"), deadline: tx("work.calendarview.han_chot"), event: tx("work.calendarview.su_kien") });
 
 /** Calendar like Google Calendar: week (default), month or agenda; drag your events to reschedule. */
-export function CalendarView({ events, projects }: { events: CalEvent[]; projects: Project[]; from?: string }) {
+export function CalendarView({ events, projects, truncated }: { events: CalEvent[]; projects: Project[]; from?: string; truncated?: boolean }) {
   const { dayLabel, time } = useFormat();
   const tx = useT();
+  const repeatLabels = useRepeatLabels();
   const tag = INTL_TAG[useLocale()];
   const dir = useDirectory();
   const router = useRouter();
   const [list, setList] = useState(events);
+  // A window holds a bounded number of events: when the server cut it, the screen says so.
+  const [cut, setCut] = useState(!!truncated);
   const [creating, setCreating] = useNewParam("event");
   const [slot, setSlot] = useState<Date | null>(null);
   const [cancelling, setCancelling] = useState<CalEvent | null>(null);
@@ -94,8 +100,12 @@ export function CalendarView({ events, projects }: { events: CalEvent[]; project
   const range = view === "week" ? { start: weekStart(anchor), days: 7 } : view === "month" ? { start: monthGridStart(anchor), days: 42 } : { start: anchor, days: 14 };
   useEffect(() => {
     let alive = true;
-    api<{ events: CalEvent[] }>(`work/calendar/events?from=${at(range.start).toISOString()}&to=${at(addDays(range.start, range.days)).toISOString()}`)
-      .then((r) => alive && setList(r.events))
+    api<{ events: CalEvent[]; truncated?: boolean }>(`work/calendar/events?from=${at(range.start).toISOString()}&to=${at(addDays(range.start, range.days)).toISOString()}`)
+      .then((r) => {
+        if (!alive) return;
+        setList(r.events);
+        setCut(!!r.truncated);
+      })
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -230,6 +240,7 @@ export function CalendarView({ events, projects }: { events: CalEvent[]; project
           {msg}
         </p>
       ) : null}
+      <CutNote cut={cut} kind="dates" count={list.length} className="mb-2" />
       {view === "week" ? (
         <WeekGrid events={list} start={range.start} me={dir.me} onMove={(e, a, b) => void reschedule(e, a, b)} onSlot={setSlot} onOpen={open} />
       ) : view === "month" ? (
@@ -284,8 +295,8 @@ export function CalendarView({ events, projects }: { events: CalEvent[]; project
                         <span className={cx("text-ink-2", smallText)}>
                           {tx("work.calendarview.to_chuc_boi", {
                             p0: KIND(tx)[e.kind] ?? e.kind,
-                            // Mid-sentence, so only the first letter drops to lower case ("weekdays (Mon–Fri)", not "(mon–fri)").
-                            p1: e.recurrence ? ` · ${lowerFirst(REPEAT(tx)[e.recurrence] ?? tx("work.calendarview.dinh_ky"))}` : "",
+                            // Mid-sentence, so only the first letter drops to lower case ("working days (Mon–Fri)", not "(mon–fri)").
+                            p1: e.recurrence ? ` · ${lowerFirst(repeatLabels[e.recurrence] ?? tx("work.calendarview.dinh_ky"))}` : "",
                             p2: e.location ? ` · ${e.location}` : "",
                             p3: dir.name(e.organizerId),
                           })}
@@ -390,12 +401,14 @@ export function NewEventModal({
   initial?: Date | null;
 }) {
   const tx = useT();
+  const repeatLabels = useRepeatLabels();
+  const week = useWorkWeek();
   const dir = useDirectory();
   // Dates and times here are the workspace's (Admin › Settings), the zone the calendar shows them in, not this
   // browser's: someone travelling would otherwise book a meeting hours off.
   const zone = workspaceTimeZone();
   const local = (d: Date) => wallTime(d, zone);
-  const start0 = initial ? new Date(initial) : nextSlot(new Date(), zone);
+  const start0 = initial ? new Date(initial) : nextSlot(new Date(), zone, week);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState("meeting");
   const [day, setDay] = useState(local(start0).slice(0, 10));
@@ -494,7 +507,7 @@ export function NewEventModal({
                 label={tx("work.calendarview.lap_lai")}
                 value={repeat}
                 onChange={setRepeat}
-                options={[{ value: "", label: tx("work.calendarview.khong_lap_lai") }, ...Object.entries(REPEAT(tx)).map(([k, v]) => ({ value: k, label: v }))]}
+                options={[{ value: "", label: tx("work.calendarview.khong_lap_lai") }, ...Object.entries(repeatLabels).map(([k, v]) => ({ value: k, label: v }))]}
               />
             </FormField>
             {repeat ? (
@@ -541,20 +554,20 @@ function lowerFirst(s: string): string {
   return s.charAt(0).toLocaleLowerCase() + s.slice(1);
 }
 
-/** The next half hour inside working hours (09:00–18:00, Monday to Friday) in `zone`: where a new event starts. */
-function nextSlot(now: Date, zone: string): Date {
+/** The next half hour inside working hours (09:00–18:00 on a working day of `week`) in `zone`: where a new event starts. */
+function nextSlot(now: Date, zone: string, week: WorkWeek): Date {
   const wall = wallTime(new Date(Math.ceil(now.getTime() / 1800e3) * 1800e3), zone);
   let day = wall.slice(0, 10);
   let time = wall.slice(11, 16);
-  const weekday = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
   const nextDay = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86400e3).toISOString().slice(0, 10);
   if (time < "09:00") time = "09:00";
   else if (time > "17:30") {
     day = nextDay(day);
     time = "09:00";
   }
-  while (weekday(day) === 0 || weekday(day) === 6) {
-    day = nextDay(day);
+  const worked = nextWorkingDay(day, week);
+  if (worked !== day) {
+    day = worked;
     time = "09:00";
   }
   return fromWallTime(`${day}T${time}`, zone);

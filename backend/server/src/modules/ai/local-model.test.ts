@@ -22,6 +22,16 @@ describe("parseDay", () => {
     expect(day("end of the week")).toBe("2026-10-30");
     expect(day("by the end of the month")).toBe("2026-10-31");
   });
+  it("ends the week on the company's last working day", () => {
+    // Wednesday 28 Oct: Thursday 29 for Sunday–Thursday, Saturday 31 for a six-day week.
+    expect(parseDay("end of the week", now, tz, [1, 2, 3, 4, 7])).toBe("2026-10-29");
+    expect(parseDay("cuối tuần", now, tz, [1, 2, 3, 4, 5, 6])).toBe("2026-10-31");
+    // On the last working day itself, the end of the week is today.
+    expect(parseDay("end of the week", new Date("2026-10-29T11:30:00Z"), tz, [1, 2, 3, 4, 7])).toBe("2026-10-29");
+    // "next week" starts on the first working day from Monday on.
+    expect(parseDay("next week", now, tz, [2, 3, 4, 5, 6])).toBe("2026-11-03");
+    expect(parseTaskRequest("due end of the week", { now, timeZone: tz, workWeek: [1, 2, 3, 4, 7] }).dueAt?.slice(0, 10)).toBe("2026-10-29");
+  });
   it("reads weekdays: the coming one, and next week's for 'next'", () => {
     expect(day("by Friday")).toBe("2026-10-30");
     expect(day("this Friday")).toBe("2026-10-30");

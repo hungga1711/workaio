@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
 import { api } from "@/lib/client";
-import { budgetMessage } from "@/lib/ai-spend";
+import { aiRefused } from "@/lib/ai-spend";
 import { diffLines } from "@/lib/diff";
 import { Markdown } from "@/lib/markdown";
 import { btn, btnGhost, btnPrimary, btnSm, cx, input } from "@/lib/ui";
@@ -43,6 +44,7 @@ export default function TaskWritePanel({
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [r, setR] = useState<WriteProposal | null>(null);
+  const safetyNotice = useSafetyNotice();
   // Fields already applied leave the panel; it closes once nothing is left.
   const [done, setDone] = useState<{ title?: boolean; description?: boolean }>({});
   const [view, setView] = useState<"changes" | "preview">("changes");
@@ -76,12 +78,13 @@ export default function TaskWritePanel({
         },
       });
       setR(x);
+      safetyNotice(x);
       // A rewrite that keeps little of the text reads better rendered than as a wall of added lines.
       const kept = description.trim() ? diffLines(description, x.description).filter((l) => l.type === "same" && l.text.trim()).length : 0;
       setView(kept >= 2 ? "changes" : "preview");
     } catch (e) {
       const s = (e as { status?: number }).status;
-      setError(budgetMessage(tx, e) ?? (s === 429 ? tx("work.taskwrite.busy") : s === 404 ? tx("work.taskwrite.notFound") : tx("work.taskwrite.failed")));
+      setError(aiRefused(tx, e) ?? (s === 429 ? tx("work.taskwrite.busy") : s === 404 ? tx("work.taskwrite.notFound") : tx("work.taskwrite.failed")));
     } finally {
       setBusy(false);
     }

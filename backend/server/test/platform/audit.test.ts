@@ -11,7 +11,8 @@ import { pruneRetention } from "../../src/modules/platform/retention.js";
 // The audit trail (ADR 0025): the consumer's mapping against the real table, reading it (access, filters, cursor
 // pages, reads recorded), the web's export entries, and that the module's own role can only append.
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dplatform";
+// The test installation the environment names (tooling/scripts/test-db.mjs), never a fixed database.
+const OWNER = `${process.env.OWNER_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`}?options=-c%20search_path%3Dplatform`;
 const deps = depsFromEnv();
 const owner = new pg.Client({ connectionString: OWNER });
 let app: INestApplication;

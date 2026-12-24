@@ -1,41 +1,95 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
 import { Avatar, useDirectory } from "@/lib/people";
+import { pickerPeople, usePeopleSearch } from "@/lib/people-search";
 import { btn, btnPrimary, cx, input } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/bits";
 import { CheckIcon, HashIcon, LockIcon } from "@/components/app/icons";
 
-/** People picker used by new channel, DM, approvals and sharing. */
+/**
+ * People picker used by new channel, DM, approvals and sharing. In a workspace larger than the directory's first page
+ * it asks the server as the person types (lib/people-search); the people already chosen head the list while the box is
+ * empty, wherever they were found. Arrows move through the list from the search box and Enter ticks the person.
+ */
 export function PeoplePicker({ selected, onChange, single, exclude = [] }: { selected: string[]; onChange: (ids: string[]) => void; single?: boolean; exclude?: string[] }) {
   const dir = useDirectory();
   const t = useT();
+  const listId = useId();
   const [q, setQ] = useState("");
+  const [hi, setHi] = useState(-1);
+  const box = useRef<HTMLUListElement>(null);
+  const { people, pending } = usePeopleSearch(q);
   const list = useMemo(
     () =>
-      // The directory can hold someone twice (its first page plus a search that found them again): one row each.
-      [...new Map(dir.people.map((p) => [p.userId, p])).values()].filter(
-        (p) => !exclude.includes(p.userId) && p.status !== "disabled" && (p.displayName + " " + (p.email ?? "")).toLowerCase().includes(q.toLowerCase()),
-      ),
-    [dir.people, q, exclude],
+      pickerPeople({
+        query: q,
+        selected: selected.map((id) => dir.byId.get(id) ?? { userId: id, displayName: dir.name(id) }),
+        onHand: [],
+        found: people,
+      }).filter((p) => !exclude.includes(p.userId) && p.status !== "disabled"),
+    [dir, people, q, exclude, selected],
   );
   const toggle = (id: string) => onChange(single ? [id] : selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const active = hi >= 0 ? list[Math.min(hi, list.length - 1)] : undefined;
+  useEffect(() => {
+    if (active) box.current?.querySelector(`[data-person="${CSS.escape(active.userId)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!list.length) return;
+      e.preventDefault();
+      setHi((i) => (e.key === "ArrowDown" ? Math.min(i + 1, list.length - 1) : Math.max(i - 1, 0)));
+    } else if (e.key === "Enter" && active) {
+      // Enter ticks the highlighted person; it must not also submit the dialog's form.
+      e.preventDefault();
+      toggle(active.userId);
+    }
+  };
   return (
     <div className="grid grid-cols-1 gap-2">
-      <input className={input} placeholder={t("chat.newChat.searchPeople")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("chat.newChat.findPerson")} />
-      <ul className="border-hairline m-0 max-h-60 list-none overflow-auto rounded-md border p-1" role="listbox" aria-multiselectable={!single}>
+      <input
+        className={input}
+        placeholder={t("chat.newChat.searchPeople")}
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setHi(e.target.value.trim() ? 0 : -1);
+        }}
+        onKeyDown={keys}
+        role="combobox"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={active ? `${listId}-${active.userId}` : undefined}
+        aria-label={t("chat.newChat.findPerson")}
+      />
+      <ul
+        ref={box}
+        id={listId}
+        className="border-hairline m-0 max-h-60 list-none overflow-auto rounded-md border p-1"
+        role="listbox"
+        aria-multiselectable={!single}
+        aria-busy={pending}
+      >
         {list.map((p) => {
           const on = selected.includes(p.userId);
           return (
-            <li key={p.userId} role="option" aria-selected={on}>
+            <li key={p.userId} id={`${listId}-${p.userId}`} role="option" aria-selected={on} data-person={p.userId}>
               <button
                 type="button"
+                // The search box drives the list by keyboard (arrows, Enter); the rows stay one click each.
+                tabIndex={-1}
                 onClick={() => toggle(p.userId)}
-                className={cx("hover:bg-hover flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left", on && "bg-brand-wash")}
+                className={cx(
+                  "hover:bg-hover flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left",
+                  on && "bg-brand-wash",
+                  active?.userId === p.userId && !on && "bg-hover",
+                )}
               >
                 <Avatar id={p.userId} size="sm" />
                 <span className="min-w-0 flex-1">
@@ -47,7 +101,7 @@ export function PeoplePicker({ selected, onChange, single, exclude = [] }: { sel
             </li>
           );
         })}
-        {list.length === 0 ? <li className="text-ink-2 px-2 py-3 text-center text-sm">{t("chat.newChat.noOne")}</li> : null}
+        {list.length === 0 ? <li className="text-ink-2 px-2 py-3 text-center text-sm">{t(pending ? "ui.searching" : "chat.newChat.noOne")}</li> : null}
       </ul>
     </div>
   );

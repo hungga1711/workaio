@@ -87,7 +87,7 @@ function compare(a: CellValue, b: CellValue): number {
 /** A row that sums the ones above it: its first text says so ("Tổng", "Tổng cộng", "Total", "Cộng"). */
 export function isTotalsRow(row: CellValue[]): boolean {
   const first = row.find((v) => !blank(v));
-  return typeof first === "string" && /^(tong( cong)?|cong|total|totals|grand total|sum|合计|总计|total general)\b/.test(fold(first));
+  return typeof first === "string" && /^(tong( cong)?|cong|total|totals|grand total|sum)\b/.test(fold(first));
 }
 
 /** Runs a query over a sheet's grid. Throws QueryProblem naming the columns there are when one is not found. */

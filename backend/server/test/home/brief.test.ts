@@ -23,8 +23,12 @@ const ai = {
 } as unknown as ServiceClient;
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/home", import.meta.url)), "home");
-  pool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 2 });
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/home", import.meta.url)),
+    "home",
+  );
+  pool = new pg.Pool({ connectionString: `postgres://workspace_home:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 2 });
   app = await createHomeApp({ pool, ai, internalSecret: SECRET });
   await app.listen(0);
   url = (await app.getUrl()).replace("[::1]", "127.0.0.1");

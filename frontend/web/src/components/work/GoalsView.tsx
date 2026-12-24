@@ -18,6 +18,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { ReportPage } from "./report";
 import { SlimEmpty, StatStrip } from "./progressUi";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -910,13 +911,13 @@ function GoalDialog({ goal, period, departments: known, onClose }: { goal: Goal 
                 />
               ) : null}
             </div>
-            <Picker
+            <PersonPicker
               variant="field"
               label={t("goals.owner")}
               prefix={`${t("goals.owner")}:`}
               value={ownerId}
               onChange={setOwnerId}
-              options={dir.people.map((p) => ({ value: p.userId, label: p.displayName, icon: <Avatar id={p.userId} size="xs" /> }))}
+              option={(p) => ({ value: p.userId, label: p.displayName, icon: <Avatar id={p.userId} size="xs" /> })}
             />
           </div>
         </Row>

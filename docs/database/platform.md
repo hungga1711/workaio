@@ -6,7 +6,7 @@ Owner: `backend/server/src/modules/platform`. The control plane: the workspace r
 Schema `platform` of the `workaio` database; the server connects as `workspace_platform` (`PLATFORM_DATABASE_URL`,
 pool of 10, `backend/server/src/modules/platform/app.ts`). Baseline:
 `backend/server/migrations/platform/001_baseline.sql`; later files in the same folder (`002_audit_trail.sql`,
-`003_client_errors.sql`, `004_demo_clock.sql`, `005_client_error_groups.sql`, `006_no_jit.sql`).
+`003_client_errors.sql`, `004_demo_clock.sql`, `005_client_error_groups.sql`, `006_no_jit.sql`, `008_workspace_exports.sql`).
 
 `006_no_jit.sql` runs `ALTER DATABASE <db> SET jit = off` (JIT compile time dominated report queries). Only the
 database's owner may do that: production's `workaio` database is owned by `workspace_owner`, so it applies there;
@@ -114,8 +114,8 @@ last time it was moved. `demo_refresh(p_now DEFAULT now())` (SECURITY DEFINER wi
 `workspace_platform_rw`, though no server code calls it) shifts every date the demo wrote by the whole days since `anchor` (calendar events and leave by
 whole weeks), only on rows made at or before it, draws the seeded attendance again for the last four weeks, sets
 `ai.workspace_settings.demo_data` and moves `anchor` forward. `demo_shift_plan()` lists the tables and columns it
-moves (also granted to `workspace_platform_rw`). Run by `pnpm demo:refresh` (`tooling/scripts/demo-refresh.mjs`, as the
-owner) and Admin › Settings on a demo workspace.
+moves (also granted to `workspace_platform_rw`). Run by `pnpm seed:demo -- --refresh` (`tooling/scripts/seed-demo.mjs`, as the
+owner).
 
 ## Webhooks aggregate
 
@@ -161,6 +161,30 @@ Indexes: `webhook_deliveries_due_idx (next_attempt_at) WHERE status = 'pending'`
 Claimed by `claim_webhook_deliveries(lim)` (SECURITY DEFINER, returns the leased ids); settled rows pruned by
 `webhook_deliveries_prune(days, lim)`, which keeps each webhook's newest delivery.
 
+## Whole-workspace exports
+
+### `workspace_exports`
+One row per archive the owner asked for in Admin › Settings › Export all data (`008_workspace_exports.sql`,
+`platform/workspace-export.ts`). The archive is built in the background and kept in the file store under
+`exports/<id>/` until `expires_at`; the row is what makes a build survive a restart.
+
+| Column | Type | Null / default | Meaning |
+|---|---|---|---|
+| `id` | text | PK | ULID; also the folder of the archive's parts in the file store |
+| `status` | text | NOT NULL, CHECK `queued`/`running`/`ready`/`failed`/`expired` | |
+| `requested_by` | text | NOT NULL | The owner's user id |
+| `requested_at` | timestamptz | NOT NULL DEFAULT now() | |
+| `started_at`, `heartbeat_at` | timestamptz | NULL | A `running` row whose heartbeat is older than two minutes was cut short (a restart) and is built again |
+| `finished_at`, `expires_at` | timestamptz | NULL | `expires_at` = ready + `EXPORT_TTL_HOURS` (24); past it the parts are deleted and the row becomes `expired` |
+| `phase` | text | NOT NULL DEFAULT '' | `data`, `files` or `upload` while running |
+| `done`, `total` | bigint | NOT NULL DEFAULT 0 | Rows and files written / to write (the progress bar) |
+| `parts` | jsonb | NOT NULL DEFAULT '[]' | `[{ n, key, name, size }]`: the ZIP parts in the file store |
+| `error` | text | NULL | Why a `failed` build stopped |
+
+`workspace_exports_one_active` (unique, `WHERE status IN ('queued','running')`): one build at a time.
+`workspace_exports_requested_at (requested_at DESC)`. The job `workspace-export` (every 30 s) claims waiting builds,
+deletes expired archives and keeps the newest twenty rows. The table is not part of an export.
+
 ## Audit and messaging
 
 ### `audit_log`
@@ -168,7 +192,7 @@ Same columns as identity's `audit_log` (`id` PK, `actor`, `action`,
 `resource`, `resource_id`, `source`, `metadata` jsonb DEFAULT '{}', `at`). Index `audit_log_at_idx (at)` (ascending;
 identity's is `DESC`). Pruned by `audit_log_prune(days, lim)` (`AUDIT_LOG_RETENTION_DAYS`, default 730).
 
-Legacy since the audit trail (below); its endpoint still answers. `002_audit_trail.sql` copied its rows into the trail.
+Kept for its endpoint; Admin › Activity log reads the audit trail (below), which holds these entries too.
 
 ### `audit_trail`
 The workspace's audit trail (`002_audit_trail.sql`, [why](../architecture/decisions.md#one-audit-trail), [audit-log.md](../architecture/audit-log.md)),
@@ -182,6 +206,10 @@ Append-only for `workspace_platform_rw` (SELECT, INSERT); pruned by `audit_trail
 (`AUDIT_TRAIL_RETENTION_DAYS`, default 365). Indexes `audit_trail_at_idx (at DESC, id DESC)`,
 `audit_trail_actor_idx (actor_id, at DESC)`, `audit_trail_target_idx (target_type, target_id, at DESC)`,
 `audit_trail_action_idx (action, at DESC)`, `audit_trail_request_idx (request_id) WHERE request_id IS NOT NULL`.
+`audit_trail_erase_member(uid)` (`007_audit_trail_erase_member.sql`, SECURITY DEFINER, owned by `workspace_maintenance`)
+is the one update the trail allows: on `identity.member.erased.v1` it removes a former member's email, names, address
+and browser from the rows about them and by them, and keeps the actions
+([what is erased](../compliance.md#when-someone-leaves-hand-over-and-erasure)).
 
 ### `audit_subjects`
 The last audited state of a task, project, page, whiteboard, channel, profile or meeting: `type`, `id` (PK together),
@@ -193,8 +221,6 @@ Standard shapes ([README §4](README.md#4-outbox-and-idempotent-consumers)); con
 `platform-audit`.
 
 ![Platform schema](../diagrams/db-platform.svg)
-
-<sub>[Open the full-size diagram](../diagrams/db-platform.html)</sub>
 
 Core tables for the ER diagram:
 

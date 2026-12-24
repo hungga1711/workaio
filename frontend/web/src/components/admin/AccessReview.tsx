@@ -6,7 +6,8 @@ import { useT, useFormat } from "@/lib/i18n/client";
 import { roleLabel } from "./roleLabel";
 import { Segmented } from "@/components/ui/Segmented";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { appendPage } from "@/lib/paged";
 import { api } from "@/lib/client";
 import { csvFile } from "@/lib/csv";
 import { btn, btnSm, cx, table, tableScroll } from "@/lib/ui";
@@ -36,14 +37,73 @@ export interface ReviewKey {
 const DAY = 86400_000;
 const idle = (m: ReviewMember) => m.status === "active" && (!m.lastSeenAt || Date.now() - Date.parse(m.lastSeenAt) > 30 * DAY);
 
-/** Access review (SOC 2 style): who still has access, with which rights, and when they last used it. */
-export function AccessReview({ members, apiKeys }: { members: ReviewMember[]; apiKeys: ReviewKey[] }) {
+/** What `GET identity/security/access-review` answers: a page of each list, and how many there are in all. */
+export interface AccessReviewPage {
+  members: ReviewMember[];
+  nextCursor?: string | null;
+  apiKeys: ReviewKey[];
+  apiKeysNextCursor?: string | null;
+  totals?: { members: number; apiKeys: number };
+}
+
+/**
+ * Access review (SOC 2 style): who still has access, with which rights, and when they last used it.
+ *
+ * A review is of everyone: the first page comes with the screen and the rest is read behind it, page after page,
+ * without waiting for a scroll. Until the last page is in, the screen says how far it is and the export waits, so
+ * neither the counts nor the file ever pass a part for the whole.
+ */
+export function AccessReview({ first }: { first: AccessReviewPage }) {
   const { ago } = useFormat();
   const tx = useT();
   const { confirm, dialog } = useConfirm();
   const router = useRouter();
   const [view, setView] = useState<"all" | "idle" | "admin">("idle");
   const [msg, setMsg] = useState<string | null>(null);
+  const [more, setMore] = useState<{ of: AccessReviewPage; members: ReviewMember[]; apiKeys: ReviewKey[]; state: "loading" | "done" | "failed" }>({
+    of: first,
+    members: [],
+    apiKeys: [],
+    state: first.nextCursor || first.apiKeysNextCursor ? "loading" : "done",
+  });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!first.nextCursor && !first.apiKeysNextCursor) {
+      setMore({ of: first, members: [], apiKeys: [], state: "done" });
+      return;
+    }
+    let live = true;
+    const members: ReviewMember[] = [];
+    const apiKeys: ReviewKey[] = [];
+    const show = (state: "loading" | "done" | "failed") => live && setMore({ of: first, members: [...members], apiKeys: [...apiKeys], state });
+    show("loading");
+    const rest = async () => {
+      for (let cursor = first.nextCursor ?? null; cursor;) {
+        const r: AccessReviewPage = await api<AccessReviewPage>(`identity/security/access-review?limit=500&cursor=${encodeURIComponent(cursor)}`);
+        members.push(...r.members);
+        cursor = r.nextCursor ?? null;
+        show("loading");
+        if (!live) return;
+      }
+      for (let cursor = first.apiKeysNextCursor ?? null; cursor;) {
+        const r: AccessReviewPage = await api<AccessReviewPage>(`identity/security/access-review?limit=500&keysCursor=${encodeURIComponent(cursor)}`);
+        apiKeys.push(...r.apiKeys);
+        cursor = r.apiKeysNextCursor ?? null;
+        if (!live) return;
+      }
+    };
+    rest().then(
+      () => show("done"),
+      () => show("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [first, attempt]);
+  const rest = more.of === first ? more : { members: [], apiKeys: [], state: "loading" as const };
+  const members = appendPage(first.members, rest.members, (m) => m.userId);
+  const apiKeys = appendPage(first.apiKeys, rest.apiKeys, (k) => k.id);
+  const complete = rest.state === "done";
   const rows = members.filter((m) => m.status !== "disabled" && (view === "all" || (view === "idle" ? idle(m) : m.admin)));
   const counts = {
     all: members.filter((m) => m.status !== "disabled").length,
@@ -111,13 +171,25 @@ export function AccessReview({ members, apiKeys }: { members: ReviewMember[]; ap
               { value: "all", label: tx("admin.accessreview.tat_ca"), count: counts.all },
             ]}
           />
-          <button type="button" className={cx(btn, btnSm)} onClick={exportCsv}>
+          <button type="button" className={cx(btn, btnSm)} onClick={exportCsv} disabled={!complete}>
             {tx("admin.accessreview.xuat_csv")}
           </button>
         </div>
         {msg ? (
           <p className="bg-ok-wash text-ok mb-3 rounded-lg px-3 py-2 text-sm" role="status">
             {msg}
+          </p>
+        ) : null}
+        {rest.state === "loading" ? (
+          <p className="text-ink-2 mb-3 text-sm" role="status" data-review-loading>
+            {tx("admin.accessreview.dang_tai_het", { loaded: members.length, total: Math.max(first.totals?.members ?? 0, members.length) })}
+          </p>
+        ) : rest.state === "failed" ? (
+          <p className="text-block mb-3 text-sm" role="alert">
+            {tx("admin.accessreview.tai_het_that_bai")}{" "}
+            <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>
+              {tx("common.retry")}
+            </button>
           </p>
         ) : null}
         {rows.length === 0 ? (

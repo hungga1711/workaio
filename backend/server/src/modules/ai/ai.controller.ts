@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import { agentOnBehalfOf, appendToOutbox, authorize, newId, withTransaction, type Principal } from "@workaio/shared";
 import { assertAllowed, logger, parse, requirePrincipal, ServiceCallError } from "@workaio/service-kit";
+import { safetyNet } from "./safety-net.js";
 import { meteredGenerate, parseJson, replyLanguage, runAgent, SYSTEM_RULES, untrusted, type Deps } from "./runtime.js";
 import { requestLocale } from "./locale.js";
 import { briefSystem, briefUser, EXTRACT_SYSTEM, extractUser, threadUser } from "./prompts.js";
@@ -53,8 +54,9 @@ export class AiController {
     assertAllowed(p, "ai.use");
     // channelId: the conversation @AI was asked in, so "summarise this channel" knows which one (read access is still checked).
     const b = parse(z.object({ question: z.string().trim().min(1).max(4000), channelId: z.string().min(10).max(40).optional() }), body);
-    return budgetGuard(() =>
-      runAgent(
+    const safety = safetyNet("ask");
+    return budgetGuard(async () => ({
+      ...(await runAgent(
         this.d,
         p,
         null,
@@ -77,9 +79,10 @@ export class AiController {
           "find_people",
           "get_employee_compensation",
         ],
-        { ...(b.channelId ? { channelId: b.channelId } : {}), language: requestLocale(req) },
-      ),
-    );
+        { safety, ...(b.channelId ? { channelId: b.channelId } : {}), language: requestLocale(req) },
+      )),
+      ...safety.answer(),
+    }));
   }
 
   /**
@@ -90,12 +93,13 @@ export class AiController {
   async translate(@Req() req: Request, @Body() body: unknown) {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.use");
-    const b = parse(z.object({ text: z.string().trim().min(1).max(4000), to: z.enum(["vi", "en", "zh", "es"]) }), body);
-    const language = { vi: "Vietnamese", en: "English", zh: "Simplified Chinese", es: "Spanish" }[b.to];
+    const b = parse(z.object({ text: z.string().trim().min(1).max(4000), to: z.enum(["vi", "en"]) }), body);
+    const language = { vi: "Vietnamese", en: "English" }[b.to];
+    const safety = safetyNet("translate");
     return budgetGuard(async () => {
       const r = await meteredGenerate(
         this.d,
-        { principal: p, agentId: null, feature: "translate" },
+        { principal: p, agentId: null, feature: "translate", safety },
         {
           tier: "fast",
           system: `${SYSTEM_RULES}\nYou translate workplace chat messages. Translate the user's message into ${language}. Keep names, @mentions, links, numbers, emoji, line breaks and Markdown formatting (**bold**, lists, \`code\`) exactly as marked up. Reply with the translation only, no quotes or notes.`,
@@ -105,7 +109,7 @@ export class AiController {
       );
       // The offline fallback cannot translate: say so instead of returning its notice as a "translation".
       if (r.model === "local-extractive") throw new HttpException({ error: "ai_unavailable" }, 503);
-      return { text: r.text.trim(), to: b.to };
+      return { text: r.text.trim(), to: b.to, ...safety.answer() };
     });
   }
 
@@ -117,12 +121,13 @@ export class AiController {
   async summarize(@Req() req: Request, @Param("messageId") messageId: string) {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.use");
+    const safety = safetyNet("summary");
     return budgetGuard(async () => {
       const thread = await executeTool(this.d.pool, { principal: p, agentId: null, services: this.d.services }, "get_thread", { messageId });
       if (!thread.ok) throw new NotFoundException("thread not found");
       const r = await meteredGenerate(
         this.d,
-        { principal: p, agentId: null, feature: "summarize", subject: { type: "message", id: messageId } },
+        { principal: p, agentId: null, feature: "summarize", subject: { type: "message", id: messageId }, safety },
         {
           tier: "fast",
           system: EXTRACT_SYSTEM,
@@ -135,7 +140,7 @@ export class AiController {
         // Malformed model output is reported, never half-applied.
         throw new HttpException({ error: "ai_malformed_output" }, 502);
       }
-      return { summary: x.summary, actions: x.actions.slice(0, 20), decisions: x.decisions.slice(0, 20), source: thread.sources[0] ?? null };
+      return { summary: x.summary, actions: x.actions.slice(0, 20), decisions: x.decisions.slice(0, 20), source: thread.sources[0] ?? null, ...safety.answer() };
     });
   }
 
@@ -182,7 +187,8 @@ export class AiController {
     }
     // Each agent only sees the tools its admin allowed (allowed_tools); grants still apply on top.
     const tools = (agent.allowedTools?.length ? agent.allowedTools : AGENT_TOOLS).filter((t) => AGENT_TOOLS.includes(t));
-    const run = await budgetGuard(() => runAgent(this.d, effective, agentId, b.prompt, "agent", tools, { language: requestLocale(req) }));
+    const safety = safetyNet("agent");
+    const run = await budgetGuard(() => runAgent(this.d, effective, agentId, b.prompt, "agent", tools, { safety, language: requestLocale(req) }));
     const publicOk = await this.audienceCanRead(members, run.sources);
     // Feeds "AI did while you were away" on the asker's Home.
     const ran = (messageId: string | null) =>
@@ -209,7 +215,7 @@ export class AiController {
       ).catch((err) => logger.warn({ err }, "agent run event failed"));
     if (!publicOk) {
       await ran(null);
-      return { visibility: "private", note: "Câu trả lời dùng thông tin mà không phải ai trong kênh cũng xem được, nên chỉ hiển thị cho bạn.", ...run };
+      return { visibility: "private", note: "Câu trả lời dùng thông tin mà không phải ai trong kênh cũng xem được, nên chỉ hiển thị cho bạn.", ...run, ...safety.answer() };
     }
     const message = await this.d.services.chat.request<{ id: string }>("POST", "/internal/agent-messages", {
       channelId: b.channelId,
@@ -219,7 +225,7 @@ export class AiController {
       body: `**${agent.name}:** ${run.answer}`,
     });
     await ran(message.id);
-    return { visibility: "channel", messageId: message.id, ...run };
+    return { visibility: "channel", messageId: message.id, ...run, ...safety.answer() };
   }
 
   private async audienceCanRead(members: string[], sources: Source[]): Promise<boolean> {
@@ -266,7 +272,7 @@ export class AiController {
       // never "nothing urgent" (the Home headline counts the same needsYou list).
       const rec = await meteredGenerate(
         this.d,
-        { principal: p, agentId: null, feature: "brief" },
+        { principal: p, agentId: null, feature: "brief", safety: safetyNet("brief", "background") },
         {
           tier: "fast",
           maxTokens: 400,
@@ -302,7 +308,7 @@ export class AiController {
             if (msgs.length === 0) return null;
             const s = await meteredGenerate(
               this.d,
-              { principal: p, agentId: null, feature: "catchup" },
+              { principal: p, agentId: null, feature: "catchup", safety: safetyNet("brief", "background") },
               {
                 tier: "fast",
                 system: EXTRACT_SYSTEM,
@@ -351,6 +357,7 @@ export class AiController {
       }),
       body,
     );
+    const safety = safetyNet(b.kind === "meeting" ? "meeting" : b.kind === "document" ? "doc" : "task_assist");
     return budgetGuard(async () => {
       const roster = b.people.map((x) => `${x.id}: ${x.name}`).join("\n");
       const r = await meteredGenerate(
@@ -360,6 +367,7 @@ export class AiController {
           agentId: null,
           feature: `extract_${b.kind}`,
           subject: b.subjectId ? { type: b.kind === "document" ? "document" : b.kind, id: b.subjectId } : null,
+          safety,
         },
         {
           tier: "fast",
@@ -378,6 +386,7 @@ export class AiController {
           .slice(0, 20)
           .map((a) => ({ title: String(a.title).slice(0, 300), assigneeId: a.assigneeId && known.has(a.assigneeId) ? a.assigneeId : null, due: a.due ?? null })),
         decisions: x.decisions.slice(0, 20).map((d) => ({ title: String(d.title).slice(0, 300) })),
+        ...safety.answer(),
       };
     });
   }
@@ -395,7 +404,11 @@ export class AiController {
           [agentId],
         )
       ).rows[0],
-      toolCalls: (await c.query(`SELECT tool, actor_id AS "actorId", allowed, reason, input, at FROM ai_audit WHERE agent_id = $1 ORDER BY at DESC LIMIT 100`, [agentId])).rows,
+      // The agent's latest 100 tool calls; `toolCallsTruncated` says when it made more.
+      ...(await c.query(`SELECT tool, actor_id AS "actorId", allowed, reason, input, at FROM ai_audit WHERE agent_id = $1 ORDER BY at DESC LIMIT 101`, [agentId]).then((r) => ({
+        toolCalls: r.rows.slice(0, 100),
+        toolCallsTruncated: r.rows.length > 100,
+      }))),
     }));
   }
 
@@ -416,7 +429,11 @@ export class AiController {
           `SELECT agent_id AS "agentId", sum(input_tokens + output_tokens)::bigint AS tokens, count(*)::int AS calls FROM ai_usage WHERE agent_id IS NOT NULL AND at > date_trunc('month', now()) GROUP BY agent_id`,
         )
       ).rows,
-      deniedToolCalls: (await c.query(`SELECT tool, actor_id AS "actorId", agent_id AS "agentId", reason, at FROM ai_audit WHERE NOT allowed ORDER BY at DESC LIMIT 50`)).rows,
+      // The latest 50 refused tool calls; `deniedTruncated` says when there were more.
+      ...(await c.query(`SELECT tool, actor_id AS "actorId", agent_id AS "agentId", reason, at FROM ai_audit WHERE NOT allowed ORDER BY at DESC LIMIT 51`).then((r) => ({
+        deniedToolCalls: r.rows.slice(0, 50),
+        deniedTruncated: r.rows.length > 50,
+      }))),
     }));
   }
 }

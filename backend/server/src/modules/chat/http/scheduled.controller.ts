@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, decodeTimeCursor, pageByKey, pageSize, parse, requirePrincipal } from "@workaio/service-kit";
 import { newId, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
@@ -29,19 +29,28 @@ export class ScheduledController extends ChatControllerBase {
     );
   }
 
-  /** My messages waiting to go out (all conversations, or one with ?channelId=). */
+  /**
+   * My messages waiting to go out (all conversations, or one with ?channelId=), soonest first. Paged: `limit`
+   * (default 100, at most 200) and `cursor` (the previous answer's `nextCursor`, null on the last page).
+   */
   @Get("scheduled")
-  async scheduledList(@Req() req: Request, @Query("channelId") channelId?: string) {
+  async scheduledList(@Req() req: Request, @Query("channelId") channelId?: string, @Query("limit") limit?: string, @Query("cursor") cursor?: string) {
     const p = requirePrincipal(req);
-    return withTransaction(this.pool, async (c) => ({
-      scheduled: (
-        await c.query(
-          `SELECT id, channel_id AS "channelId", body, send_at AS "at" FROM scheduled_messages
-            WHERE author_id = $1 AND sent_at IS NULL AND ($2::text IS NULL OR channel_id = $2) ORDER BY send_at LIMIT 100`,
-          [p.id, channelId ?? null],
+    const size = pageSize(limit, 100, 200);
+    const [at, id] = decodeTimeCursor(cursor);
+    return withTransaction(this.pool, async (c) => {
+      const rows = (
+        await c.query<{ id: string; k: string }>(
+          `SELECT id, channel_id AS "channelId", body, send_at AS "at", send_at::text AS k FROM scheduled_messages
+            WHERE author_id = $1 AND sent_at IS NULL AND ($2::text IS NULL OR channel_id = $2)
+              AND ($3::timestamptz IS NULL OR (send_at, id) > ($3::timestamptz, $4))
+            ORDER BY send_at, id LIMIT $5`,
+          [p.id, channelId ?? null, at, id, size + 1],
         )
-      ).rows,
-    }));
+      ).rows;
+      const page = pageByKey(rows, size, (r) => r.id);
+      return { scheduled: page.items, nextCursor: page.nextCursor };
+    });
   }
 
   @Delete("scheduled/:id")

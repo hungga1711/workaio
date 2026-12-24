@@ -9,6 +9,7 @@ import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnPrimary, btnSm, cx, input } from "@/lib/ui";
 import { ArrowDownIcon, ArrowUpIcon, BotIcon, PlusIcon, TrashIcon } from "@/components/app/icons";
 import { useToast } from "@/components/ui/Toast";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { Compare, VerdictChip, WHO_ICON, WHO_TONE, WhoStrip, useFigure } from "./bits";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { WHO, type Process, type ProcessStep } from "./model";
@@ -414,7 +415,6 @@ function Editor({
 
 function StepsEditor({ title, hint, steps, onChange, required }: { title: string; hint: string; steps: ProcessStep[]; onChange: (s: ProcessStep[]) => void; required?: boolean }) {
   const t = useT();
-  const dir = useDirectory();
   const set = (i: number, patch: Partial<ProcessStep>) => onChange(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const move = (i: number, d: -1 | 1) => {
     const n = [...steps];
@@ -470,19 +470,14 @@ function StepsEditor({ title, hint, steps, onChange, required }: { title: string
                 ))}
               </div>
               {s.who !== "ai" ? (
-                <select
-                  className={cx(input, "h-7 min-h-7 max-w-60 py-0 text-xs")}
+                <PersonPicker
+                  variant="button"
+                  className="[&>button]:h-7 [&>button]:text-xs"
+                  label={t("processes.f.person")}
                   value={s.personId ?? ""}
-                  onChange={(e) => set(i, { personId: e.target.value || undefined })}
-                  aria-label={t("processes.f.person")}
-                >
-                  <option value="">{t("processes.f.anyone")}</option>
-                  {dir.people.map((x) => (
-                    <option key={x.userId} value={x.userId}>
-                      {x.displayName}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => set(i, { personId: v || undefined })}
+                  lead={[{ value: "", label: t("processes.f.anyone") }]}
+                />
               ) : null}
             </div>
           </li>

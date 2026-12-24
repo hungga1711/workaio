@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { asKnown, type EventEnvelope } from "@workaio/contracts";
 import { newId, projectWorkspaceTimeZone } from "@workaio/shared";
 import { emit, postMessage } from "./domain.js";
+import { eraseMember } from "./erasure.js";
 
 export const ONBOARDING_TOPICS = ["workspace.platform.workspace", "workspace.identity.member"];
 
@@ -77,11 +78,18 @@ export async function handleOnboardingEvent(event: EventEnvelope, c: PoolClient)
     await c.query("DELETE FROM known_members WHERE user_id = $1", [e.payload.userId]);
     return;
   }
+  if (e?.eventType === "identity.member.erased.v1") {
+    await eraseMember(c, e.payload.userId);
+    return;
+  }
   if (e?.eventType === "identity.member.joined.v1") {
     const p = e.payload;
     if (p.owner) return; // the owner is added when the workspace is provisioned
     await c.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [p.userId]);
-    const defaults = await c.query<{ id: string; last_seq: string }>("SELECT id, last_seq FROM channels WHERE (is_default OR auto_join) AND kind = 'public' AND NOT archived");
+    // Locked in id order before anyone is added (the order every membership change takes: lockChannel in domain.ts).
+    const defaults = await c.query<{ id: string; last_seq: string }>(
+      "SELECT id, last_seq FROM channels WHERE (is_default OR auto_join) AND kind = 'public' AND NOT archived ORDER BY id FOR NO KEY UPDATE",
+    );
     for (const ch of defaults.rows) {
       // New members start "caught up" so day one is not a wall of unread history.
       await c.query("INSERT INTO channel_members (channel_id, user_id, last_read_seq) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [ch.id, p.userId, ch.last_seq]);

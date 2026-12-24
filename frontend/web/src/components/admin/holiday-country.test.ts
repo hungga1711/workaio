@@ -22,6 +22,6 @@ describe("defaultHolidayCountry with a saved country", () => {
     expect(defaultHolidayCountry("Europe/London", "en", "ES")).toBe("ES");
     expect(defaultHolidayCountry("UTC", "en", "MX")).toBe("MX");
     expect(defaultHolidayCountry("Europe/Madrid", "en", null)).toBe("ES");
-    expect(defaultHolidayCountry("Asia/Shanghai", "zh")).toBe("CN");
+    expect(defaultHolidayCountry("Asia/Shanghai", "en")).toBe("CN");
   });
 });

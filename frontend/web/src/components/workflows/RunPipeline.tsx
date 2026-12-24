@@ -21,7 +21,7 @@ import { RunWaiting, useNow, workedFor } from "./RunSteps";
 import { StepLog, stepLogText } from "./StepLog";
 import { useApproverLabel } from "./run/approver";
 import { CheckVerdict } from "./run/CheckVerdict";
-import { checkedStep, failureKind, redone, type TaskRun } from "./run/helpers";
+import { blockedKinds, checkedStep, failureKind, redone, type TaskRun } from "./run/helpers";
 import { RunArtifacts } from "./run/RunArtifacts";
 import { RunEnvironment } from "./run/RunEnvironment";
 import { RunLog } from "./run/RunLog";
@@ -151,7 +151,7 @@ export function RunPipeline({
           ? `SYSTEM\n${step.ran.system}\n\nUSER\n${given}`
           : given;
   // An approval is about the last result before it: shown under the step, as in the run's conversation.
-  const fail = failureKind(run.error);
+  const fail = failureKind(run.error, run.blocked);
   const failedAt = run.status === "failed" ? run.steps[run.currentStep] : undefined;
   const judged = step?.kind === "check" ? checkedStep(run.steps, sel) : undefined;
   const runInputs = Object.entries(run.inputs ?? {});
@@ -203,7 +203,7 @@ export function RunPipeline({
             <div className="order-1 min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="text-ink m-0 truncate text-[15px] font-semibold tracking-[-0.01em]">{run.workflowName}</h2>
-                <RunStatusChip status={run.status} />
+                <RunStatusChip status={run.status} blocked={run.blocked} />
               </div>
               <p className="text-ink-2 m-0 mt-0.5 truncate text-xs tabular-nums">
                 {dir.name(run.startedBy)} · {ago(run.createdAt)} · {span(run.createdAt, run.finishedAt)} ·{" "}
@@ -409,6 +409,7 @@ export function RunPipeline({
                         {fail ? <p className="m-0 font-medium">{t(`workflows.run.fail.${fail}`)}</p> : null}
                         <p className={cx("m-0", fail && "text-ink-soft text-[13px]")}>{run.error}</p>
                         {fail === "time" || fail === "tokens" ? <p className="text-ink-2 m-0 text-xs">{t(`workflows.run.fail.${fail}Hint`)}</p> : null}
+                        {fail === "safety" ? <p className="text-ink-2 m-0 text-xs">{t("workflows.run.fail.safetyHint", { kinds: blockedKinds(t, run.blocked?.kinds) })}</p> : null}
                       </div>
                     ) : null}
                     {/* This step's result was sent back: by which check (or person), and what to change. */}

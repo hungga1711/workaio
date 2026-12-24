@@ -1,3 +1,4 @@
+import { allMembers } from "@/lib/all-members";
 import { gw, GatewayError } from "@/lib/gateway";
 import { getT } from "@/lib/i18n/server";
 import { csvCell } from "@/lib/csv";
@@ -23,9 +24,7 @@ export async function GET(req: Request) {
   let projects: { id: string; name: string }[] = [];
   try {
     [members, projects] = await Promise.all([
-      gw<{ members: { userId: string; displayName: string }[] }>("/api/identity/members")
-        .then((r) => r.members)
-        .catch(() => []),
+      allMembers().catch(() => []),
       gw<{ projects: { id: string; name: string }[] }>("/api/work/projects")
         .then((r) => r.projects)
         .catch(() => []),
@@ -102,7 +101,8 @@ export async function GET(req: Request) {
       let page: { tasks: Task[]; nextCursor: string | null };
       try {
         page = await gw<{ tasks: Task[]; nextCursor: string | null }>(
-          projectId ? `/api/work/tasks?projectId=${encodeURIComponent(projectId)}` : `/api/work/tasks?scope=${scope}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+          // Either list comes a page at a time: the export follows the cursor to the last page.
+          `/api/work/tasks?${projectId ? `projectId=${encodeURIComponent(projectId)}` : `scope=${scope}`}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
         );
       } catch {
         controller.enqueue(enc.encode((first ? header : "") + csvCell(tx("work.tasklist.exportFailed")) + "\r\n"));
@@ -123,7 +123,7 @@ export async function GET(req: Request) {
       }
       controller.enqueue(enc.encode(out));
       cursor = page.nextCursor;
-      if (projectId || !cursor) finished = true;
+      if (!cursor) finished = true;
     },
   });
   return new Response(stream, {

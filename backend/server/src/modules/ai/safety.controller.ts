@@ -4,13 +4,14 @@ import { z } from "zod";
 import { newId, withTransaction, recordAudit } from "@workaio/shared";
 import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
-import { audienceOf } from "./activity.js";
+import { aiAudience } from "./audience.js";
+import { SAFETY_WHERE } from "./safety-net.js";
 import type { Deps } from "./runtime.js";
 
 /**
- * The safety net around outside AI: the company's own keywords (client names, project codes) that the
- * extension treats like ID numbers, and how often sends were warned about, redacted or blocked, per person
- * and department. Counts only; the text that was redacted or blocked never reaches workspace.
+ * The safety net's settings and counts: the company's own keywords (client names, project codes), treated like ID
+ * numbers by the extension and by every call to the company's AI (safety-net.ts), and how often sends were warned
+ * about, redacted or blocked, per person, department and place. Counts only, never the text.
  */
 @Controller()
 export class SafetyController {
@@ -50,12 +51,12 @@ export class SafetyController {
     });
   }
 
-  /** Warned / redacted / blocked sends in the window, per person (with department), for the caller's audience. */
+  /** Warned / redacted / blocked sends in the window, per person (with department) and per place, for the caller's audience. */
   @Get("oversight/safety")
   async safety(@Req() req: Request, @Query("days") daysQ?: string) {
     const p = requirePrincipal(req);
     const days = [7, 30, 90].includes(Number(daysQ)) ? Number(daysQ) : 30;
-    const { people } = await audienceOf(this.d, p);
+    const { people } = await aiAudience(this.d, p);
     const byId = new Map(people.map((x) => [x.userId, x]));
     return withTransaction(this.d.pool, async (c) => {
       const rows = (
@@ -65,6 +66,17 @@ export class SafetyController {
                   coalesce(sum(count) FILTER (WHERE action = 'redact'), 0)::int AS redact,
                   coalesce(sum(count) FILTER (WHERE action = 'block'), 0)::int AS block
              FROM ai_safety_events WHERE at > now() - make_interval(days => $2) AND user_id = ANY($1::text[]) GROUP BY user_id`,
+          [[...byId.keys()], days],
+        )
+      ).rows;
+      // Where it happened: the feature of the company's AI, the browser extension, or the AI on a person's computer.
+      const origins = (
+        await c.query<{ origin: string; warn: number; redact: number; block: number }>(
+          `SELECT ${SAFETY_WHERE} AS origin,
+                  coalesce(sum(count) FILTER (WHERE action = 'warn'), 0)::int AS warn,
+                  coalesce(sum(count) FILTER (WHERE action = 'redact'), 0)::int AS redact,
+                  coalesce(sum(count) FILTER (WHERE action = 'block'), 0)::int AS block
+             FROM ai_safety_events WHERE at > now() - make_interval(days => $2) AND user_id = ANY($1::text[]) GROUP BY 1 ORDER BY sum(count) DESC`,
           [[...byId.keys()], days],
         )
       ).rows;
@@ -88,7 +100,7 @@ export class SafetyController {
         depts.set(k, d);
       }
       const total = persons.reduce((s, x) => ({ warn: s.warn + x.warn, redact: s.redact + x.redact, block: s.block + x.block }), { warn: 0, redact: 0, block: 0 });
-      return { days, total, people: persons, departments: [...depts.values()] };
+      return { days, total, people: persons, departments: [...depts.values()], origins };
     });
   }
 }

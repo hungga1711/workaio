@@ -6,6 +6,7 @@ import { appendToOutbox, newId, recordAudit, withTransaction, type Principal } f
 import { assertAllowed, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
 import { redact } from "./insight.js";
+import { SAFETY_WHERE } from "./safety-net.js";
 import { companyTopics } from "./topics.js";
 import type { Deps } from "./runtime.js";
 
@@ -38,6 +39,8 @@ const WEEK = "now() - interval '7 days'";
 const MONTH = "now() - interval '30 days'";
 /** Conversations listed in Của tôi › AI (newest first); older ones are in the JSON export. */
 const LIST = 30;
+/** Handled erasure requests the admin list shows after the open ones. */
+const HANDLED_SHOWN = 50;
 
 function person(req: Request): Principal {
   const p = requirePrincipal(req);
@@ -46,7 +49,7 @@ function person(req: Request): Principal {
 }
 
 /** The same data an admin removes on "done" and the person can ask to have removed: everything AI Insights keeps about them. */
-async function eraseInsights(c: PoolClient, userId: string): Promise<{ conversations: number; messages: number }> {
+export async function eraseInsights(c: PoolClient, userId: string): Promise<{ conversations: number; messages: number }> {
   const ids = (await c.query<{ id: string }>("SELECT id FROM ai_conversations WHERE user_id = $1", [userId])).rows.map((r) => r.id);
   let messages = 0;
   if (ids.length) {
@@ -150,7 +153,8 @@ export async function myInsights(d: Deps, c: PoolClient, p: Principal) {
     for (const r of week) m.set(r[k], (m.get(r[k]) ?? 0) + r.conversations);
     return [...m.entries()].map(([key, conversations]) => ({ [k]: key, conversations })).sort((a, b) => b.conversations - a.conversations);
   };
-  const rows = (
+  // My latest LIST conversations of the month: `conversationsTruncated` says when the month holds more.
+  const found = (
     await c.query<{
       id: string;
       source: string;
@@ -166,10 +170,11 @@ export async function myInsights(d: Deps, c: PoolClient, p: Principal) {
       hint_task_code: string | null;
     }>(
       `SELECT id, source, title, topic, sensitive, messages, last_at, helpful, task_id, task_link, hint_task_id, hint_task_code
-         FROM ai_conversations WHERE user_id = $1 AND last_at > ${MONTH} ORDER BY last_at DESC LIMIT ${LIST}`,
+         FROM ai_conversations WHERE user_id = $1 AND last_at > ${MONTH} ORDER BY last_at DESC LIMIT ${LIST + 1}`,
       [p.id],
     )
   ).rows;
+  const rows = found.slice(0, LIST);
   const flagged = (
     await c.query<{ kind: string; conversations: number }>(
       `SELECT k AS kind, count(*)::int AS conversations FROM ai_conversations, unnest(sensitive) k
@@ -181,6 +186,12 @@ export async function myInsights(d: Deps, c: PoolClient, p: Principal) {
     await c.query<{ action: string; kind: string; count: number }>(
       `SELECT action, k AS kind, sum(count)::int AS count FROM ai_safety_events, unnest(CASE WHEN cardinality(kinds) = 0 THEN ARRAY['other'] ELSE kinds END) k
         WHERE user_id = $1 AND at > ${MONTH} GROUP BY action, k ORDER BY 3 DESC`,
+      [p.id],
+    )
+  ).rows;
+  const safetyWhere = (
+    await c.query<{ origin: string; count: number }>(
+      `SELECT ${SAFETY_WHERE} AS origin, sum(count)::int AS count FROM ai_safety_events WHERE user_id = $1 AND at > ${MONTH} GROUP BY 1 ORDER BY 2 DESC`,
       [p.id],
     )
   ).rows;
@@ -223,6 +234,7 @@ export async function myInsights(d: Deps, c: PoolClient, p: Principal) {
       sources: group("source"),
       helpful: { yes: sum("yes"), no: sum("no"), partly: sum("partly") },
     },
+    conversationsTruncated: found.length > LIST,
     conversations: rows.map((r) => ({
       id: r.id,
       source: r.source,
@@ -239,7 +251,7 @@ export async function myInsights(d: Deps, c: PoolClient, p: Principal) {
       // "code": the prompt named the task; "open": the task was open in workspace just before (extension hint).
       hintFrom: r.hint_task_code ? ("code" as const) : ("open" as const),
     })),
-    sensitive: { flagged, safety },
+    sensitive: { flagged, safety, where: safetyWhere },
     tasks: outcomes,
     erasure,
   };
@@ -354,7 +366,7 @@ export class MeInsightsController {
         userId: p.id,
         policy: (await c.query('SELECT detail, capture_responses AS "captureResponses", retention_days AS "retentionDays" FROM ai_policy LIMIT 1')).rows[0] ?? null,
         conversations: conversations.map((v) => ({ ...v, messages: byConv.get(v.id) ?? [] })),
-        safetyEvents: (await c.query(`SELECT source, action, kinds, count, at FROM ai_safety_events WHERE user_id = $1 ORDER BY at`, [p.id])).rows,
+        safetyEvents: (await c.query(`SELECT source, origin, action, kinds, count, at FROM ai_safety_events WHERE user_id = $1 ORDER BY at`, [p.id])).rows,
         contentViews: (await c.query(`SELECT viewer_id AS "viewerId", conversation_id AS "conversationId", at FROM ai_content_views WHERE user_id = $1 ORDER BY at`, [p.id])).rows,
         extension: (await c.query(`SELECT created_at AS "createdAt", last_seen_at AS "lastSeenAt" FROM ai_monitor_tokens WHERE user_id = $1`, [p.id])).rows[0] ?? null,
         companyAiUse: (
@@ -389,14 +401,14 @@ export class MeInsightsController {
   async erasureRequests(@Req() req: Request) {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.policy.manage");
-    return withTransaction(this.d.pool, async (c) => ({
-      requests: (
-        await c.query(
-          `SELECT id, user_id AS "userId", note, status, requested_at AS "requestedAt", handled_by AS "handledBy", handled_at AS "handledAt"
-             FROM ai_erasure_requests ORDER BY (status = 'open') DESC, requested_at DESC LIMIT 50`,
-        )
-      ).rows,
-    }));
+    // Every open request (each waits for an admin, none may be hidden), then the latest handled ones, with
+    // `truncated` when older handled ones exist.
+    const cols = `SELECT id, user_id AS "userId", note, status, requested_at AS "requestedAt", handled_by AS "handledBy", handled_at AS "handledAt"`;
+    return withTransaction(this.d.pool, async (c) => {
+      const open = (await c.query(`${cols} FROM ai_erasure_requests WHERE status = 'open' ORDER BY requested_at DESC`)).rows;
+      const handled = (await c.query(`${cols} FROM ai_erasure_requests WHERE status <> 'open' ORDER BY requested_at DESC LIMIT ${HANDLED_SHOWN + 1}`)).rows;
+      return { requests: [...open, ...handled.slice(0, HANDLED_SHOWN)], truncated: handled.length > HANDLED_SHOWN };
+    });
   }
 
   /**

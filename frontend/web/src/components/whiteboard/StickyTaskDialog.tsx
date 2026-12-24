@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
-import { useDirectory } from "@/lib/people";
 import { btn, btnPrimary, cx, list } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { DateField } from "@/components/ui/DateField";
 import type { SelectedSticky } from "./controller";
 import { stickyTask } from "./scene";
@@ -31,7 +31,6 @@ export function StickyTaskDialog({
   onCreated: (links: WbLink[]) => void;
 }) {
   const t = useT();
-  const dir = useDirectory();
   const items = stickies.flatMap((s) => {
     const task = s.linked ? null : stickyTask(s.text);
     return task ? [{ elementId: s.id, ...task }] : [];
@@ -113,12 +112,12 @@ export function StickyTaskDialog({
           </div>
           <div className="grid gap-1.5">
             <span className="text-sm font-medium">{t("whiteboard.tasksAssignee")}</span>
-            <Picker
+            <PersonPicker
               variant="field"
               label={t("whiteboard.tasksAssignee")}
               value={assigneeId}
               onChange={setAssigneeId}
-              options={[{ value: "", label: t("whiteboard.tasksNoAssignee") }, ...dir.people.map((p) => ({ value: p.userId, label: p.displayName, keywords: p.email }))]}
+              lead={[{ value: "", label: t("whiteboard.tasksNoAssignee") }]}
             />
           </div>
           <div className="grid gap-1.5">

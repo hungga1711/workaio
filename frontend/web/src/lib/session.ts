@@ -42,6 +42,12 @@ async function store(key: string, s: Session) {
 
 const drop = (key: string) => db().query("DELETE FROM sessions WHERE key = $1", [key]);
 
+/**
+ * Removes every stored session of one person. A session row holds their name and email beside the tokens, and a
+ * browser that never comes back would leave it until it expires: member erasure (docs/compliance.md) calls this.
+ */
+export const dropSessionsOf = (userId: string) => db().query("DELETE FROM sessions WHERE data->>'userId' = $1", [userId]);
+
 export async function readSession(): Promise<Session | null> {
   const sid = (await cookies()).get(COOKIE)?.value;
   if (!sid || !SID.test(sid)) return null;

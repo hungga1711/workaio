@@ -7,7 +7,7 @@ import type { EventEnvelope } from "@workaio/contracts";
 import { ensureProfile } from "../../src/modules/employee/profiles.js";
 import { resetTestDatabase } from "../test-db.js";
 
-const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 2 });
+const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 2 });
 const ev = (eventType: string, payload: Record<string, unknown>): EventEnvelope => ({
   eventId: newId(),
   eventType,
@@ -27,7 +27,11 @@ const profile = (userId: string) =>
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/employee", import.meta.url)),
+    "employee",
+  );
 });
 
 describe("member → employee profile (onboarding)", () => {

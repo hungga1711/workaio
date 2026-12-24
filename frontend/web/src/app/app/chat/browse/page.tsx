@@ -12,8 +12,28 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BrowsePage() {
-  const read = await readPage(gw<{ channels: ChannelSummary[]; browsable: BrowseChannel[]; archived?: BrowseChannel[] }>("/api/chat/channels"));
+  const read = await readPage(
+    gw<{
+      channels: ChannelSummary[];
+      browsable: BrowseChannel[];
+      browsableNextCursor?: string | null;
+      browsableTotal?: number;
+      archived?: BrowseChannel[];
+      archivedNextCursor?: string | null;
+      archivedTotal?: number;
+    }>("/api/chat/channels"),
+  );
   if (!read.data) return <ReadFailed status={read.failed} />;
   const r = read.data;
-  return <ChannelBrowser joined={r.channels.filter((c) => c.kind === "public" || c.kind === "private")} browsable={r.browsable} archived={r.archived ?? []} />;
+  // The first page of each list comes with the channel list; an older server (or a recorded answer) sends no cursor
+  // and no total, which reads as "this is all of them".
+  return (
+    <ChannelBrowser
+      joined={r.channels.filter((c) => c.kind === "public" || c.kind === "private")}
+      browsable={{ items: r.browsable, nextCursor: r.browsableNextCursor ?? null }}
+      browsableTotal={r.browsableTotal ?? r.browsable.length}
+      archived={{ items: r.archived ?? [], nextCursor: r.archivedNextCursor ?? null }}
+      archivedTotal={r.archivedTotal ?? r.archived?.length ?? 0}
+    />
+  );
 }

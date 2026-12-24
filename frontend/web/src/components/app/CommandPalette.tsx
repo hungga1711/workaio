@@ -6,10 +6,12 @@ import { ProjectBadge } from "@/components/ui/ProjectBadge";
 import { Markdown } from "@/lib/markdown";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { sensitiveBlocked } from "@/lib/ai-spend";
 import { api } from "@/lib/client";
 import { featureOfHref, useFeatures } from "@/lib/features-context";
 import { useAiEnabled } from "@/lib/ai-context";
 import { Avatar, useDirectory } from "@/lib/people";
+import { usePeopleSearch } from "@/lib/people-search";
 import { cx } from "@/lib/ui";
 import { useDialog } from "./useDialog";
 import { Portal } from "@/components/ui/Portal";
@@ -209,8 +211,9 @@ export default function CommandPalette({ onClose, isAdmin = false }: { onClose: 
     try {
       const r = await api<{ answer: string }>("ai/ask", { method: "POST", body: { question: q } });
       setAnswer({ state: "ready", text: r.answer });
-    } catch {
-      setAnswer({ state: "error" });
+    } catch (e) {
+      const why = sensitiveBlocked(t, e);
+      setAnswer(why ? { state: "ready", text: why } : { state: "error" });
     }
   };
   const dm = async (userId: string) => {
@@ -218,6 +221,8 @@ export default function CommandPalette({ onClose, isAdmin = false }: { onClose: 
     go(`/app/chat/${r.id}`);
   };
 
+  // People by name: the directory on the page, and the server's matches in a workspace larger than that page.
+  const { people } = usePeopleSearch(q);
   const rows = useMemo<Row[]>(() => {
     const f = fold(q.trim());
     const match = (s: string) => !f || fold(s).includes(f);
@@ -245,8 +250,8 @@ export default function CommandPalette({ onClose, isAdmin = false }: { onClose: 
     );
     if (f) {
       out.push(
-        ...dir.people
-          .filter((p) => p.userId !== dir.me && match(p.displayName))
+        ...people
+          .filter((p) => p.userId !== dir.me)
           .slice(0, 4)
           .map((p) => ({
             key: `p:${p.userId}`,
@@ -321,7 +326,7 @@ export default function CommandPalette({ onClose, isAdmin = false }: { onClose: 
         });
     }
     return out;
-  }, [q, hits, exact, channels, projects, dir, t, aiOn, isAdmin, has]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, hits, exact, channels, projects, dir, people, t, aiOn, isAdmin, has]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Portal>

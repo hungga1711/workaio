@@ -33,7 +33,7 @@ export function weekdayDate(format: Intl.DateTimeFormat, d: Date): string {
 }
 
 /**
- * Day and month for an Intl tag: digits in Vietnamese ("09/11"), the month's name elsewhere ("Nov 9", "9 nov", "11月9日"),
+ * Day and month for an Intl tag: digits in Vietnamese ("09/11"), the month's name in English ("Nov 9"),
  * since 11/9 is 11 September to an American reader and 9 November to a British one.
  */
 export const dayMonthOptions = (tag: string): Intl.DateTimeFormatOptions => (tag.startsWith("vi") ? { day: "2-digit", month: "2-digit" } : { day: "numeric", month: "short" });
@@ -63,8 +63,7 @@ export function makeFormat(locale: Locale, t: T) {
   const tag = INTL_TAG[locale];
   const f = (opts: Intl.DateTimeFormatOptions, tz = workspaceTimeZone()) => dateFormat(tag, { timeZone: tz, ...opts });
   const key = (d: Date, tz: string) => dateFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-  // Vietnamese reads day/month digits ("09/11"); English, Chinese and Spanish name the month ("Nov 9", "11月9日",
-  // "9 nov"): 11/9 means 9 November to a British reader and 11 September to an American one. Another year's date
+  // Vietnamese reads day/month digits ("09/11"); English names the month ("Nov 9"): 11/9 means 9 November to a British reader and 11 September to an American one. Another year's date
   // names its year.
   const numericDayMonth = locale === "vi";
   const yearOf = (d: Date) => (d.getFullYear() !== new Date(clock()).getFullYear() ? ({ year: "numeric" } as const) : {});
@@ -140,13 +139,13 @@ export function makeFormat(locale: Locale, t: T) {
     },
     /** A plain number in the UI language ("1,250.5" / "1.250,5"); `digits` caps the decimals (1 by default). */
     number: (n: number, digits = 1) => numberFormat(tag, { maximumFractionDigits: digits }).format(n),
-    /** A 0–1 ratio as a percentage ("42%", "42 %" in Spanish). */
+    /** A 0–1 ratio as a percentage ("42%"). */
     percent: (ratio: number, digits = 0) => numberFormat(tag, { style: "percent", maximumFractionDigits: digits }).format(ratio),
     /** Money in the UI language; short form for tables, `.full` for a tooltip (lib/money.ts). */
     money: (amount: number, currency: string) => formatMoney(amount, currency, locale),
-    /** A duration in days with its unit, spaced and pluralised per language ("1.6 days", "1,6 ngày", "1.6天", "1,6 días"). */
+    /** A duration in days with its unit, spaced and pluralised per language ("1.6 days", "1,6 ngày"). */
     days: (n: number) => numberFormat(tag, { style: "unit", unit: "day", unitDisplay: "long", maximumFractionDigits: 1 }).format(n),
-    /** The compact form for dense columns ("1.6d", "1,6 ngày", "1.6天", "1,6 d"). */
+    /** The compact form for dense columns ("1.6d", "1,6 ngày"). */
     daysShort: (n: number) => numberFormat(tag, { style: "unit", unit: "day", unitDisplay: "short", maximumFractionDigits: 1 }).format(n),
     status: (k: string) => (STATUS_KEYS.includes(k as (typeof STATUS_KEYS)[number]) ? t(`format.status.${k as "todo"}`) : k),
     priority: (k: string) => (PRIORITY_KEYS.includes(k as (typeof PRIORITY_KEYS)[number]) ? t(`format.priority.${k as "low"}`) : k),

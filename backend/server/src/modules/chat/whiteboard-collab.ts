@@ -18,9 +18,12 @@ import { logger, PRINCIPAL_HEADER, serviceFetch, signInternalToken } from "@work
  *   wb:update {boardId, u}       editors only: stored, relayed to the room as wb:update
  *   wb:aw {boardId, u}           awareness (cursor, selection, name, colour): relayed only, viewers too
  *   wb:leave {boardId}           → {ok}
- * The room hears wb:hello {boardId} when someone joins (send your awareness again) and wb:gone {boardId, clientId}
- * when someone leaves (drop their cursor).
+ * The room hears wb:hello {boardId} when someone joins (send your awareness again), wb:gone {boardId, clientId}
+ * when someone leaves (drop their cursor) and wb:comments {boardId} when the board's comments changed in the work
+ * module (read them again; the message carries no comment, so reading stays the work module's decision).
+ * Following someone's view needs nothing here: the viewport travels in the awareness state like the cursor.
  */
+export const WHITEBOARD_TOPICS = ["workspace.work.whiteboard"];
 const KEEP = "24 hours";
 /** One live change; a pasted drawing is the biggest. */
 const MAX_UPDATE = 512 * 1024;
@@ -195,6 +198,11 @@ export class WhiteboardCollab {
     socket.on("disconnect", () => {
       for (const boardId of [...joined.keys()]) void leave(boardId).catch(() => undefined);
     });
+  }
+
+  /** The board's comments changed (a `work.whiteboard.commented` / `comment_changed` event): everyone in its room reads them again. */
+  commentsChanged(boardId: string) {
+    this.io.to(room(boardId)).emit("wb:comments", { boardId });
   }
 
   /** Renews the drafts of boards someone still has open (the prune job calls this first; see Collab.renewOpen). */

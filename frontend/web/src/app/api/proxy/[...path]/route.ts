@@ -2,7 +2,7 @@ import { browserLocale, isLocale, LOCALE_COOKIE } from "@/lib/i18n/config";
 import { getWorkspaceLocale } from "@/lib/setup";
 import { NextResponse, type NextRequest } from "next/server";
 import { config } from "@/lib/config";
-import { forceRefresh, freshSession } from "@/lib/session";
+import { dropSessionsOf, forceRefresh, freshSession } from "@/lib/session";
 import { REQUEST_ID_HEADER, requestIdFrom } from "@/lib/request-id";
 import { clientIpFrom } from "@/lib/client-ip";
 import { hasDotSegment } from "@/lib/gateway-path";
@@ -60,6 +60,10 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
     upstream = await send(s.accessToken);
   }
   // Cache headers only when the module set them (a member's photo at a versioned URL); everything else stays uncached.
+  // Member erasure (identity/erasure.ts): the web's own copy of the person (name and email in their stored sessions)
+  // goes with it. Best effort: an erasure that succeeded is never reported as failed for this.
+  const erased = req.method === "POST" && upstream.ok ? /^identity\/members\/([^/]+)\/erase$/.exec(path.join("/")) : null;
+  if (erased) await dropSessionsOf(decodeURIComponent(erased[1]!)).catch(() => undefined);
   const pass = Object.fromEntries(["cache-control", "x-content-type-options"].flatMap((h) => (upstream.headers.get(h) ? [[h, upstream.headers.get(h)!]] : [])));
   // Server-Sent Events (Hỏi đáp's answer as it is written): no buffering by a proxy in front; the module's
   // "no-transform" keeps compression from holding pieces back.

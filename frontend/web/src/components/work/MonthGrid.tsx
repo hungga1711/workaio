@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useFormat, useLocale, useT } from "@/lib/i18n/client";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { cx } from "@/lib/ui";
+import { isWorkingDay } from "@/lib/work-week";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { isAllDay, addDays, at, calendarZone, parts } from "./calTime";
 import type { CalEvent } from "./types";
 import { toneOf } from "./calTone";
@@ -41,6 +43,7 @@ export function MonthGrid({
   const WEEKDAY = dateFormat(tag, { timeZone: calendarZone(), weekday: "short" });
   const { time } = useFormat();
   const t = useT();
+  const week = useWorkWeek();
   const [over, setOver] = useState<string | null>(null);
   const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   const todayKey = parts(new Date()).key;
@@ -87,14 +90,11 @@ export function MonthGrid({
                 setOver(null);
                 drop(k, ev.dataTransfer.getData("text/x-event"));
               }}
+              data-day={k}
+              data-day-off={!isWorkingDay(k, week) || undefined}
               className={cx(
                 "border-hairline min-h-[112px] min-w-0 cursor-cell border-b border-l p-1 first:border-l-0 [&:nth-child(7n+1)]:border-l-0",
-                !inMonth
-                  ? "bg-ground/60"
-                  : (() => {
-                      const wd = new Date(`${k}T12:00:00Z`).getUTCDay();
-                      return wd === 0 || wd === 6 ? "bg-hover/40" : null;
-                    })(),
+                !inMonth ? "bg-ground/60" : !isWorkingDay(k, week) && "bg-hover/40",
                 over === k && "bg-hover",
               )}
             >

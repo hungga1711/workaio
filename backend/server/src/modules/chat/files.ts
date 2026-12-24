@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { inlineSafe, newId, runWithContext, uploadRefusal, withTransaction, type Principal } from "@workaio/shared";
-import { logger, objectKey, type ObjectStorage } from "@workaio/service-kit";
+import { logger, objectKey, pageByKey, type ObjectStorage } from "@workaio/service-kit";
 import { assertCanRead, assertMember, Forbidden, Invalid, NotFound } from "./domain.js";
 
 const MAX_CHAT_FILE_BYTES = 50 * 1024 * 1024;
@@ -83,16 +83,24 @@ export async function chatDownloadUrl(c: PoolClient, storage: ObjectStorage, p: 
   return { url: await storage.presignGet(f.object_key, 60, f.name, inline && inlineSafe(f.content_type)), expiresIn: 60 };
 }
 
-/** Files shared in a channel, newest first (the channel's "Tệp" tab). */
-export async function channelFiles(c: PoolClient, p: Principal, channelId: string) {
+/**
+ * Files shared in a channel, newest first (the channel's "Tệp" tab), a page at a time: `after` is the `(time, id)`
+ * of the last file sent, `nextCursor` null on the last page.
+ */
+export async function channelFiles(c: PoolClient, p: Principal, channelId: string, size: number, after: [string | null, string | null]) {
   await assertCanRead(c, p, channelId);
-  return (
-    await c.query(
-      `SELECT f.id AS "fileId", f.name, f.content_type AS "contentType", f.size::int AS size, f.owner_id AS "ownerId", f.message_id AS "messageId", f.created_at AS "createdAt"
-      FROM chat_files f WHERE f.channel_id = $1 AND f.status = 'active' AND f.message_id IS NOT NULL ORDER BY f.created_at DESC LIMIT 200`,
-      [channelId],
+  const rows = (
+    await c.query<{ fileId: string; k: string }>(
+      `SELECT f.id AS "fileId", f.name, f.content_type AS "contentType", f.size::int AS size, f.owner_id AS "ownerId", f.message_id AS "messageId", f.created_at AS "createdAt",
+              f.created_at::text AS k
+      FROM chat_files f WHERE f.channel_id = $1 AND f.status = 'active' AND f.message_id IS NOT NULL
+       AND ($2::timestamptz IS NULL OR (f.created_at, f.id) < ($2::timestamptz, $3))
+      ORDER BY f.created_at DESC, f.id DESC LIMIT $4`,
+      [channelId, after[0], after[1], size + 1],
     )
   ).rows;
+  const page = pageByKey(rows, size, (r) => r.fileId);
+  return { files: page.items, nextCursor: page.nextCursor };
 }
 
 /** Never-confirmed uploads are removed from storage after 24 hours. */

@@ -1,6 +1,19 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, CreateBucketCommand } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+  CreateBucketCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import type { Readable } from "node:stream";
 import { join } from "node:path";
 import { isUlid } from "@workaio/shared";
 import { contentDisposition, LocalStorage } from "./local-storage.js";
@@ -15,7 +28,29 @@ export interface ObjectStorage {
   presignPut(key: string, contentType: string, contentLength: number, ttlSeconds: number): Promise<string>;
   presignGet(key: string, ttlSeconds: number, downloadName: string, inline?: boolean): Promise<string>;
   head(key: string): Promise<{ size: number; contentType: string } | null>;
+  /** A second object with the same bytes and type, made inside the store (a whiteboard image pasted on another board). */
+  copy(from: string, to: string): Promise<void>;
   delete(key: string): Promise<void>;
+}
+
+/**
+ * What the whole-workspace export and delete need of the store (platform module, Admin › Settings): every object,
+ * its bytes, a file put there by the server itself, and emptying it. Requests never use these: people's files move
+ * through the signed URLs above.
+ */
+export interface StoredObject {
+  key: string;
+  size: number;
+}
+export interface ArchiveStorage {
+  /** Every object whose key starts with `prefix` (all of them without one). */
+  list(prefix?: string): AsyncIterable<StoredObject>;
+  /** The object's bytes; null when it is gone. */
+  read(key: string): Promise<Readable | null>;
+  /** Stores a file from this server's disk under `key`. */
+  putFile(key: string, path: string, contentType: string): Promise<void>;
+  /** Deletes every object under `prefix` (the whole store without one). Returns how many. */
+  deleteAll(prefix?: string): Promise<number>;
 }
 
 /** Object keys are built server-side from validated ids only; never from client paths. */
@@ -32,7 +67,7 @@ export interface S3StorageConfig {
   secretAccessKey: string;
 }
 
-export class S3Storage implements ObjectStorage {
+export class S3Storage implements ObjectStorage, ArchiveStorage {
   private readonly s3: S3Client;
 
   constructor(private readonly cfg: S3StorageConfig) {
@@ -80,8 +115,59 @@ export class S3Storage implements ObjectStorage {
     }
   }
 
+  async copy(from: string, to: string): Promise<void> {
+    await this.s3.send(new CopyObjectCommand({ Bucket: this.cfg.bucket, Key: to, CopySource: `${this.cfg.bucket}/${from}` }));
+  }
+
   async delete(key: string): Promise<void> {
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.cfg.bucket, Key: key }));
+  }
+
+  async *list(prefix = ""): AsyncIterable<StoredObject> {
+    let token: string | undefined;
+    do {
+      const r = await this.s3.send(new ListObjectsV2Command({ Bucket: this.cfg.bucket, ...(prefix ? { Prefix: prefix } : {}), ...(token ? { ContinuationToken: token } : {}) }));
+      for (const o of r.Contents ?? []) if (o.Key) yield { key: o.Key, size: o.Size ?? 0 };
+      token = r.IsTruncated ? r.NextContinuationToken : undefined;
+    } while (token);
+  }
+
+  async read(key: string): Promise<Readable | null> {
+    try {
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.cfg.bucket, Key: key }));
+      return (r.Body as Readable | undefined) ?? null;
+    } catch (e) {
+      const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status === 404) return null;
+      throw e;
+    }
+  }
+
+  async putFile(key: string, path: string, contentType: string): Promise<void> {
+    const { size } = await stat(path);
+    await this.s3.send(new PutObjectCommand({ Bucket: this.cfg.bucket, Key: key, Body: createReadStream(path), ContentType: contentType, ContentLength: size }));
+  }
+
+  async deleteAll(prefix = ""): Promise<number> {
+    let n = 0;
+    let batch: string[] = [];
+    const flush = async () => {
+      if (!batch.length) return;
+      // Quiet: only failures come back. One that the batch call refuses is deleted on its own (some stores lack it).
+      try {
+        await this.s3.send(new DeleteObjectsCommand({ Bucket: this.cfg.bucket, Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true } }));
+      } catch {
+        for (const k of batch) await this.delete(k);
+      }
+      n += batch.length;
+      batch = [];
+    };
+    for await (const o of this.list(prefix)) {
+      batch.push(o.key);
+      if (batch.length >= 500) await flush();
+    }
+    await flush();
+    return n;
   }
 }
 
@@ -99,7 +185,7 @@ export function storageDriver(vars: NodeJS.ProcessEnv = process.env): StorageDri
   return vars.NODE_ENV === "production" ? "local" : "s3";
 }
 
-export function storageFromEnv(env: (k: string, d?: string) => string): (S3Storage | LocalStorage) & ObjectStorage {
+export function storageFromEnv(env: (k: string, d?: string) => string): (S3Storage | LocalStorage) & ObjectStorage & ArchiveStorage {
   if (storageDriver() === "local") {
     return new LocalStorage({
       // The image's volume in production; a temp folder in development.

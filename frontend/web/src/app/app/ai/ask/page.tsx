@@ -1,3 +1,4 @@
+import { meAsMember } from "@/lib/all-members";
 import type { Metadata } from "next";
 import { gw } from "@/lib/gateway";
 import { getT } from "@/lib/i18n/server";
@@ -27,8 +28,9 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const [session, models, list, open, mine, flows, tools, access] = await Promise.all([
     freshSession(),
     gw<{ models: AssistantModel[] }>("/api/ai/assistant/models").catch(() => ({ models: [] as AssistantModel[] })),
-    gw<{ conversations: ConversationRow[]; policy: { detail: "topic" | "summary" } }>("/api/ai/assistant/conversations").catch(() => ({
+    gw<{ conversations: ConversationRow[]; nextCursor?: string | null; policy: { detail: "topic" | "summary" } }>("/api/ai/assistant/conversations").catch(() => ({
       conversations: [] as ConversationRow[],
+      nextCursor: null,
       policy: { detail: "summary" as const },
     })),
     c && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(c)
@@ -65,6 +67,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
       <AssistantView
         models={models.models}
         conversations={list.conversations}
+        nextCursor={list.nextCursor ?? null}
         current={open ? c! : null}
         initial={(open?.messages ?? []).map(({ toolCalls, sources, blocks, files, confirm, ...m }) => ({
           ...m,
@@ -91,8 +94,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
 
 /** Owners and admins see where to connect an AI. */
 async function isAdmin() {
-  const session = await freshSession();
-  const { members } = await gw<{ members: { userId: string; isOwner?: boolean; roles?: string[] }[] }>("/api/identity/members").catch(() => ({ members: [] }));
-  const me = members.find((m) => m.userId === session?.userId);
+  // Only the person asking is read, not the member list.
+  const me = await meAsMember().catch(() => null);
   return !!me && !!(me.isOwner || me.roles?.some((r) => r === "Owner" || r === "Admin"));
 }

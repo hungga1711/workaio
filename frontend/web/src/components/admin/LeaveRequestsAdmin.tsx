@@ -11,6 +11,9 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/bits";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { usePaged } from "@/components/ui/usePaged";
 import { AdminHeader } from "./AdminNav";
 
 export interface LeaveRequestRow {
@@ -42,12 +45,15 @@ const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
 
 /** Every leave request in the company, filtered by status, person, department and dates; decide with a note. */
 export function LeaveRequestsAdmin({
-  rows,
+  rows: firstPage,
+  nextCursor,
   types,
   departments,
   filter,
 }: {
+  /** The first page (pending first, then newest); the rest arrive as the reader scrolls. */
   rows: LeaveRequestRow[];
+  nextCursor: string | null;
   types: Record<string, string>;
   departments: { id: string; name: string }[];
   filter: RequestFilter;
@@ -61,6 +67,17 @@ export function LeaveRequestsAdmin({
   const [busy, setBusy] = useState(false);
   const [reminded, setReminded] = useState<Set<string>>(new Set());
   const today = new Date().toISOString().slice(0, 10);
+  const list = usePaged<LeaveRequestRow>({
+    initial: { items: firstPage, nextCursor },
+    fetchPage: async (cursor) => {
+      const q = new URLSearchParams([...(Object.entries(filter).filter(([, v]) => v) as [string, string][]), ["cursor", cursor]]);
+      const r = await api<{ requests: LeaveRequestRow[]; nextCursor: string | null }>(`employee/leave/requests?${q}`);
+      return { items: r.requests, nextCursor: r.nextCursor };
+    },
+    keyOf: (r) => r.id,
+    resetKey: firstPage,
+  });
+  const rows = list.items;
   const pending = rows.filter((r) => r.status === "pending");
   const waited = (r: LeaveRequestRow) => Math.floor((Date.now() - Date.parse(r.createdAt)) / 86400_000);
   // Approves the picked requests one by one (each goes through the same checks as a single decision) and says how many went through.
@@ -175,15 +192,12 @@ export function LeaveRequestsAdmin({
           onChange={(v) => go({ status: v })}
           options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))}
         />
-        <Picker
+        <PersonPicker
           variant="button"
           label={tx("admin.leaverequests.nguoi")}
           value={filter.userId}
           onChange={(v) => go({ userId: v })}
-          options={[
-            { value: "", label: tx("admin.leaverequests.moi_nguoi") },
-            ...dir.people.filter((p) => p.status !== "disabled").map((p) => ({ value: p.userId, label: p.displayName })),
-          ]}
+          lead={[{ value: "", label: tx("admin.leaverequests.moi_nguoi") }]}
         />
         <Picker
           variant="button"
@@ -282,6 +296,7 @@ export function LeaveRequestsAdmin({
               </tbody>
             </table>
           </div>
+          <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} />
         </>
       )}
       {deciding ? (

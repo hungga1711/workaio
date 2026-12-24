@@ -273,8 +273,15 @@ export interface WorkflowTemplate {
 /** waiting_input: the current AI step asked the people on the task something (docs/architecture/agent-questions.md). */
 /** paused: held by someone; the step in progress finishes, then it waits for Continue. */
 export type RunStatus = "queued" | "running" | "waiting_approval" | "waiting_input" | "paused" | "done" | "failed" | "cancelled";
+/** A rule stopped a step rather than an error: the company's data safety net refused what it would send (the kinds found). */
+export interface RunBlocked {
+  by: "safety";
+  kinds: string[];
+}
+
 export interface RunStep extends WorkflowStep {
   state: "pending" | "running" | "done" | "failed" | "waiting" | "skipped";
+  blocked?: RunBlocked;
   input?: string;
   output?: string;
   log?: string;
@@ -353,6 +360,8 @@ export interface Run {
   estimate?: Estimate | null;
   /** A failed run can be run again from the step that failed. */
   canRetry?: boolean;
+  /** A failed run that a rule stopped (not an error): which rule, at which step, what it found. */
+  blocked?: (RunBlocked & { step: string }) | null;
   /** The run waits for an approval that is the reader's to give (the step's `approver` rule, applied by the server). */
   canApprove?: boolean;
   host?: "person" | "company";
@@ -447,6 +456,8 @@ export interface AskThread {
     startedBy: string;
     /** Why a failed run stopped. */
     error?: string | null;
+    /** The rule that stopped it, when one did (the data safety net). */
+    blocked?: (RunBlocked & { step: string }) | null;
     /** An approval step also has what it is about (`review`, made by the step `reviewFrom`) and, once approved, the note given. */
     steps: {
       title: string;
@@ -501,6 +512,8 @@ export interface RecentRun {
   workflowName: string;
   runner: Runner;
   status: RunStatus;
+  /** A failed run that a rule stopped (the data safety net) rather than an error. */
+  blocked?: { by: "safety" } | null;
   currentStep: number;
   steps: Pick<RunStep, "title" | "kind" | "state" | "status" | "startedAt" | "finishedAt">[];
   environment?: EnvKind;
@@ -515,6 +528,9 @@ export interface WorkflowActivity {
   stats: { runs30d: number; done30d: number; failed30d: number; active: number; waiting: number; asking?: number; paused?: number };
   usage: Record<string, WorkflowUsage>;
   runs: RecentRun[];
+  /** `runs` is the latest few: true when there are more. `truncated`: the figures were counted over a bounded window of runs. */
+  runsTruncated?: boolean;
+  truncated?: boolean;
 }
 
 /** The stage a paused run holds before: the next one, or the one after a step still finishing. */

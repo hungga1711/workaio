@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import type { T } from "@/lib/i18n/core";
 import { useT, useFormat } from "@/lib/i18n/client";
@@ -11,6 +12,9 @@ import { btn, btnSm, cx, mono } from "@/lib/ui";
 interface Data {
   sessions: { id: string; ip: string; startedAt: string; lastSeenAt: string }[];
   history: { at: string; type: string; ip: string | null; error: string | null }[];
+  /** The lists are the devices signed in now and the latest sign-ins: true when there were more. */
+  sessionsTruncated?: boolean;
+  historyTruncated?: boolean;
 }
 const TYPE = (tx: T): Record<string, string> => ({
   LOGIN: tx("me.sessionspanel.dang_nhap"),
@@ -103,7 +107,7 @@ export function SessionsPanel() {
         <details className="text-sm">
           <summary className="cursor-pointer font-medium">{tx("me.sessionspanel.hoat_dong_dang_nhap")}</summary>
           <ul className="m-0 mt-2 grid list-none gap-1 p-0">
-            {d.history.slice(0, 15).map((h, i) => (
+            {d.history.map((h, i) => (
               <li key={i} className="flex gap-3">
                 <span className="text-ink-2 w-32 shrink-0">
                   {dayLabel(h.at)} {time(h.at)}
@@ -113,8 +117,10 @@ export function SessionsPanel() {
               </li>
             ))}
           </ul>
+          <CutNote cut={d.historyTruncated} count={d.history.length} className="mt-2" />
         </details>
       ) : null}
+      <CutNote cut={d.sessionsTruncated} count={d.sessions.length} />
     </div>
   );
 }

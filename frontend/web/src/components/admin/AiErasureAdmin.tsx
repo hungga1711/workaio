@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { IconTile } from "@/components/ui/Bento";
 import { TrashIcon } from "@/components/app/icons";
 import { useState } from "react";
@@ -22,7 +23,7 @@ export interface ErasureRequest {
  * Admin › AI: staff's requests to delete their AI Insights data (Của tôi › AI › Yêu cầu xoá). "Xoá dữ liệu" removes
  * that person's conversations, messages, warnings and views; the ai module logs it in ai_audit.
  */
-export function AiErasureAdmin({ requests: initial }: { requests: ErasureRequest[] }) {
+export function AiErasureAdmin({ requests: initial, truncated }: { requests: ErasureRequest[]; /** Older handled requests exist beyond the ones listed. */ truncated?: boolean }) {
   const t = useT();
   const { confirm, dialog } = useConfirm();
   const { ago } = useFormat();
@@ -81,6 +82,7 @@ export function AiErasureAdmin({ requests: initial }: { requests: ErasureRequest
             ))}
           </ul>
         )}
+        <CutNote cut={truncated} count={requests.length} />
         {error ? <p className="text-block m-0 text-xs">{t("aiInsights.failed")}</p> : null}
       </section>
     </>

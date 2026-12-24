@@ -13,7 +13,7 @@
   <a href="https://github.com/hungga1711/workaio/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/hungga1711/workaio?style=flat"></a>
   <a href="https://github.com/hungga1711/workaio/pkgs/container/workaio"><img alt="Docker image" src="https://img.shields.io/badge/ghcr.io-workaio-blue?logo=docker"></a>
   <br>
-  <a href="README.md">English</a> · <a href="README.zh.md">中文</a> · <a href="README.es.md">Español</a>
+  <a href="README.md">English</a>
 </p>
 
 Đội của bạn đã trả tiền cho ChatGPT hay Claude. Phần lớn thời gian nó nằm ở một tab trình duyệt, bên cạnh công việc. **Workaio đưa nó vào trong công việc:** bạn quyết định bước nào AI làm, giao trọn việc cho agent, và đọc kết quả từ chính các việc của mình thay vì đoán.
@@ -61,7 +61,7 @@ Một chỗ cho chính công việc, để AI có thứ thật mà làm.
 - **Không gì rời khỏi máy chủ của bạn.** Không telemetry, không cần tài khoản với chúng tôi. Một bản cài là một công ty.
 - **Lưới an toàn cho dữ liệu nhạy cảm.** Số giấy tờ, số thẻ, mật khẩu và từ khoá riêng của công ty được cảnh báo, che hoặc chặn trước khi tới AI.
 - **Không ai đọc prompt của ai.** Quản lý thấy AI được dùng thế nào và có giúp không, không bao giờ thấy nội dung.
-- **Giấy phép MIT.** Dùng, sửa, host cho người khác đều được. English, Tiếng Việt, 中文, Español.
+- **Giấy phép MIT.** Dùng, sửa, host cho người khác đều được. English và Tiếng Việt.
 
 <a name="install"></a>
 

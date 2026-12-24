@@ -29,10 +29,19 @@ export default async function AgentsPage() {
       gw<{ permissions: string[]; scopes: string[] }>("/api/identity/permissions"),
       gw<{
         deniedToolCalls: { tool: string; actorId: string; agentId: string | null; reason: string; at: string }[];
+        deniedTruncated?: boolean;
         byAgent: { agentId: string; tokens: number; calls: number }[];
       }>("/api/ai/usage").catch(() => null),
     ]),
   );
   if ("denied" in r) return r.denied;
-  return <AgentsAdmin agents={r.data[0].agents} catalog={r.data[1]} denied={r.data[2]?.deniedToolCalls ?? null} usage={r.data[2]?.byAgent ?? []} />;
+  return (
+    <AgentsAdmin
+      agents={r.data[0].agents}
+      catalog={r.data[1]}
+      denied={r.data[2]?.deniedToolCalls ?? null}
+      deniedTruncated={r.data[2]?.deniedTruncated}
+      usage={r.data[2]?.byAgent ?? []}
+    />
+  );
 }

@@ -18,19 +18,23 @@ import { CURRENCIES } from "@/lib/money";
 import { AdminHeader } from "./AdminNav";
 import { adminCard } from "./AdminBits";
 import { IconTile, type Tone } from "@/components/ui/Bento";
-import { GlobeIcon, HashIcon, SendIcon, SettingsIcon, StarIcon } from "@/components/app/icons";
+import { DownloadIcon, GlobeIcon, HashIcon, SendIcon, SettingsIcon, StarIcon } from "@/components/app/icons";
 import dynamic from "next/dynamic";
+import type { WorkspaceExport } from "./WorkspaceDataAdmin";
 
 // Below the fold or rarely used: their own chunks.
 const EmailSettings = dynamic(() => import("./EmailSettings").then((m) => m.EmailSettings));
 const LogoUpload = dynamic(() => import("./LogoUpload").then((m) => m.LogoUpload));
+// The owner's two: taking everything out, and deleting the workspace. Nobody else is sent this code's data.
+const WorkspaceExportPanel = dynamic(() => import("./WorkspaceDataAdmin").then((m) => m.WorkspaceExportPanel));
+const WorkspaceDeleteZone = dynamic(() => import("./WorkspaceDataAdmin").then((m) => m.WorkspaceDeleteZone));
 
 export interface WsConfig {
   features: { attendance: boolean; customWorkflow: boolean; ai?: { assistant: boolean; monitoring: boolean } };
   home: { sections: { announcements: boolean; attendance: boolean } };
   branding: { displayName: string; primaryColor: string; logoUrl: string | null };
   codeFormats: { task: string; project: string; document: string; employee: string; request: string; meeting: string; whiteboard: string };
-  locale: "vi" | "en" | "zh" | "es";
+  locale: "vi" | "en";
   timezone: string;
   /** ISO 4217, for approval amounts and AI budgets shown in money. */
   currency: string;
@@ -47,7 +51,16 @@ const codeExample = (pattern: string) =>
     .replace(/\{yyyy\}/g, String(new Date().getFullYear()))
     .replace(/\{id10\}/g, "01M6A2B3C4");
 
-export function SettingsAdmin({ version, config }: { version: number; config: WsConfig }) {
+export function SettingsAdmin({
+  version,
+  config,
+  ownerData,
+}: {
+  version: number;
+  config: WsConfig;
+  /** Only for the workspace's owner: the saved name and the latest whole-workspace export (null: none yet). */
+  ownerData?: { name: string; export: WorkspaceExport | null } | undefined;
+}) {
   const tx = useT();
   const hasTime = useFeature("time");
   const locale = useLocale();
@@ -214,8 +227,6 @@ export function SettingsAdmin({ version, config }: { version: number; config: Ws
               options={[
                 { value: "en", label: "English" },
                 { value: "vi", label: "Tiếng Việt" },
-                { value: "zh", label: "中文 (简体)" },
-                { value: "es", label: "Español" },
               ]}
             />
             <div className="grid min-w-0 content-start gap-1.5">
@@ -244,7 +255,13 @@ export function SettingsAdmin({ version, config }: { version: number; config: Ws
             />
           </div>
         </Setting>
+        {ownerData ? (
+          <Setting id="f-export" title={tx("admin.workspaceData.exportTitle")} desc={tx("admin.workspaceData.exportDesc")} icon={<DownloadIcon />} tone="violet">
+            <WorkspaceExportPanel initial={ownerData.export} />
+          </Setting>
+        ) : null}
       </div>
+      {ownerData ? <WorkspaceDeleteZone name={ownerData.name} /> : null}
     </>
   );
 }

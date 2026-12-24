@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { decodeKeyCursor, encodeKeyCursor } from "@workaio/service-kit";
 import { z } from "zod";
 import { Forbidden, Invalid, NotFound } from "../domain.js";
 
@@ -22,6 +23,26 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
     if (e instanceof Invalid) throw new BadRequestException(e.message);
     throw e;
   }
+}
+
+/** Rows per page of the cross-channel lists (saved, mentions, threads): 50 unless asked, 100 at most. */
+export const pageSize = (limit: string | undefined) => Math.min(Math.max(Number(limit ?? 50) || 50, 1), 100);
+
+/** A `(time, id)` keyset cursor as sent by a client: `[null, null]` for the first page, 400 when it is not one of ours. */
+export function timeCursor(cursor: string | undefined): [string | null, string | null] {
+  if (!cursor) return [null, null];
+  const [at, id] = decodeKeyCursor(cursor, 2);
+  if (typeof at !== "string" || typeof id !== "string" || Number.isNaN(Date.parse(at))) throw new BadRequestException("bad cursor");
+  return [at, id];
+}
+
+/**
+ * The cursor that continues after message `id` in a list ordered by one of its timestamps. Read as text: the
+ * column holds microseconds, a JavaScript date only milliseconds, and a rounded key would skip or repeat rows.
+ */
+export async function keyAfter(c: import("pg").PoolClient, column: "created_at" | "last_reply_at", id: string): Promise<string | null> {
+  const at = (await c.query<{ at: string | null }>(`SELECT ${column}::text AS at FROM messages WHERE id = $1`, [id])).rows[0]?.at;
+  return at ? encodeKeyCursor(at, id) : null;
 }
 
 export const attachment = z.object({

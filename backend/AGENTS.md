@@ -64,6 +64,7 @@ backend/
    `Forbidden`, `Invalid`, `Conflict` (mapped to HTTP by the controller's `guard`).
 6. **Migrations** are forward-only, idempotent where possible (`IF NOT EXISTS`).
 7. **AI** goes through the ai module only (`meteredGenerate` → `WorkspaceGateway`); no other module calls a model vendor directly.
+   `meteredGenerate` needs the request's `safetyNet(origin, presence)` (`ai/safety-net.ts`): make one where the request starts, pass it to every model call of that request, and return `safety.answer()` with the result. What `meteredGenerate` returns has been through the net too (masked under `redact` and `block`): store and show that, never a backend's raw answer. Text a person wrote goes outside `untrusted(...)`; workspace content goes inside.
 8. **Periodic jobs** go through `scheduleJob(name, everyMs, fn, { pool })` in the module's `start.ts`: one replica runs a job at
    a time (Postgres advisory lock), with its own request id and error handling. Never a bare `setInterval`.
 9. **No AI required.** Endpoints that need a model return 503 `ai_not_configured` when none is connected (`server/src/modules/ai/status.ts`).
@@ -72,6 +73,10 @@ backend/
     `packages/shared/src/deploy-features.ts`, platform publishes them in the workspace's `features`, and the gateway
     answers 404 for their routes (`DEPLOY_ROUTES` in `gateway.ts`: add a new feature route there). A module asks
     `featureDisabled("time")` before scheduling a job that only serves that feature.
+11. **Working days** come from the company's work week (employee settings), never from "Saturday and Sunday":
+    `packages/shared/src/work-week.ts` (`isWorkingDay`, `countWorkingDays`, `nextWorkingDay`, `lastWorkingWeekday`).
+    Employee owns it; work keeps a copy (`workspaceWorkWeek`, from `employee.settings.work_week_changed.v1`); ai reads it
+    through `workWeekFor` (`ai/work-week.ts`).
 
 ## Adding an endpoint (checklist)
 
@@ -89,5 +94,4 @@ pnpm build:packages                                  # after changing backend/pa
 pnpm --filter @workaio/server typecheck
 pnpm --filter @workaio/server test        # needs `pnpm infra:up`; runs on workaio_test, some tests need `pnpm test:server`
 pnpm --filter @workaio/server exec vitest run test/work   # one module's tests
-sh tooling/scripts/new-module.sh <module>            # scaffold a module
 ```

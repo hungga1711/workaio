@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { needsWeb, outsideUrls, webNeed } from "./web-need.js";
 
 describe("webNeed", () => {
-  it("asks for a web search in vi (with and without accents), en, zh, es", () => {
+  it("asks for a web search in vi (with and without accents) and en", () => {
     for (const q of [
       "Tìm trên mạng: Next.js 15 có gì mới?",
       "tim tren mang gia vang hom nay",
@@ -10,8 +10,6 @@ describe("webNeed", () => {
       "Đối thủ của mình đang làm gì?",
       "Search the web for the latest React release",
       "What do our competitors charge?",
-      "搜索一下最新的新闻",
-      "Buscar en internet el precio actual del cobre",
     ])
       expect(webNeed(q).search, q).toBe(true);
   });

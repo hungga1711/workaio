@@ -5,7 +5,7 @@ import { EventBus, indexDocs, migrate, publishEvents, searchPool, type EventCons
 import { startIndexer } from "../../src/modules/search/indexer.js";
 import { reindex, type FetchPage } from "../../src/modules/search/reindex.js";
 
-const pool = searchPool("postgres://workspace_search:app_pw@localhost:5432/workaio_test");
+const pool = searchPool(`postgres://workspace_search:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`);
 const bus = new EventBus();
 bus.start();
 const until = async (pred: () => Promise<boolean>, ms = 60_000) => {
@@ -20,7 +20,11 @@ const exists = (type: string, id: string) =>
   tx(async (c) => (await c.query("SELECT 1 FROM search_documents WHERE entity_type = $1 AND entity_id = $2", [type, id])).rowCount === 1);
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/search", import.meta.url)), "search");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/search", import.meta.url)),
+    "search",
+  );
 });
 
 const task = (taskId: string, title: string) => ({

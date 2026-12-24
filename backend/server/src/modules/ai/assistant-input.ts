@@ -127,8 +127,8 @@ export function filesBlock(files: { name: string; kind: string; text: string }[]
     .join("\n\n");
 }
 
-export const imagesOf = (files: { kind: string; contentType: string; data: Buffer | null }[]): ModelImage[] =>
-  files.filter((f) => f.kind === "image" && f.data).map((f) => ({ mediaType: f.contentType, data: f.data!.toString("base64") }));
+export const imagesOf = (files: { name?: string; kind: string; contentType: string; data: Buffer | null }[]): ModelImage[] =>
+  files.filter((f) => f.kind === "image" && f.data).map((f) => ({ mediaType: f.contentType, data: f.data!.toString("base64"), ...(f.name ? { name: f.name } : {}) }));
 
 /** The text of each @-pointed record, read as the asker; one the person cannot open (or that is gone) is left out. */
 export async function refsBlock(d: Deps, p: Principal, refs: Ref[], lang: "en" | "vi"): Promise<string> {

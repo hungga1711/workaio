@@ -23,7 +23,7 @@ export default async function LeaveRequestsPage({ searchParams }: { searchParams
   const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);
   const r = await adminLoad(() =>
     Promise.all([
-      gw<{ requests: LeaveRequestRow[] }>(`/api/employee/leave/requests?${q}`),
+      gw<{ requests: LeaveRequestRow[]; nextCursor?: string | null }>(`/api/employee/leave/requests?${q}`),
       // Types only turn codes into names here; the requests stand without them (showing the code).
       gw<{ types: LeaveType[] }>("/api/employee/leave/types").catch(() => ({ types: [] as LeaveType[] })),
       gw<{ departments: { id: string; name: string }[] }>("/api/employee/departments").catch(() => ({ departments: [] })),
@@ -31,5 +31,14 @@ export default async function LeaveRequestsPage({ searchParams }: { searchParams
   );
   if ("denied" in r) return r.denied;
   const [requests, types, departments] = r.data;
-  return <LeaveRequestsAdmin key={q.toString()} rows={requests.requests} types={leaveTypeLabels(types.types, locale)} departments={departments.departments} filter={filter} />;
+  return (
+    <LeaveRequestsAdmin
+      key={q.toString()}
+      rows={requests.requests}
+      nextCursor={requests.nextCursor ?? null}
+      types={leaveTypeLabels(types.types, locale)}
+      departments={departments.departments}
+      filter={filter}
+    />
+  );
 }

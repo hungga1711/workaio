@@ -8,13 +8,15 @@ import { COUNTRY_RULES, regionName, type Country } from "@/lib/country";
 import { Checkbox } from "@/components/ui/Checkbox";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { btn, btnPrimary, btnSm, control, cx, table, tableScroll } from "@/lib/ui";
 import { Segmented } from "@/components/ui/Segmented";
 import { AdminHeader } from "./AdminNav";
 import { LeaveTypesPolicy } from "./LeaveTypesPolicy";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { usePaged } from "@/components/ui/usePaged";
 import type { EmployeeSettings, LeaveType } from "./people-settings";
 
 export interface BalanceRow {
@@ -32,7 +34,9 @@ export function LeaveAdmin({
   year,
   type,
   types,
-  rows,
+  rows: firstPage,
+  nextCursor,
+  missing: missingAll,
   leaveTypes,
   settings,
   country = null,
@@ -40,7 +44,11 @@ export function LeaveAdmin({
   year: number;
   type: string;
   types: Record<string, string>;
+  /** The first page (by name); the rest arrive as the reader scrolls. */
   rows: BalanceRow[];
+  nextCursor: string | null;
+  /** People with no balance for this year and type in the whole company, not only on the pages loaded. */
+  missing: number;
   leaveTypes: LeaveType[];
   /** Null when the leave policy did not load: the grant form starts unticked and the policy section offers a retry. */
   settings: EmployeeSettings | null;
@@ -58,7 +66,20 @@ export function LeaveAdmin({
   const [carry, setCarry] = useState("0");
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const [edit, setEdit] = useState<{ userId: string; value: string } | null>(null);
-  const missing = rows.filter((r) => r.entitled === null).length;
+  const list = usePaged<BalanceRow>({
+    initial: { items: firstPage, nextCursor },
+    fetchPage: async (cursor) => {
+      const r = await api<{ employees: BalanceRow[]; nextCursor: string | null }>(
+        `employee/leave/balances?year=${year}&type=${encodeURIComponent(type)}&cursor=${encodeURIComponent(cursor)}`,
+      );
+      return { items: r.employees, nextCursor: r.nextCursor };
+    },
+    keyOf: (r) => r.userId,
+    resetKey: firstPage,
+  });
+  const rows = list.items;
+  const [missing, setMissing] = useState(missingAll);
+  useEffect(() => setMissing(missingAll), [missingAll, firstPage]);
   const grant = async () => {
     setMsg(null);
     try {
@@ -75,9 +96,12 @@ export function LeaveAdmin({
   const saveOne = async () => {
     if (!edit) return;
     try {
-      await api(`employee/leave/balances/${edit.userId}`, { method: "PUT", body: { type, year, entitledDays: Number(edit.value) } });
+      const entitled = Number(edit.value);
+      await api(`employee/leave/balances/${edit.userId}`, { method: "PUT", body: { type, year, entitledDays: entitled } });
+      // Patched in place: reading the page again would drop the rows already scrolled to.
+      if (rows.some((r) => r.userId === edit.userId && r.entitled === null)) setMissing((n) => Math.max(0, n - 1));
+      list.setItems((have) => have.map((r) => (r.userId === edit.userId ? { ...r, entitled } : r)));
       setEdit(null);
-      router.refresh();
     } catch (e) {
       setMsg({
         tone: "err",
@@ -230,6 +254,7 @@ export function LeaveAdmin({
           </tbody>
         </table>
       </div>
+      <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} />
       <div className="mt-6">{settings ? <LeaveTypesPolicy types={leaveTypes} settings={settings} /> : <LoadFailed />}</div>
     </>
   );

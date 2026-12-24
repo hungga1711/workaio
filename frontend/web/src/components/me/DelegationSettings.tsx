@@ -4,7 +4,7 @@ import { useT } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { Avatar, useDirectory } from "@/lib/people";
-import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { DateField } from "@/components/ui/DateField";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { btn, btnPrimary, cx } from "@/lib/ui";
@@ -74,14 +74,15 @@ export function DelegationSettings() {
         <>
           <p className="text-ink-2 m-0">{tx("me.delegationsettings.khi_di_cong_tac")}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <Picker
+            <PersonPicker
               variant="button"
               className="max-sm:w-full"
               label={tx("me.delegationsettings.nguoi_duyet_thay")}
               placeholder={tx("me.delegationsettings.chon_nguoi_duyet_thay")}
               value={delegate}
               onChange={setDelegate}
-              options={dir.people.filter((x) => x.userId !== dir.me).map((x) => ({ value: x.userId, label: x.displayName, icon: <Avatar id={x.userId} size="xs" /> }))}
+              include={(x) => x.userId !== dir.me}
+              option={(x) => ({ value: x.userId, label: x.displayName, icon: <Avatar id={x.userId} size="xs" /> })}
             />
             <span className="text-ink-2" aria-hidden="true">
               {tx("me.delegationsettings.den_het")}

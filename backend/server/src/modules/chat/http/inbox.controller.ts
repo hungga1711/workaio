@@ -1,12 +1,12 @@
-import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, Req } from "@nestjs/common";
 import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
-import { assertMember, selectMessages } from "../domain.js";
+import { assertMember, Forbidden, selectMessages } from "../domain.js";
 
 import { ChatControllerBase } from "./base.controller.js";
-import { channelNames, guard } from "./common.js";
+import { channelNames, guard, keyAfter, pageSize, timeCursor } from "./common.js";
 
 /** Read state and the cross-channel views: threads I follow, mentions, mark read / unread. */
 @Controller()
@@ -25,6 +25,8 @@ export class InboxController extends ChatControllerBase {
          RETURNING cm.last_read_seq, ch.last_seq`,
           [id, p.id, b.seq],
         );
+        // Removed from the channel between the check above and this statement.
+        if (!u.rows[0]) throw new Forbidden("not a member of this channel");
         const kind = (await c.query<{ kind: string }>("SELECT kind FROM channels WHERE id = $1", [id])).rows[0]?.kind;
         return { lastReadSeq: Number(u.rows[0]!.last_read_seq), unread: Number(u.rows[0]!.last_seq) - Number(u.rows[0]!.last_read_seq), direct: kind === "dm" || kind === "group" };
       }),
@@ -51,6 +53,7 @@ export class InboxController extends ChatControllerBase {
          RETURNING cm.last_read_seq, ch.last_seq`,
           [id, p.id, b.seq],
         );
+        if (!u.rows[0]) throw new Forbidden("not a member of this channel");
         return { lastReadSeq: Number(u.rows[0]!.last_read_seq), unread: Number(u.rows[0]!.last_seq) - Number(u.rows[0]!.last_read_seq) };
       }),
     );
@@ -58,21 +61,29 @@ export class InboxController extends ChatControllerBase {
     return r;
   }
 
-  /** Threads the caller started or replied to, most recent reply first, with where they live. */
+  /**
+   * Threads the caller started or replied to, most recent reply first, with where they live. A page at a time:
+   * `cursor` is the previous page's `nextCursor`.
+   */
   @Get("threads")
-  async threads(@Req() req: Request) {
+  async threads(@Req() req: Request, @Query("cursor") cursor?: string, @Query("limit") limit?: string) {
     const p = requirePrincipal(req);
     assertAllowed(p, "message.read");
+    const n = pageSize(limit);
+    const [at, lastId] = timeCursor(cursor);
     return withTransaction(this.pool, async (c) => {
-      const roots = await selectMessages(
+      const found = await selectMessages(
         c,
         `m.reply_count > 0 AND m.deleted_at IS NULL AND (m.author_id = $1 OR EXISTS (SELECT 1 FROM messages r WHERE r.thread_root_id = m.id AND r.author_id = $1))
-           AND EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = m.channel_id AND cm.user_id = $1)`,
-        [p.id],
+           AND EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = m.channel_id AND cm.user_id = $1)
+           AND ($2::timestamptz IS NULL OR (m.last_reply_at, m.id) < ($2::timestamptz, $3::text))`,
+        [p.id, at, lastId],
         p.id,
-        "m.last_reply_at DESC NULLS LAST",
-        50,
+        "m.last_reply_at DESC NULLS LAST, m.id DESC",
+        n + 1,
       );
+      const roots = found.slice(0, n);
+      const nextCursor = found.length > n ? await keyAfter(c, "last_reply_at", roots.at(-1)!.id) : null;
       const last = roots.length
         ? (
             await c.query(
@@ -98,27 +109,35 @@ export class InboxController extends ChatControllerBase {
           lastReply: last.find((l) => l.rootId === r.id) ?? null,
           participants: participants.find((x) => x.rootId === r.id)?.ids ?? [],
         })),
+        nextCursor,
       };
     });
   }
 
-  /** Messages (including thread replies) that mention the caller, newest first. */
+  /** Messages (including thread replies) that mention the caller, newest first, a page at a time (`cursor`). */
   @Get("mentions")
-  async mentions(@Req() req: Request) {
+  async mentions(@Req() req: Request, @Query("cursor") cursor?: string, @Query("limit") limit?: string) {
     const p = requirePrincipal(req);
     assertAllowed(p, "message.read");
+    const n = pageSize(limit);
+    const [at, last] = timeCursor(cursor);
     return withTransaction(this.pool, async (c) => {
-      const rows = await selectMessages(
+      const found = await selectMessages(
         c,
         // `@>` (not `= ANY`) so the GIN index on mentions is used; `= ANY` scans every message of the workspace.
-        `m.mentions @> ARRAY[$1]::text[] AND m.deleted_at IS NULL AND EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = m.channel_id AND cm.user_id = $1)`,
-        [p.id],
+        `m.mentions @> ARRAY[$1]::text[] AND m.deleted_at IS NULL AND EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = m.channel_id AND cm.user_id = $1)
+           AND ($2::timestamptz IS NULL OR (m.created_at, m.id) < ($2::timestamptz, $3::text))`,
+        [p.id, at, last],
         p.id,
-        "m.created_at DESC",
-        100,
+        "m.created_at DESC, m.id DESC",
+        n + 1,
       );
+      const rows = found.slice(0, n);
       const names = await channelNames(c, [...new Set(rows.map((r) => r.channelId))], p.id);
-      return { messages: rows.map((m) => ({ ...m, channel: names[m.channelId] ?? null })) };
+      return {
+        messages: rows.map((m) => ({ ...m, channel: names[m.channelId] ?? null })),
+        nextCursor: found.length > n ? await keyAfter(c, "created_at", rows.at(-1)!.id) : null,
+      };
     });
   }
 

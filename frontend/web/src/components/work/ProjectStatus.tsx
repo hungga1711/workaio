@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { sensitiveBlocked } from "@/lib/ai-spend";
 import { api } from "@/lib/client";
 import { useAiEnabled } from "@/lib/ai-context";
 import { useFormat, useT } from "@/lib/i18n/client";
@@ -109,8 +110,8 @@ export function ProjectStatus({ projectId, projectName, flow }: { projectId: str
       setSuggested(true);
       // A first guess at the health call from the numbers; the person changes it if they know better.
       setHealth(flow.now.overdue > 2 || flow.now.stuck > 2 ? "at_risk" : "on_track");
-    } catch {
-      setError(t("projectOverview.suggestFailed"));
+    } catch (e) {
+      setError(sensitiveBlocked(t, e) ?? t("projectOverview.suggestFailed"));
     } finally {
       setBusy(null);
     }

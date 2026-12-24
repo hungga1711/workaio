@@ -1,13 +1,11 @@
 /** Days of a period, and who was in, late, away or absent: the pure part of GET attendance/summary. */
+import { workingDayList as daysWorked } from "@workaio/shared";
 
 /** Working days in [start, end] as YYYY-MM-DD: the work week (ISO weekdays) minus holidays. */
 export function workingDayList(start: string, end: string, holidays: ReadonlySet<string>, workWeek: readonly number[]): string[] {
-  const out: string[] = [];
-  for (let d = new Date(`${start}T00:00:00Z`), n = 0; d <= new Date(`${end}T00:00:00Z`) && n < 400; d.setUTCDate(d.getUTCDate() + 1), n++) {
-    const day = d.toISOString().slice(0, 10);
-    if (workWeek.includes(d.getUTCDay() || 7) && !holidays.has(day)) out.push(day);
-  }
-  return out;
+  // At most 400 days, whatever range was asked for.
+  const cap = new Date(Date.parse(`${start}T00:00:00Z`) + 399 * 86400_000).toISOString().slice(0, 10);
+  return daysWorked(start, end < cap ? end : cap, workWeek, holidays);
 }
 
 /** Each day of approved leave that falls in the list, from [start, end] ranges. */

@@ -1,3 +1,4 @@
+import { allMembers } from "@/lib/all-members";
 import { config } from "@/lib/config";
 import { gw, GatewayError } from "@/lib/gateway";
 import { getT } from "@/lib/i18n/server";
@@ -23,8 +24,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ channel
     if (e instanceof GatewayError && (e.status === 403 || e.status === 404)) return new Response(tx("chat.details.exportDenied"), { status: e.status });
     throw e;
   }
-  const members = await gw<{ members: { userId: string; displayName: string; email: string }[] }>("/api/identity/members").catch(() => ({ members: [] }));
-  const people = Object.fromEntries(members.members.map((m) => [m.userId, { name: m.displayName, email: m.email }]));
+  // Every member (read to the last page): an author on a later page still gets their name in the file.
+  const members = await allMembers().catch(() => []);
+  const people = Object.fromEntries(members.map((m) => [m.userId, { name: m.displayName, email: m.email }]));
   const origin = config.appUrl.replace(/\/$/, "");
   const line = (m: Page["messages"][number]) =>
     JSON.stringify({

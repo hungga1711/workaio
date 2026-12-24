@@ -24,8 +24,9 @@ import {
   type DropAnimation,
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import Link from "next/link";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/client";
 import { Avatar, useDirectory } from "@/lib/people";
@@ -39,7 +40,9 @@ import { Picker } from "@/components/ui/Picker";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { PopoverRow, SearchToggle, ToolbarPopover } from "./ToolbarPopover";
 import type { Project } from "./types";
+import { patchBoard, useTaskChanged } from "./taskChanges";
 import { taskHref } from "@/lib/links";
+import { appendPage } from "@/lib/paged";
 import { useRouter } from "next/navigation";
 import { TaskStatusPill } from "./TaskStatusPill";
 
@@ -229,7 +232,16 @@ const CardBody = memo(function CardBody({ t, lifted = false, compact = false }: 
   );
 });
 
-const SortableCard = memo(function SortableCard({ t, locked, compact }: { t: Card; locked: boolean; compact: boolean }) {
+/** Where a card sits in a windowed column: its place in the whole list (for the measure and for screen readers). */
+interface Slot {
+  index: number;
+  of: number;
+  measure: (node: Element | null) => void;
+  /** Set for the one card kept mounted outside the window (the card being dragged): its offset in the column. */
+  top?: number;
+}
+
+const SortableCard = memo(function SortableCard({ t, locked, compact, slot }: { t: Card; locked: boolean; compact: boolean; slot?: Slot }) {
   const router = useRouter();
   // The card holds links (the task, its assignee), so it is a focusable list item, not a button: Space picks it up
   // (the KeyboardSensor starts on Space only), Enter opens the task.
@@ -237,8 +249,14 @@ const SortableCard = memo(function SortableCard({ t, locked, compact }: { t: Car
   const { role: _role, "aria-roledescription": _desc, ...keyAttrs } = attributes;
   return (
     <li
-      ref={setNodeRef}
+      ref={(n) => {
+        setNodeRef(n);
+        slot?.measure(n);
+      }}
       data-card
+      data-index={slot?.index}
+      aria-posinset={slot ? slot.index + 1 : undefined}
+      aria-setsize={slot?.of}
       {...keyAttrs}
       {...listeners}
       onKeyDown={(e) => {
@@ -249,9 +267,14 @@ const SortableCard = memo(function SortableCard({ t, locked, compact }: { t: Car
         }
         listeners?.onKeyDown?.(e);
       }}
-      style={{ transform: transform ? `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)` : undefined, transition }}
+      style={{
+        transform: transform ? `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)` : undefined,
+        transition,
+        ...(slot?.top !== undefined ? { top: slot.top } : {}),
+      }}
       className={cx(
-        "focus-visible:ring-brand-text group relative min-w-0 rounded-xl outline-none focus-visible:ring-2",
+        "focus-visible:ring-brand-text group min-w-0 rounded-xl outline-none focus-visible:ring-2",
+        slot?.top !== undefined ? "absolute inset-x-0.5" : "relative",
         locked ? "cursor-default" : "cursor-grab touch-manipulation",
       )}
     >
@@ -264,11 +287,91 @@ const SortableCard = memo(function SortableCard({ t, locked, compact }: { t: Car
   );
 });
 
+/** A column this long draws only the cards near what is on screen (WindowedCards); shorter ones draw every card. */
+const WINDOW_FROM = 100;
+const wideQuery = "(min-width: 768px)";
+const subscribeWide = (onChange: () => void) => {
+  const mq = window.matchMedia(wideQuery);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
+/** md and up, where a column scrolls its own cards (on a phone the page scrolls, and the column is as tall as its cards). */
+const useWide = () =>
+  useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(wideQuery).matches,
+    () => true,
+  );
+
+/**
+ * The cards of a long column, windowed: only those in view (and a few around them) are in the page, with a spacer
+ * above and below standing in for the rest, so a column of thousands scrolls and drags like one of twenty. The
+ * cards stay in normal flow (the spacers are list items the size of what they replace), so the sortable list's
+ * measurements, Tab order and the "show more" row under them are what they are in a short column.
+ *
+ * The card being dragged stays mounted wherever the window goes (out of flow, at its own offset): its slot is where
+ * focus returns after a keyboard move. Each card says its place in the whole list (aria-posinset/setsize).
+ */
+function WindowedCards({
+  cards,
+  locked,
+  compact,
+  scroller,
+  activeId,
+}: {
+  cards: Card[];
+  locked: boolean;
+  compact: boolean;
+  scroller: React.RefObject<HTMLUListElement | null>;
+  activeId: string | null;
+}) {
+  const gap = compact ? 4 : 8;
+  const activeIndex = activeId ? cards.findIndex((c) => c.id === activeId) : -1;
+  const keep = useRef(activeIndex);
+  keep.current = activeIndex;
+  const v = useVirtualizer({
+    count: cards.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => (compact ? 40 : 92),
+    overscan: 8,
+    gap,
+    getItemKey: (i) => cards[i]?.id ?? i,
+    rangeExtractor: (range: Range) => {
+      const idx = defaultRangeExtractor(range);
+      const a = keep.current;
+      if (a < 0 || a >= range.count || idx.includes(a)) return idx;
+      return [...idx, a].sort((x, y) => x - y);
+    },
+  });
+  const all = v.getVirtualItems();
+  // The run of neighbours in flow; the dragged card, when the window has left it behind, is the one outside it.
+  const flow = all.filter((it, i) => it.index !== activeIndex || all[i - 1]?.index === it.index - 1 || all[i + 1]?.index === it.index + 1);
+  const away = all.find((it) => !flow.includes(it));
+  const before = flow[0]?.start ?? 0;
+  const after = flow.length ? v.getTotalSize() - flow[flow.length - 1]!.end : 0;
+  const slot = (index: number, top?: number): Slot => ({ index, of: cards.length, measure: v.measureElement, ...(top !== undefined ? { top } : {}) });
+  return (
+    <>
+      {/* The list's own gap follows each spacer, so a spacer is the space it stands for less one gap. */}
+      {before > gap ? <li aria-hidden="true" data-spacer style={{ height: before - gap }} /> : null}
+      {flow.map((it) => {
+        const t = cards[it.index];
+        return t ? <SortableCard key={t.id} t={t} locked={locked} compact={compact} slot={slot(it.index)} /> : null;
+      })}
+      {after > gap ? <li aria-hidden="true" data-spacer style={{ height: after - gap }} /> : null}
+      {away && cards[away.index] ? (
+        <SortableCard key={cards[away.index]!.id} t={cards[away.index]!} locked={locked} compact={compact} slot={slot(away.index, away.start + 2)} />
+      ) : null}
+    </>
+  );
+}
+
 function ColumnView({
   col,
   cards,
   locked,
   dragging,
+  activeId = null,
   target,
   onAdd,
   onWip,
@@ -289,6 +392,8 @@ function ColumnView({
   cards: Card[];
   locked: boolean;
   dragging: boolean;
+  /** The card being dragged (a long column keeps it mounted while its window moves). */
+  activeId?: string | null;
   target: boolean;
   onAdd: () => void;
   onWip?: () => void;
@@ -312,6 +417,10 @@ function ColumnView({
   onStartRename?: () => void;
 }) {
   const tx = useT();
+  const listRef = useRef<HTMLUListElement>(null);
+  const wide = useWide();
+  // Swimlanes and phones have no scrolling column to window (the page scrolls): they draw every loaded card.
+  const windowed = lane === undefined && wide && cards.length > WINDOW_FROM;
   const { setNodeRef } = useDroppable({ id: lane !== undefined ? `${colId(col)}:lane:${lane}` : colId(col), disabled: lane !== undefined });
   // Reorder by dragging the header (or its grip). Swimlanes repeat every column, so they never reorder.
   const sort = useSortable({
@@ -465,10 +574,16 @@ function ColumnView({
           </span>
         </header>
         <SortableContext items={cards.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-          <ul className={cx("m-0 grid min-h-0 flex-1 list-none content-start overflow-y-auto p-0.5", compact ? "gap-1" : "gap-2")}>
-            {cards.map((t) => (
-              <SortableCard key={t.id} t={t} locked={locked} compact={compact} />
-            ))}
+          <ul
+            ref={listRef}
+            data-windowed={windowed || undefined}
+            className={cx("relative m-0 grid min-h-0 flex-1 list-none content-start overflow-y-auto p-0.5", compact ? "gap-1" : "gap-2")}
+          >
+            {windowed ? (
+              <WindowedCards cards={cards} locked={locked} compact={compact} scroller={listRef} activeId={activeId} />
+            ) : (
+              cards.map((t) => <SortableCard key={t.id} t={t} locked={locked} compact={compact} />)
+            )}
             {more > 0 && onMore ? (
               <li>
                 <button
@@ -601,20 +716,29 @@ export default function Board({ initial, projects, lead, views }: { initial: Boa
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, f, doneDays]);
-  // A task edited in the peek dialog over this board calls router.refresh(): the server sends a new `initial`,
-  // and the cards must follow it (status → column, priority, assignee) instead of keeping the first render.
+  // A task saved in the peek dialog over this board: its card follows at once (status → column, priority, assignee)
+  // from the answer to that save, with no read of the board (taskChanges.ts).
+  useTaskChanged((t) => setCols((cur) => patchBoard(cur, t, initial.project.id)));
+  // When the peek closes after changes it calls router.refresh() once: the server sends a new `initial`, and the cards
+  // follow it instead of keeping what they showed.
   // With filters or a search on, `initial` is the unfiltered board, so ask again for the view on screen.
   const seen = useRef(initial);
+  const loaded = useRef(cols);
+  loaded.current = cols;
   useEffect(() => {
     if (seen.current === initial) return;
     seen.current = initial;
     const filtered = !!q.trim() || Object.values(f).some((v) => v !== undefined && v !== "") || doneDays !== 14;
-    if (!filtered) {
+    // Cards brought in by "show more" stay through a refresh (someone else's edit, a save in the peek): ask for as
+    // many as the longest column holds (the endpoint gives up to 500 a column).
+    const first = Math.max(0, ...initial.columns.map((c) => c.tasks.length));
+    const depth = Math.min(500, Math.max(0, ...loaded.current.map((c) => c.tasks.length)));
+    if (!filtered && depth <= first) {
       setCols(initial.columns);
       return;
     }
     let live = true;
-    api<BoardData>(query())
+    api<BoardData>(query(depth > first ? { limit: depth } : {}))
       .then((b) => live && setCols(b.columns))
       .catch(() => live && setMsg(tx("work.board.loadFailed")));
     return () => {
@@ -625,7 +749,7 @@ export default function Board({ initial, projects, lead, views }: { initial: Boa
   const loadMore = async (c: Column) => {
     const b = await api<BoardData>(query({ column: c.id, offset: c.tasks.length }));
     const more = b.columns[0]?.tasks ?? [];
-    setCols((cur) => cur.map((x) => (x.id === c.id ? { ...x, tasks: [...x.tasks, ...more.filter((m) => !x.tasks.some((t) => t.id === m.id))] } : x)));
+    setCols((cur) => cur.map((x) => (x.id === c.id ? { ...x, tasks: appendPage(x.tasks, more, (t) => t.id) } : x)));
   };
   // A filtered, re-sorted or grouped view is not the real order: dragging there would drop cards in surprising places.
   const filtering = Boolean(q || Object.values(f).some(Boolean)) || sort !== "rank" || look.group !== "none";
@@ -862,7 +986,9 @@ export default function Board({ initial, projects, lead, views }: { initial: Boa
     try {
       const saved = await api<Card>(`work/tasks/${id}/move`, {
         method: "POST",
-        body: { columnId: col.id, beforeId, afterId: beforeId ? null : afterId, expectedVersion: task.version },
+        // Both neighbours: with only the card below, the server ranks it anywhere above that card (half-way from
+        // the top of the column), which is not where it was dropped.
+        body: { columnId: col.id, beforeId, afterId, expectedVersion: task.version },
       });
       setCols((cur) => cur.map((c) => ({ ...c, tasks: c.tasks.map((t) => (t.id === saved.id ? { ...t, ...saved } : t)) })));
     } catch (err) {
@@ -1158,6 +1284,7 @@ export default function Board({ initial, projects, lead, views }: { initial: Boa
                   more={c.count - c.tasks.length}
                   onMore={() => void loadMore(c)}
                   dragging={cardDragging}
+                  activeId={cardDragging ? activeId : null}
                   target={cardDragging && overStatus === c.id}
                   onAdd={() => setAdding(c.id)}
                   menu={columnMenu(c)}

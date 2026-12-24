@@ -1,3 +1,4 @@
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -8,6 +9,7 @@ import { resetTestDatabase } from "../test-db.js";
 
 /** Sessions and sign-in history (auth_sessions, auth_events), scoped to the workspace. */
 const SECRET = "dev-internal-secret-change-me-32bytes!";
+const OWNER = process.env.OWNER_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`;
 const gateway: Principal = {
   type: "service",
   id: "gateway",
@@ -44,7 +46,11 @@ async function signIn(email: string, password: string) {
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate(
+    process.env.OWNER_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/identity", import.meta.url)),
+    "identity",
+  );
   app = await createIdentityApp(deps);
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
@@ -185,5 +191,121 @@ describe("security", () => {
     expect(r.members.find((m: { userId: string }) => m.userId === pending)).toMatchObject({ status: "invited", admin: false, lastSeenAt: null });
     expect(r.apiKeys.map((k: { name: string }) => k.name)).toContain("ERP");
     expect((await call(owner, "GET", "/security/sign-ins")).body.summary.activeUsers7d).toBe(1);
+  });
+
+  it("the sign-in log, the access review and the connection lists come a page at a time, to the end", async () => {
+    const email = `sec-g-${run}@example.com`;
+    const owner = await workspace("Sec G", email);
+    const db = new pg.Client(`${OWNER}?options=-c%20search_path%3Didentity`);
+    await db.connect();
+    try {
+      // Eleven sign-ins of the owner, three in the same microsecond, and two of a stranger's account.
+      await db.query("DELETE FROM auth_events");
+      for (let i = 0; i < 11; i++)
+        await db.query("INSERT INTO auth_events (at, type, user_id, email, ip) VALUES ($1, $2, $3, $4, '203.0.113.9')", [
+          i < 3 ? "2031-01-01T10:00:00.123456Z" : `2031-01-${String(i).padStart(2, "0")}T10:00:00Z`,
+          i === 5 ? "LOGIN_ERROR" : "LOGIN",
+          i === 5 ? null : owner.id,
+          i === 5 ? email.toUpperCase() : email,
+        ]);
+      for (let i = 0; i < 2; i++) await db.query("INSERT INTO auth_events (at, type, user_id, email) VALUES (now(), 'LOGIN', 'stranger', 'stranger@example.com')");
+      const walk = async (path: string, key: string, cursorParam = "cursor", next = "nextCursor") => {
+        const pages: { id?: string; userId?: string; at?: string; type?: string }[][] = [];
+        let cursor: string | null = null;
+        do {
+          const r = await call(owner, "GET", `${path}${path.includes("?") ? "&" : "?"}limit=4${cursor ? `&${cursorParam}=${encodeURIComponent(cursor)}` : ""}`);
+          expect(r.status, JSON.stringify(r.body)).toBe(200);
+          pages.push(r.body[key]);
+          cursor = r.body[next] as string | null;
+          expect(pages.length).toBeLessThan(50);
+        } while (cursor);
+        return pages;
+      };
+      const log = await walk("/security/sign-ins", "signIns");
+      expect(log.map((p) => p.length)).toEqual([4, 4, 3]);
+      const ats = log.flat().map((e) => e.at!);
+      expect(ats).toEqual([...ats].sort().reverse());
+      // The failed attempt named no account: it is the owner's by its email, whatever its case.
+      expect(log.flat().filter((e) => e.type === "LOGIN_ERROR")).toHaveLength(1);
+      expect((await walk("/security/sign-ins?failed=1", "signIns")).flat()).toHaveLength(1);
+      expect((await call(owner, "GET", "/security/sign-ins?cursor=nonsense")).status).toBe(400);
+
+      // Nine more members and seven keys.
+      for (let i = 0; i < 9; i++)
+        expect((await call(owner, "POST", "/members/invite", { email: `sec-g-${i}-${run}@example.com`, displayName: i < 2 ? "Trùng Tên" : `Người ${i}` })).status).toBeLessThan(
+          300,
+        );
+      for (let i = 0; i < 7; i++) await call(owner, "POST", "/api-keys", { name: `Key ${i}`, permissions: ["member.read"] });
+      await db.query("UPDATE api_keys SET last_used_at = now() WHERE name IN ('Key 1', 'Key 2')");
+      const people = await walk("/security/access-review", "members");
+      expect(people.map((p) => p.length)).toEqual([4, 4, 2]);
+      expect(new Set(people.flat().map((m) => m.userId)).size).toBe(10);
+      // Never seen first; the owner, seen just now, last.
+      expect(people.flat().at(-1)!.userId).toBe(owner.id);
+      const keys = await walk("/security/access-review", "apiKeys", "keysCursor", "apiKeysNextCursor");
+      expect(keys.map((p) => p.length)).toEqual([4, 3]);
+      expect(new Set(keys.flat().map((k) => k.id)).size).toBe(7);
+      const first = (await call(owner, "GET", "/security/access-review?limit=4")).body;
+      expect(first).toMatchObject({ totals: { members: 10, apiKeys: 7 } });
+      expect(first.members[0]).not.toHaveProperty("k");
+      // A page of members carries no keys, and the other way round.
+      expect((await call(owner, "GET", `/security/access-review?limit=4&cursor=${encodeURIComponent(first.nextCursor)}`)).body.apiKeys).toEqual([]);
+      expect((await call(owner, "GET", `/security/access-review?limit=4&keysCursor=${encodeURIComponent(first.apiKeysNextCursor)}`)).body.members).toEqual([]);
+      expect((await call(owner, "GET", "/security/access-review?cursor=nonsense")).status).toBe(400);
+
+      // Connections: six apps and five personal keys across the company.
+      await db.query("INSERT INTO oauth_clients (id, name, redirect_uris) VALUES ('app-1', 'An agent', ARRAY['https://agent.example/cb'])");
+      for (let i = 0; i < 6; i++)
+        await db.query("INSERT INTO oauth_grants (id, client_id, user_id, permissions, last_used_at) VALUES ($1, 'app-1', $2, '{}', $3)", [
+          `grant-${i}`,
+          i < 3 ? owner.id : `someone-${i}`,
+          i % 2 ? null : `2031-02-0${i + 1}T00:00:00Z`,
+        ]);
+      await db.query("UPDATE api_keys SET personal = true WHERE name IN ('Key 0', 'Key 1', 'Key 2', 'Key 3', 'Key 4')");
+      const apps = await walk("/oauth/grants", "grants");
+      expect(apps.map((p) => p.length)).toEqual([4, 2]);
+      expect(apps.flat().map((g) => g.id)).toEqual([
+        "grant-4",
+        "grant-2",
+        "grant-0",
+        ...apps
+          .flat()
+          .slice(3)
+          .map((g) => g.id),
+      ]);
+      expect(new Set(apps.flat().map((g) => g.id)).size).toBe(6);
+      const personal = await walk("/oauth/grants", "keys", "keysCursor", "keysNextCursor");
+      expect(personal.map((p) => p.length)).toEqual([4, 1]);
+      expect((await call(owner, "GET", "/oauth/grants?limit=4")).body).toMatchObject({ totals: { grants: 6, keys: 5 } });
+      expect((await call(owner, "GET", "/oauth/grants?cursor=nonsense")).status).toBe(400);
+      // My own connections come whole.
+      expect((await call(owner, "GET", "/me/oauth/grants")).body.grants).toHaveLength(3);
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("my own sessions, sign-ins and agent calls are the latest ones, and say when there were more", async () => {
+    const email = `sec-h-${run}@example.com`;
+    const owner = await workspace("Sec H", email);
+    const db = new pg.Client(`${OWNER}?options=-c%20search_path%3Didentity`);
+    await db.connect();
+    try {
+      expect((await call(owner, "GET", "/me/sessions")).body).toMatchObject({ sessionsTruncated: false, historyTruncated: false });
+      expect((await call(owner, "GET", "/me/mcp/activity")).body).toEqual({ calls: [], truncated: false });
+      await db.query("INSERT INTO auth_events (at, type, user_id, email) SELECT now() - i * interval '1 minute', 'LOGIN', $1, $2 FROM generate_series(1, 31) i", [owner.id, email]);
+      await db.query(
+        "INSERT INTO mcp_calls (id, at, user_id, via, tool, ok, duration_ms) SELECT 'call-' || i, now() - i * interval '1 minute', $1, 'personal_key', 'list_tasks', true, 5 FROM generate_series(1, 101) i",
+        [owner.id],
+      );
+      const mine = (await call(owner, "GET", "/me/sessions")).body;
+      expect(mine.history).toHaveLength(30);
+      expect(mine.historyTruncated).toBe(true);
+      const calls = (await call(owner, "GET", "/me/mcp/activity")).body;
+      expect(calls.calls).toHaveLength(100);
+      expect(calls.truncated).toBe(true);
+    } finally {
+      await db.end();
+    }
   });
 });

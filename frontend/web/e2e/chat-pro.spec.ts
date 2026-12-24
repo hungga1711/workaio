@@ -16,7 +16,7 @@ test("formatting, star, threads, mentions, browse and drafts", async ({ browser 
   const lan = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
   await lan.goto(`/login?email=${encodeURIComponent(`chatpro-lan-${run}@example.com`)}`);
   await lan.getByLabel("Mật khẩu").fill(PASSWORD);
-  await lan.getByRole("button", { name: "Đăng nhập" }).click();
+  await lan.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await lan.waitForURL(/\/app\//);
   const root = await post(lan, `chat/channels/${ops.id}/messages`, { body: `**Kế hoạch tuần**\n- chốt giá\n- gọi nhà xe\nXem \`bang-gia.xlsx\` nhé <@${me}>` });
   await post(owner, `chat/channels/${ops.id}/messages`, { body: "Đã nhận", threadRootId: root.id });

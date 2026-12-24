@@ -38,29 +38,29 @@ export const AREA_TOOLS: Record<Area, readonly string[]> = {
   picture: ["image_to_spreadsheet"],
 };
 
-/** Words that point to an area, matched on the folded question (no accents, lower case): vi, en, zh, es. */
+/** Words that point to an area, matched on the folded question (no accents, lower case): vi, en. */
 const AREA_WORDS: Record<Area, RegExp> = {
   // A page outside the app (its own screens are /app/… and the workspace tools read them).
   web: /https?:\/\/(?![^\s/]+\/app\/)(?!localhost)[^\s]+/,
   tasks:
-    /\b(viec|task|nhiem vu|cong viec|giao|assign|subtasks?|tach|chia nho|split|tre|qua han|overdue|late|trung|duplicate|lich su|history|uoc tinh|estimate|bao lau|deadline|han|phu thuoc|depend\w*|chan|block\w*|onboard\w*|nhan vien moi|new hire|hang loat|bulk|trang thai|status|tarea\w*|atrasad\w*)\b|[a-z]+-\d+|任务|逾期|指派/,
-  chat: /\b(kenh|channel|chat|tin nhan|messages?|thread|bo lo|miss(ed)?|catch me up|tom tat|summar\w*|recap|chua tra loi|unanswered|tra loi|repl(y|ies|ied)|answer(ed)?|respond\w*|ghim|pin|binh chon|polls?|vote|action items?|viec can lam|cau hoi|questions?|canal|mensajes?)\b|频道|消息|总结/,
+    /\b(viec|task|nhiem vu|cong viec|giao|assign|subtasks?|tach|chia nho|split|tre|qua han|overdue|late|trung|duplicate|lich su|history|uoc tinh|estimate|bao lau|deadline|han|phu thuoc|depend\w*|chan|block\w*|onboard\w*|nhan vien moi|new hire|hang loat|bulk|trang thai|status)\b|[a-z]+-\d+/,
+  chat: /\b(kenh|channel|chat|tin nhan|messages?|thread|bo lo|miss(ed)?|catch me up|tom tat|summar\w*|recap|chua tra loi|unanswered|tra loi|repl(y|ies|ied)|answer(ed)?|respond\w*|ghim|pin|binh chon|polls?|vote|action items?|viec can lam|cau hoi|questions?)\b/,
   reports:
-    /\b(tien do|progress|bao cao|reports?|tuan|weekly|thang|phong|department\w*|team|doi|nhan vien|qua tai|overload\w*|workload|ranh|capacity|chan|blocked|stuck|ket|xu huong|trend\w*|so sanh|compare|nang suat|productiv\w*|dang lam gi|doing|who|ai dang|ai lam|equipo|departamento|informe)\b|进展|报告|部门|团队|趋势/,
-  ai: /\b(chatgpt|claude|gemini|copilot|prompts?|tokens?|adoption|ap dung ai|dung ai|su dung ai|xai ai|ung dung ai|chi phi ai|ai usage|ai spend|ai cost|use ai|using ai|uses ai|uso de ia|ia)\b|使用ai|ai使用/,
-  docs: /\b(trang (tai lieu|doc|wiki|nay|do)|pages?|docs?|documents?|tai lieu|van ban|spec|ke hoach|plan|phien ban|versions?|dich|translat\w*|tom tat|summar\w*|documento|traduc\w*)\b|文档|翻译/,
-  whiteboard: /\b(whiteboards?|bang trang|so do|diagram\w*|flow\w*|mind ?map|ve so do|ve flow|draw|pizarra)\b|白板|流程图/,
-  workflow: /\b(workflows?|quy trinh|tu dong\w*|automat\w*|agents?|lan chay|runs?|flujo)\b|工作流/,
-  data: /\b(import\w*|nhap|csv|jira|trello|asana|clickup|notion|excel|export\w*|xuat|tai xuong|download|importar|exportar)\b|导入|导出/,
+    /\b(tien do|progress|bao cao|reports?|tuan|weekly|thang|phong|department\w*|team|doi|nhan vien|qua tai|overload\w*|workload|ranh|capacity|chan|blocked|stuck|ket|xu huong|trend\w*|so sanh|compare|nang suat|productiv\w*|dang lam gi|doing|who|ai dang|ai lam)\b/,
+  ai: /\b(chatgpt|claude|gemini|copilot|prompts?|tokens?|adoption|ap dung ai|dung ai|su dung ai|xai ai|ung dung ai|chi phi ai|ai usage|ai spend|ai cost|use ai|using ai|uses ai)\b/,
+  docs: /\b(trang (tai lieu|doc|wiki|nay|do)|pages?|docs?|documents?|tai lieu|van ban|spec|ke hoach|plan|phien ban|versions?|dich|translat\w*|tom tat|summar\w*)\b/,
+  whiteboard: /\b(whiteboards?|bang trang|so do|diagram\w*|flow\w*|mind ?map|ve so do|ve flow|draw)\b/,
+  workflow: /\b(workflows?|quy trinh|tu dong\w*|automat\w*|agents?|lan chay|runs?)\b/,
+  data: /\b(import\w*|nhap|csv|jira|trello|asana|clickup|notion|excel|export\w*|xuat|tai xuong|download)\b/,
   people:
-    /\b(hop|gap|meet(ings?)?|lich|calendar|schedul\w*|book|gio trong|free|slots?|ranh|nghi|leave|phep|cham cong|attendance|di muon|vang|absent|to chuc|org\w*|bao cao cho|reports? to|quan ly|manager|cap duoi|direct reports|nhac|remind\w*|reunion|vacaciones|recordar\w*)\b|会议|请假|考勤|提醒|组织/,
+    /\b(hop|gap|meet(ings?)?|lich|calendar|schedul\w*|book|gio trong|free|slots?|ranh|nghi|leave|phep|cham cong|attendance|di muon|vang|absent|to chuc|org\w*|bao cao cho|reports? to|quan ly|manager|cap duoi|direct reports|nhac|remind\w*)\b/,
   office:
-    /\b(word|excel|powerpoint|ppt|pptx|xlsx|docx|csv|pdf|slides?|deck|trinh chieu|thuyet trinh|bai trinh bay|bang tinh|spreadsheets?|workbook|sheets?|cong thuc|formulas?|vlookup|xlookup|sumif\w*|pivot|tao file|xuat file|file (word|excel|ppt)|tep|bieu mau|mau (don|hop dong|van ban)|templates?|tron thu|mail merge|bien ban|hop dong|to trinh|cong van|bao gia|hoa don|bang luong|cham diem|loc du lieu|tong hop du lieu|presentaci\w*|hoja de calculo|plantilla)\b|\.(docx|xlsx|pptx|csv|pdf)\b|幻灯片|演示|表格|公式|文档模板/,
+    /\b(word|excel|powerpoint|ppt|pptx|xlsx|docx|csv|pdf|slides?|deck|trinh chieu|thuyet trinh|bai trinh bay|bang tinh|spreadsheets?|workbook|sheets?|cong thuc|formulas?|vlookup|xlookup|sumif\w*|pivot|tao file|xuat file|file (word|excel|ppt)|tep|bieu mau|mau (don|hop dong|van ban)|templates?|tron thu|mail merge|bien ban|hop dong|to trinh|cong van|bao gia|hoa don|bang luong|cham diem|loc du lieu|tong hop du lieu)\b|\.(docx|xlsx|pptx|csv|pdf)\b/,
   // Asked with pictures: the words that want their content as a table.
   picture:
-    /\b(bang|excel|xlsx|sheets?|spreadsheets?|tables?|bang tinh|nhap (lieu|vao)|chuyen (thanh|sang)|lap bang|ke bang|hoa don|phieu( chi| thu)?|bien lai|bien nhan|chung tu|receipts?|invoices?|bills?|danh thiep|name ?cards?|business cards?|bao gia|bang gia|price list|chi phi|expenses?|tabla|factura|recibo)\b|表格|发票|收据|名片/,
+    /\b(bang|excel|xlsx|sheets?|spreadsheets?|tables?|bang tinh|nhap (lieu|vao)|chuyen (thanh|sang)|lap bang|ke bang|hoa don|phieu( chi| thu)?|bien lai|bien nhan|chung tu|receipts?|invoices?|bills?|danh thiep|name ?cards?|business cards?|bao gia|bang gia|price list|chi phi|expenses?)\b/,
   assist:
-    /\b(ke hoach|plan\w*|lam gi truoc|nen lam|lam truoc|bat dau tu|uu tien|priorit\w*|hom nay|today|first|cuoi ngay|end of day|eod|daily|standup|bao cao ngay|cap nhat|update|draft|soan|viet (giup|ho)|nho (ho tro|giup)|xin ho tro|can giup|help|stuck|vuong|planifica\w*|informe diario)\b|计划|日报|先做/,
+    /\b(ke hoach|plan\w*|lam gi truoc|nen lam|lam truoc|bat dau tu|uu tien|priorit\w*|hom nay|today|first|cuoi ngay|end of day|eod|daily|standup|bao cao ngay|cap nhat|update|draft|soan|viet (giup|ho)|nho (ho tro|giup)|xin ho tro|can giup|help|stuck|vuong)\b/,
 };
 
 /** Where the question was asked: the place's own tools come with it. */

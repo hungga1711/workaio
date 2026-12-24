@@ -18,11 +18,11 @@ import {
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { assertAllowed, emailLayout, logger, mailFrom, requirePrincipal, sendWithSettings, type Mailer } from "@workaio/service-kit";
+import { assertAllowed, emailLayout, logger, mailFrom, MailNotConfiguredError, requirePrincipal, sendWithSettings, type Mailer } from "@workaio/service-kit";
 import { clearMailSettings, getMailSettings, MAIL_PROVIDERS, saveMailSettings, savedPassword, toMailSettings } from "./mail-settings.js";
 import { authorize, withTransaction } from "@workaio/shared";
 import type { UserDirectory } from "./auth/users.js";
-import { consumeToken, issueToken, mailLocale, mailText, passwordProblem, peekToken, sendInviteEmail, sendAddedEmail, sendResetEmail, type MailLocale } from "./accounts.js";
+import { consumeToken, issueToken, mailLocale, mailText, passwordRejection, peekToken, sendInviteEmail, sendAddedEmail, sendResetEmail, type MailLocale } from "./accounts.js";
 import { audit, inContext } from "./repo.js";
 
 const MailBody = z.object({
@@ -87,7 +87,11 @@ export class AccountsController {
       if (!userId) return;
       const token = await issueToken(this.d.pool, { userId, email: b.email, purpose: "reset" });
       await sendResetEmail(this.d.mailer, this.d.appUrl, b.email, token, mailLocale(b.locale));
-    })().catch((err) => logger.error({ err }, "password reset failed"));
+    })().catch((err) => {
+      // Without a mail server the screen already says to ask an admin for a reset link: expected, not an error.
+      if (err instanceof MailNotConfiguredError) logger.info("password reset: no email configured; nothing sent");
+      else logger.error({ err }, "password reset failed");
+    });
     // Whether this server can email at all is not about the account: without SMTP the screen says to ask an admin
     // (who can make a reset link) instead of promising an email that never comes.
     return { ok: true, mailConfigured: this.d.mailer.configured !== false };
@@ -109,21 +113,24 @@ export class AccountsController {
   async setFromToken(@Req() req: Request, @Body() body: unknown) {
     requireGateway(req);
     const b = parse(z.object({ token: z.string(), password: z.string() }), body);
-    const problem = passwordProblem(b.password);
+    const problem = await passwordRejection(b.password);
     if (problem) throw new BadRequestException({ error: "weak_password", ...problem });
     const t = await peekToken(this.d.pool, b.token);
     if (!t) throw new NotFoundException({ error: "invalid_token", message: "link expired or already used" });
     // Spend the link first: two requests racing with the same link cannot both set a password.
     if (!(await consumeToken(this.d.pool, b.token))) throw new NotFoundException({ error: "invalid_token", message: "link expired or already used" });
-    // Every session ends: whoever had the old password is signed out.
-    await this.d.users.setPassword(t.userId, b.password);
+    // Every session ends and every passkey is removed: whoever had the old password, or added a passkey with it,
+    // is out. The person is told on the sign-in screen and adds their passkeys again.
+    const { passkeysRemoved } = await this.d.users.setPassword(t.userId, b.password);
     await this.d.pool.query("INSERT INTO auth_events (type, user_id, email) VALUES ($1,$2,$3)", [
       t.purpose === "reset" ? "RESET_PASSWORD" : "UPDATE_PASSWORD",
       t.userId,
       t.email.toLowerCase(),
     ]);
-    await inContext(this.d.pool, (c) => audit(c, t.purpose === "activate" ? "account.activated" : "account.password_reset", "member", t.userId, {}));
-    return { email: t.email, purpose: t.purpose };
+    await inContext(this.d.pool, (c) =>
+      audit(c, t.purpose === "activate" ? "account.activated" : "account.password_reset", "member", t.userId, passkeysRemoved ? { passkeysRemoved } : {}),
+    );
+    return { email: t.email, purpose: t.purpose, passkeysRemoved };
   }
 
   /** Change password while signed in: the current password is checked first. */
@@ -133,7 +140,7 @@ export class AccountsController {
     const p = requirePrincipal(req);
     if (p.type !== "user") throw new ForbiddenException();
     const b = parse(z.object({ current: z.string().min(1), next: z.string() }), body);
-    const problem = passwordProblem(b.next);
+    const problem = await passwordRejection(b.next);
     if (problem) throw new BadRequestException({ error: "weak_password", ...problem });
     const user = await this.d.users.userById(p.id);
     if (!user) throw new NotFoundException();

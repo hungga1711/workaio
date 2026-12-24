@@ -11,8 +11,8 @@ export interface Person {
 
 /**
  * Who the caller may see in AI Insights: everyone (ai.policy.manage) or their reporting line, with names and
- * departments; the same rule as Công việc › AI (ActivityController.audience), shared by the capability map and
- * the weekly report. Anyone else is refused.
+ * departments. The one rule for every screen that shows other people's AI use (activity, safety net, adoption, the
+ * capability map, spend, the weekly report). Anyone else is refused.
  */
 export async function aiAudience(d: Deps, p: Principal): Promise<{ admin: boolean; people: Person[] }> {
   const admin = authorize(p, "ai.policy.manage").allowed;

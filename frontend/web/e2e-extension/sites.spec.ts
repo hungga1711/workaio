@@ -24,6 +24,7 @@ interface Site {
   name: string;
   hosts: string[];
   path?: string;
+  optional?: string;
   input: string;
   send: string;
   answer: string;
@@ -31,6 +32,7 @@ interface Site {
 const { WORKSPACE_AI_SITES: SITES } = createRequire(import.meta.url)(join(EXT, "sites.js")) as { WORKSPACE_AI_SITES: Site[] };
 const manifest = JSON.parse(readFileSync(join(EXT, "manifest.json"), "utf8")) as {
   host_permissions: string[];
+  optional_host_permissions: string[];
   content_scripts: { matches: string[]; js: string[] }[];
   icons: Record<string, string>;
   action: { default_icon: Record<string, string>; default_popup: string };
@@ -70,7 +72,9 @@ let context: BrowserContext;
 let sw: Worker;
 let profile: string;
 
-const targets = SITES.flatMap((s) => s.hosts.map((host) => ({ site: s, host, url: `https://${host}${s.path ?? ""}/c/` })));
+// Optional sites (Grok inside X) are not in the manifest's own hosts: the person turns them on (grok-x.spec.ts).
+const BUILT_IN = SITES.filter((s) => !s.optional);
+const targets = BUILT_IN.flatMap((s) => s.hosts.map((host) => ({ site: s, host, url: `https://${host}${s.path ?? ""}/c/` })));
 
 test.beforeAll(async () => {
   server = createServer((req, res) => {
@@ -99,6 +103,17 @@ test.beforeAll(async () => {
   });
   sw = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   for (const p of context.pages()) if (p.url().startsWith("chrome-extension://")) await p.close();
+  // A worker seen in its first instant may not have the extension APIs yet (or is the one Chromium is replacing):
+  // wait for one that does before using it.
+  await expect
+    .poll(
+      async () => {
+        sw = context.serviceWorkers().at(-1) ?? sw;
+        return sw.evaluate(() => typeof chrome !== "undefined" && !!chrome.storage?.local).catch(() => false);
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await sw.evaluate(([server]) => chrome.storage.local.set({ server, token: "aim_testtesttesttesttesttest", status: "connected", sensitiveMode: "warn", keywords: [] }), [base]);
   for (const s of SITES)
     for (const host of s.hosts) await context.route(`https://${host}/**`, (route) => route.fulfill({ contentType: "text/html", body: page(KIND[s.id] ?? "textarea") }));
@@ -117,7 +132,13 @@ test("the registry, the manifest and the download zip agree", () => {
   expect(manifest.content_scripts[0]!.js).toEqual(["sites.js", "content.js"]);
   expect(new Set(SITES.map((s) => s.id)).size).toBeGreaterThanOrEqual(10);
   // The web app names the same sites (AI › Connect).
-  expect([...AI_SITES]).toEqual(SITES.map((s) => s.name));
+  expect([...AI_SITES]).toEqual(BUILT_IN.map((s) => s.name));
+  // An optional site is asked for at run time, for its path, and is in neither list above.
+  for (const s of SITES.filter((x) => x.optional))
+    for (const host of s.hosts) {
+      expect(manifest.optional_host_permissions).toContain(`https://${host}${s.path}*`);
+      expect([...manifest.host_permissions, ...manifest.content_scripts[0]!.matches].filter((m) => m.includes(`//${host}/`))).toEqual([]);
+    }
 
   // Everything the manifest loads must be in the zip people download (a missing icon makes Chrome refuse the folder).
   const zip = (JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { scripts: Record<string, string> }).scripts["ext:zip"]!;
@@ -181,7 +202,7 @@ test("every site: block mode stops a card number before the site or the workspac
   const before = received.filter((e) => e.kind === "safety").length;
   const p = await context.newPage();
   // One host per site: the rule is the same on a site's other hosts.
-  const firsts = SITES.map((s) => targets.find((t) => t.site === s)!);
+  const firsts = BUILT_IN.map((s) => targets.find((t) => t.site === s)!);
   for (const [i, t] of firsts.entries()) {
     await p.goto(`${t.url}b${i}`);
     await expect(p.locator("[role=status]")).toBeVisible();

@@ -20,7 +20,7 @@ export class ReportsController extends WorkControllerBase {
     const p = member(req);
     assertAllowed(p, "task.read");
     return withTransaction(this.pool, async (c) => {
-      const { tasks, edges } = await blockedTasks(c);
+      const { tasks, edges, truncated } = await blockedTasks(c);
       const readable = new Map(tasks.filter((t) => canReadTask(p, t)).map((t) => [t.id, t]));
       const seen = edges.filter((e) => readable.has(e.from) && readable.has(e.to));
       const waiting = new Set(seen.map((e) => e.to));
@@ -45,6 +45,9 @@ export class ReportsController extends WorkControllerBase {
           holdsUp: chains.get(t.id)!.holdsUp,
         })),
         total: blocked.length,
+        // `tasks` is the 60 longest blocked of `total`; `truncated` is true when the workspace has more blocked work
+        // than the report reads, so `total` is then a lower bound.
+        truncated,
       };
     });
   }

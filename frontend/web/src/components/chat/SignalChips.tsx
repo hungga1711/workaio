@@ -113,13 +113,16 @@ export function SignalChips({
   );
 }
 
+/** Every task assigned to me, for the pickers below (lazyReads.ts, loaded when a picker opens). */
+const myTasks = () => import("./lazyReads").then((m) => m.myTasks<Task>());
+
 function BlockerModal({ reason, onClose, onDone }: { reason: string; onClose: () => void; onDone: (code: string) => void }) {
   const t = useT();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void api<{ tasks: Task[] }>("work/tasks?scope=assigned")
-      .then((r) => setTasks(r.tasks.filter((t) => !["done", "cancelled"].includes(t.status))))
+    void myTasks()
+      .then((all) => setTasks(all.filter((t) => !["done", "cancelled"].includes(t.status))))
       .catch(() => setTasks([]));
   }, []);
   const mark = async (task: Task) => {
@@ -164,7 +167,8 @@ function DoneModal({ message, onClose, onDone }: { message: string; onClose: () 
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void api<{ tasks: Task[] }>("work/tasks?scope=assigned")
+    void myTasks()
+      .then((tasks) => ({ tasks }))
       .then((r) =>
         setTasks(
           rankByMessage(

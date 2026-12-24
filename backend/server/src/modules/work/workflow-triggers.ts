@@ -85,13 +85,15 @@ async function enqueue(
 
 // A task was created or moved. Subtasks are part of their parent's work, and tasks synced from another tool are
 // read-only here: neither starts a workflow.
-onTaskChange(async (c, t, from) => {
-  if (t.parent_id || (t.source as { type?: string } | null)?.type === "sync") return;
+onTaskChange(async (c, changes) => {
+  const tasks = changes.filter(({ task: t }) => !t.parent_id && (t.source as { type?: string } | null)?.type !== "sync");
+  if (!tasks.length) return;
   const rows = await triggered(c);
-  for (const w of rows) {
-    const hit = configOf(w).triggers.find((x) => taskTriggerMatches(x, { projectId: t.project_id, labels: t.labels ?? [], status: t.status }, from));
-    if (hit) await enqueue(c, { workflowId: w.id, trigger: hit, taskId: t.id, detail: from === null ? "created" : `${from} → ${t.status}`, origin: currentOrigin() });
-  }
+  for (const { task: t, from } of tasks)
+    for (const w of rows) {
+      const hit = configOf(w).triggers.find((x) => taskTriggerMatches(x, { projectId: t.project_id, labels: t.labels ?? [], status: t.status }, from));
+      if (hit) await enqueue(c, { workflowId: w.id, trigger: hit, taskId: t.id, detail: from === null ? "created" : `${from} → ${t.status}`, origin: currentOrigin() });
+    }
 });
 
 /**

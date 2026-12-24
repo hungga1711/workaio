@@ -1,50 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { Avatar } from "@/lib/people";
 import { cx } from "@/lib/ui";
 import { UsersIcon } from "@/components/app/icons";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { appendPage, stateOf, TEAM_FIRST_PAGE, TEAM_ORDER, TEAM_PAGE, teamPath, type TeamState, type TeamTodayData, type TeamTodayMember } from "./teamPages";
 
-export interface TeamTodayMember {
-  userId: string;
-  displayName: string;
-  title: string | null;
-  departmentId: string | null;
-  department: string | null;
-  checkIn: string | null;
-  checkOut: string | null;
-  lateMinutes: number | null;
-  missedCheckout: boolean;
-  missedYesterday: boolean;
-  onLeave: boolean;
-}
-export interface TeamTodayData {
-  day: string;
-  workingDay: boolean;
-  members: TeamTodayMember[];
-  departments: { id: string; name: string }[];
-  scope: "team" | "company" | "none";
-}
+export type { TeamTodayData, TeamTodayMember } from "./teamPages";
 
-type State = "in" | "late" | "left" | "leave" | "missed" | "notIn" | "off";
 /** Rows shown before "Show all": a company list is long, the worst come first. */
 const ROWS = 12;
-
-/** One state per person today, the one a manager acts on first: a missed check-out, then late, leave, in, gone, not in. */
-export function stateOf(m: TeamTodayMember, workingDay = true): State {
-  if (m.onLeave) return "leave";
-  if (m.missedCheckout || (!m.checkIn && m.missedYesterday)) return "missed";
-  // A weekend or holiday: not clocking in is the day off, not someone missing.
-  if (!m.checkIn) return workingDay ? "notIn" : "off";
-  if (m.checkOut) return "left";
-  return (m.lateMinutes ?? 0) > 0 ? "late" : "in";
-}
-const ORDER: State[] = ["missed", "late", "notIn", "in", "left", "leave", "off"];
-const TONE: Record<State, string> = {
+const TONE: Record<TeamState, string> = {
   in: "bg-ok-wash text-ok",
   late: "bg-warn-wash text-warn",
   left: "bg-ink/[0.06] text-ink-soft",
@@ -65,15 +35,45 @@ export function TeamToday({ initial }: { initial: TeamTodayData }) {
   const [dept, setDept] = useState("");
   const [failed, setFailed] = useState(false);
   const [all, setAll] = useState(false);
+  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
+  // Answers to a department that is no longer the chosen one are dropped.
+  const asked = useRef(0);
   const st = (m: TeamTodayMember) => stateOf(m, data.workingDay);
   const pick = (id: string) => {
+    const mine = ++asked.current;
     setDept(id);
     setFailed(false);
-    api<TeamTodayData>(`employee/attendance/team${id ? `?department=${encodeURIComponent(id)}` : ""}`).then(setData, () => setFailed(true));
+    setMore("idle");
+    api<TeamTodayData>(teamPath({ department: id, limit: TEAM_FIRST_PAGE })).then(
+      (d) => mine === asked.current && setData(d),
+      () => mine === asked.current && setFailed(true),
+    );
   };
-  const counts = ORDER.map((s) => ({ s, n: data.members.filter((m) => st(m) === s).length }));
-  const sorted = [...data.members].sort((a, b) => ORDER.indexOf(st(a)) - ORDER.indexOf(st(b)) || a.displayName.localeCompare(b.displayName));
-  const rows = all ? sorted : sorted.slice(0, ROWS);
+  const loadMore = useCallback(() => {
+    if (!data.nextCursor || more === "loading") return;
+    const mine = asked.current;
+    setMore("loading");
+    api<TeamTodayData>(teamPath({ department: dept, cursor: data.nextCursor, limit: TEAM_PAGE })).then(
+      (d) => {
+        if (mine !== asked.current) return;
+        setData((have) => appendPage(have, d));
+        setMore("idle");
+      },
+      () => mine === asked.current && setMore("failed"),
+    );
+  }, [data.nextCursor, dept, more]);
+  // The open list fetches its next page as its end comes near; the button under it does the same by hand.
+  const end = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const el = end.current;
+    if (!all || !el || !data.nextCursor || more !== "idle" || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && loadMore(), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [all, data.nextCursor, more, loadMore]);
+  // The server counts and orders the whole team; a page is only what is on screen so far.
+  const counts = TEAM_ORDER.map((s) => ({ s, n: data.counts[s] ?? 0 }));
+  const rows = all ? data.members : data.members.slice(0, ROWS);
   return (
     <section id="team" aria-labelledby="team-today-h" className="scroll-mt-20">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -116,7 +116,8 @@ export function TeamToday({ initial }: { initial: TeamTodayData }) {
               {rows.map((m) => {
                 const s = st(m);
                 return (
-                  <li key={m.userId} className="flex min-w-0 items-center gap-3 px-4 py-2.5 max-sm:px-3">
+                  // Rows far off screen are not laid out or painted: a company list stays quick to scroll.
+                  <li key={m.userId} className="flex min-w-0 items-center gap-3 px-4 py-2.5 [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] max-sm:px-3">
                     <Avatar id={m.userId} name={m.displayName} size="sm" />
                     <span className="min-w-0 flex-1">
                       <Link href={`/app/work/people/${m.userId}`} className="text-ink block truncate text-sm font-medium no-underline hover:underline">
@@ -133,13 +134,26 @@ export function TeamToday({ initial }: { initial: TeamTodayData }) {
                   </li>
                 );
               })}
+              {all && data.nextCursor ? <li ref={end} aria-hidden="true" className="h-px border-0" /> : null}
             </ul>
           )}
-          {sorted.length > ROWS ? (
-            <button type="button" className="text-ink-2 hover:text-ink mt-2 text-sm font-medium" onClick={() => setAll((x) => !x)}>
-              {all ? t("teamToday.showFewer") : t("teamToday.showAll", { count: sorted.length })}
-            </button>
-          ) : null}
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {data.total > ROWS ? (
+              <button type="button" className="text-ink-2 hover:text-ink text-sm font-medium" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+                {all ? t("teamToday.showFewer") : t("teamToday.showAll", { count: data.total })}
+              </button>
+            ) : null}
+            {all && data.nextCursor ? (
+              <button type="button" className="text-ink-2 hover:text-ink text-sm font-medium" disabled={more === "loading"} onClick={loadMore}>
+                {more === "loading" ? t("teamToday.loadingMore") : t("teamToday.showMore", { count: data.total - data.members.length })}
+              </button>
+            ) : null}
+            {more === "failed" ? (
+              <span role="status" className="text-block text-sm">
+                {t("teamToday.moreFailed")}
+              </span>
+            ) : null}
+          </div>
         </>
       )}
     </section>

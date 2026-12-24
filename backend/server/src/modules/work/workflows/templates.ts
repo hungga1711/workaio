@@ -14,8 +14,7 @@ import {
 
 /**
  * Ready-made workflows for every department. A copy is made when one is used, so a team changes
- * it freely. Written in English and Vietnamese; Chinese and Spanish get the English text (the model reads English
- * either way).
+ * it freely. Written in English and Vietnamese.
  *
  * How each one is built, because of how a run passes data (render.ts):
  * - A later step reads exactly what it needs with {{steps.<key>}}; {{previous}} is the last result plus any note an
@@ -1627,9 +1626,8 @@ export interface ResolvedTemplate {
   config: WorkflowConfig;
 }
 
-/** The templates in the viewer's language. Chinese and Spanish read the English text. */
-export const templatesFor = (lang: L | "zh" | "es"): ResolvedTemplate[] => {
-  const l: L = lang === "vi" ? "vi" : "en";
+/** The templates in the viewer's language. */
+export const templatesFor = (l: L): ResolvedTemplate[] => {
   return TEMPLATES.map((x) => {
     const environment: Environment = x.environment ?? { kind: "assistant" };
     const config = normalizeConfig({

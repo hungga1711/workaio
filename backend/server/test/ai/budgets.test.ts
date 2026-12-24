@@ -101,8 +101,12 @@ describe("budgets against the database", () => {
     );
 
   beforeAll(async () => {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
-    pool = new pg.Pool({ connectionString: "postgres://workspace_ai:app_pw@localhost:5432/workaio_test", max: 3 });
+    await migrate(
+      `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+      fileURLToPath(new URL("../../migrations/ai", import.meta.url)),
+      "ai",
+    );
+    pool = new pg.Pool({ connectionString: `postgres://workspace_ai:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 3 });
   });
 
   it("costs usage by the connection's price, prefix-matching dated model names; self-hosted is free, the rest unpriced", async () => {

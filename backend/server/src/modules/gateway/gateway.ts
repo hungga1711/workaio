@@ -201,6 +201,9 @@ export function createGateway(cfg: GatewayConfig): express.Express {
   // Per-IP ceilings sit above what one office behind a single NAT address needs; lockout per account is in identity.
   app.post("/api/auth/login", auth("login", perIp * 30));
   app.post("/api/auth/mfa", auth("mfa", perIp * 30));
+  // Passkeys: a challenge for whichever passkey the browser offers (no account named), then its signed answer.
+  app.post("/api/auth/passkey/options", auth("passkey/options", perIp * 30));
+  app.post("/api/auth/passkey/verify", auth("passkey/verify", perIp * 30));
   app.post("/api/auth/refresh", auth("refresh", perIp * 600));
   app.post("/api/auth/logout", auth("logout", perIp * 60));
 
@@ -469,12 +472,12 @@ export function createGateway(cfg: GatewayConfig): express.Express {
     const token = await signInternalToken({ principal: req.principal!, requestId: req.requestId!, sessionId: req.sessionId, origin }, cfg.internalSecret);
     const res = await serviceFetch(base + path, {
       method,
-      // UI language (vi, en, zh, es): modules that generate text, like the AI brief or the inbox, write in it.
+      // UI language (vi, en): modules that generate text, like the AI brief or the inbox, write in it.
       headers: {
         [PRINCIPAL_HEADER]: token,
         "content-type": "application/json",
         "x-request-id": req.requestId!,
-        ...(/^(vi|en|zh|es)$/.test(String(req.headers["x-locale"] ?? "")) ? { "x-locale": String(req.headers["x-locale"]) } : {}),
+        ...(/^(vi|en)$/.test(String(req.headers["x-locale"] ?? "")) ? { "x-locale": String(req.headers["x-locale"]) } : {}),
       },
       ...(["GET", "HEAD"].includes(method) ? {} : { body: JSON.stringify(body ?? {}) }),
       // Model calls (the ai module, and the Home brief that calls it) can take tens of seconds with a hosted model; a
@@ -488,7 +491,10 @@ export function createGateway(cfg: GatewayConfig): express.Express {
             ? 180_000
             : service === "ai" || path.includes("/brief")
               ? 60_000
-              : 15_000,
+              : // Deleting the workspace empties every schema and the file store before it answers.
+                service === "platform" && path === "/workspace/delete"
+                ? 180_000
+                : 15_000,
         ),
         ...(gone ? [gone] : []),
       ]),
@@ -750,11 +756,18 @@ export function aiRouteFeature(path: string): "aiAssistant" | "aiMonitoring" | n
 
 /**
  * What an API key may never reach, even a personal one acting as its creator: the account (password, two-step,
- * sessions), making more keys, and handing over the workspace. Those stay with a signed-in person.
+ * passkeys, sessions), making more keys, handing over the workspace, and erasing a former member's data (not undoable).
+ * Those stay with a signed-in person.
  */
 export function keyForbiddenPath(path: string): boolean {
   const p = routeKey(path);
-  return /^\/api\/identity\/(api-keys|oauth|me\/(password|mfa|sessions|api-keys|oauth)|workspace\/owner)(\/|$)/.test(p) || p === "/api/realtime/ticket";
+  return (
+    /^\/api\/identity\/(api-keys|oauth|me\/(password|mfa|passkeys|sessions|api-keys|oauth)|workspace\/owner)(\/|$)/.test(p) ||
+    p === "/api/realtime/ticket" ||
+    /^\/api\/identity\/members\/[^/]+\/erase$/.test(p) ||
+    // Taking everything out and deleting the workspace: the owner in person, never a key of theirs.
+    /^\/api\/platform\/workspace\/(export|delete)(\/|$)/.test(p)
+  );
 }
 
 /** A path without its query or fragment. */

@@ -11,7 +11,7 @@ export const platformEvents = {
       ownerUserId: id,
       ownerName: z.string(),
       teamType: z.string(),
-      locale: z.enum(["en", "vi", "zh", "es"]).optional(),
+      locale: z.enum(["en", "vi"]).optional(),
       // IANA zone of the new workspace (Admin › Cài đặt changes it later through config_changed).
       timezone: z.string().optional(),
       // The AI switches chosen at setup (absent on events from before they existed: treated as on).

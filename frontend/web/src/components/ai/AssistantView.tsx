@@ -13,7 +13,10 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { btn, btnSm, cx } from "@/lib/ui";
 import { MoreIcon, PanelIcon, PencilIcon, PlusIcon, SearchIcon, ShieldIcon, TrashIcon } from "@/components/app/icons";
 import { useConfirm } from "@/components/ui/Confirm";
-import { groupByDay, matches } from "./chatHistory";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { usePaged } from "@/components/ui/usePaged";
+import type { Page } from "@/lib/paged";
+import { groupByDay, matches, mergeHistory } from "./chatHistory";
 import { postStream, type StreamHandlers } from "./answerStream";
 import { nextShown } from "./reveal";
 import { TopicIcon } from "./TopicIcon";
@@ -63,6 +66,7 @@ export interface ConversationRow {
 export function AssistantView({
   models,
   conversations: listed,
+  nextCursor = null,
   current,
   initial,
   policy,
@@ -80,6 +84,8 @@ export function AssistantView({
   noAi?: { admin: boolean } | undefined;
   models: AssistantModel[];
   conversations: ConversationRow[];
+  /** The history comes a page at a time, newest first: where the next (older) page starts, or null. */
+  nextCursor?: string | null;
   current: string | null;
   initial: Msg[];
   policy: "topic" | "summary";
@@ -105,7 +111,31 @@ export function AssistantView({
   const { confirm, dialog } = useConfirm();
   // Deleted conversations leave the lists at once; the server's list catches up on the next refresh.
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
-  const conversations = useMemo(() => (gone.size ? listed.filter((c) => !gone.has(c.id)) : listed), [listed, gone]);
+  // The newest page came with the screen; older ones are fetched as the end of the rail (or the popover) comes near.
+  // While searching, in bigger steps: the search looks through what is loaded, and keeps loading until it finds enough.
+  const searching = useRef(false);
+  const searchingPopover = useRef(false);
+  const popoverSearch = useCallback((typed: string) => {
+    searchingPopover.current = typed.trim() !== "";
+  }, []);
+  const history = usePaged<ConversationRow>({
+    initial: { items: listed, nextCursor },
+    keyOf: (c) => c.id,
+    fetchPage: (cursor) =>
+      api<{ conversations: ConversationRow[]; nextCursor?: string | null }>(
+        `ai/assistant/conversations?cursor=${encodeURIComponent(cursor)}&limit=${searching.current || searchingPopover.current ? 200 : 50}`,
+      ).then((r): Page<ConversationRow> => ({ items: r.conversations, nextCursor: r.nextCursor ?? null })),
+  });
+  // A refresh (a question asked, a rename) sends the newest page again: it goes on top of the older pages already here.
+  const setHistory = history.setItems;
+  const firstList = useRef(listed);
+  useEffect(() => {
+    if (firstList.current === listed) return;
+    firstList.current = listed;
+    setHistory((have) => mergeHistory(listed, have));
+  }, [listed, setHistory]);
+  const conversations = useMemo(() => (gone.size ? history.items.filter((c) => !gone.has(c.id)) : history.items), [history.items, gone]);
+  const older = { hasMore: history.hasMore, state: history.state, onMore: history.loadMore };
   const [messages, setMessages] = useState<Msg[]>(initial);
   const [conv, setConv] = useState<string | null>(current);
   const [route, setRouteState] = useState(models[0]?.route ?? "");
@@ -494,6 +524,7 @@ export function AssistantView({
     }
   };
   const [q, setQ] = useState("");
+  searching.current = q.trim() !== "";
   const groups = useMemo(() => groupByDay(conversations.filter((c) => matches(renamed[c.id] ?? c.title ?? "", q))), [conversations, renamed, q]);
   const current_ = conversations.find((c) => c.id === conv);
   const rows = useMemo(() => conversations.map((c) => ({ ...c, title: renamed[c.id] ?? c.title })), [conversations, renamed]);
@@ -531,7 +562,7 @@ export function AssistantView({
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            {groups.length ? null : <p className="text-ink-2 m-0 px-2 py-2 text-[13px]">{t("aiw.chat.noMatch")}</p>}
+            {groups.length || history.hasMore ? null : <p className="text-ink-2 m-0 px-2 py-2 text-[13px]">{t("aiw.chat.noMatch")}</p>}
             {groups.map(([group, rows]) => (
               <section key={group} aria-label={t(`aiw.chat.group.${group}`)}>
                 <h3 className="text-ink-2 m-0 px-2 pb-1 pt-3 text-xs font-medium">{t(`aiw.chat.group.${group}`)}</h3>
@@ -583,6 +614,7 @@ export function AssistantView({
                 </ul>
               </section>
             ))}
+            <MoreRows {...older} label={t("aiw.chat.older")} className="py-2" />
           </div>
         </aside>
       ) : null}
@@ -598,8 +630,12 @@ export function AssistantView({
               </button>
             ) : null}
             {/* Phones: the conversation's title opens the history; desktop with the rail folded: "History". */}
-            {conversations.length ? <HistoryPopover conversations={rows} current={conv} label={title || t("aiw.chat.new")} className="flex-1 lg:hidden" /> : null}
-            {hasHistory && folded ? <HistoryPopover conversations={rows} current={conv} label={t("aiw.chat.history")} className="hidden lg:block" /> : null}
+            {conversations.length ? (
+              <HistoryPopover conversations={rows} current={conv} label={title || t("aiw.chat.new")} className="flex-1 lg:hidden" more={older} onSearch={popoverSearch} />
+            ) : null}
+            {hasHistory && folded ? (
+              <HistoryPopover conversations={rows} current={conv} label={t("aiw.chat.history")} className="hidden lg:block" more={older} onSearch={popoverSearch} />
+            ) : null}
             {conv && renaming === conv ? (
               <div className="min-w-0 flex-1 max-lg:absolute max-lg:inset-x-2 max-lg:z-10 lg:max-w-md">
                 <RenameInput label={t("aiw.chat.renameLabel")} value={title ?? ""} onDone={(v) => void rename(conv, v)} onCancel={() => setRenaming(null)} />

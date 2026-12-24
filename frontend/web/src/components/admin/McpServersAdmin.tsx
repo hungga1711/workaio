@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { IconTile } from "@/components/ui/Bento";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -62,6 +63,8 @@ export interface McpCall {
 export interface McpData {
   servers: McpServer[];
   calls: McpCall[];
+  /** `calls` is the latest ones: true when there were more. */
+  callsTruncated?: boolean;
   redirectUri: string;
 }
 
@@ -182,6 +185,7 @@ export function McpServersAdmin({
               <ChevronDownIcon className="text-ink-2 size-4 transition-transform group-open:rotate-180" />
             </summary>
             <CallList calls={data.calls} names={names} />
+            <CutNote cut={data.callsTruncated} count={data.calls.length} className="px-4 pb-3" />
           </details>
         ) : null}
 

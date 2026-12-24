@@ -5,6 +5,7 @@ import { assertAllowed, kv, logger, parse, requirePrincipal } from "@workaio/ser
 import { DEPS } from "./ai.controller.js";
 import { guardAi } from "./budgets.js";
 import { detectLang, type Lang } from "./local-model.js";
+import { safetyNet } from "./safety-net.js";
 import { meteredGenerate, parseJson, SYSTEM_RULES, untrusted, type Deps, type Subject } from "./runtime.js";
 
 /**
@@ -13,7 +14,7 @@ import { meteredGenerate, parseJson, SYSTEM_RULES, untrusted, type Deps, type Su
  * the page, since it may not be saved yet; for an existing task the caller must be able to open it (read through the
  * work module AS them), and the use is metered on that task as feature `task_write`. Nothing is written here: the
  * page shows the proposal next to the current text and applies it through the normal task PATCH.
- * docs/architecture/task-ai-write.md.
+ * docs/architecture/task-ai-chat.md.
  */
 
 export const WRITE_MODES = ["draft", "improve", "shorter", "longer", "criteria", "checklist", "custom"] as const;
@@ -193,6 +194,7 @@ export class TaskWriteController {
     if (b.mode === "custom" && !b.instruction) throw new HttpException({ error: "instruction_required" }, 400);
     if (kv().incr(`ai:task-write:${p.id}`, 60_000) > PER_MINUTE) throw new HttpException({ error: "rate_limited" }, 429);
     const uiLang: Lang = req.headers["x-locale"] === "vi" ? "vi" : "en";
+    const safety = safetyNet("task_write");
     return guardAi(async () => {
       const work = this.d.services.work;
       let subject: Subject | null = null;
@@ -226,7 +228,7 @@ export class TaskWriteController {
       const prompt = buildWritePrompt({ ...b, project, subtasks, related }, lang);
       const r = await meteredGenerate(
         this.d,
-        { principal: p, agentId: null, feature: "task_write", subject },
+        { principal: p, agentId: null, feature: "task_write", subject, safety },
         { tier: "fast", system: prompt.system, maxTokens: 1800, messages: [{ role: "user", content: prompt.user }] },
       );
       // The built-in extractive model cannot write: say so rather than offer its notice as a description.
@@ -238,7 +240,7 @@ export class TaskWriteController {
       }
       // What the model was given counts as known: the project's own text and related titles are sources, not inventions.
       const input = [b.title, b.description, project?.name, project?.description?.slice(0, 500), ...b.labels, ...subtasks, ...related, b.instruction].filter(Boolean).join("\n");
-      return { ...out, language: lang, truncated: prompt.truncated, added: addedFacts(input, `${out.title ?? ""}\n${out.description}`) };
+      return { ...out, language: lang, truncated: prompt.truncated, added: addedFacts(input, `${out.title ?? ""}\n${out.description}`), ...safety.answer() };
     });
   }
 }

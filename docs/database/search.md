@@ -138,7 +138,7 @@ owning module.
 
 ## Performance
 
-Measured 2026-10-15 on the dev stack (Postgres 16.4 in Docker Desktop on macOS, then through PgBouncer, end-to-end
+Measured on the dev stack (Postgres 16.4 in Docker Desktop on macOS, then through PgBouncer, end-to-end
 `search()` including round trips): one workspace of 100,000 documents (60 % messages of 5–35 words, 10 %
 documents of 300–1,000 words, the rest tasks, files and channels; 6,121 distinct words with a Zipf-like
 distribution; 200 containers, the reader in 30), 16 query shapes (common and rare words, 1–5 words, typos,

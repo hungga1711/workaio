@@ -45,6 +45,7 @@ export function CommentComposer({
       draftKey={draftKey}
       label={label}
       placeholder={placeholder}
+      searchPeople={mentions}
       candidates={[
         // As in chat: "@AI" stays as written (it is not a person to notify); the screen that posts the comment asks the AI.
         ...(ai ? [{ id: "ai", name: "AI", agent: true }] : []),

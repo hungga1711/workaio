@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
+import { assertAllowed, cutAt, parse, requirePrincipal } from "@workaio/service-kit";
 import { startOfDay, wallClock, withTransaction } from "@workaio/shared";
 import { allowedAny } from "../common.js";
 import type { Request } from "express";
@@ -34,6 +34,35 @@ import { taskAsks } from "../workflows.js";
 import { workspaceTimeZone } from "../settings.js";
 
 /** Tasks, my summary, insights and the Gantt (dependencies, scheduling). */
+/** Rows per page of "my team's work", and of the open list the "Mine" overview carries. */
+const TEAM_PAGE = 200;
+const MY_OPEN_SHOWN = 300;
+
+const PROJECT_PAGE = 200;
+const MY_PAGE = 50;
+
+/** A task row read with its due time as Postgres text (to the microsecond), for the cursor. */
+type DueRow = TaskRow & { due_k: string | null };
+
+/**
+ * The task lists' cursor, `<due>|<id>` of the last row sent (`<due>` empty for a task without one: those sort
+ * last). `[due, id]`, both null on the first page; 400 when it is not one of ours.
+ */
+function dueCursor(cursor: string | undefined): [string | null, string | null] {
+  if (!cursor) return [null, null];
+  const at = cursor.lastIndexOf("|");
+  const due = at < 0 ? "" : cursor.slice(0, at);
+  const id = at < 0 ? "" : cursor.slice(at + 1);
+  if (!id || (due !== "" && Number.isNaN(Date.parse(due)))) throw new BadRequestException("bad cursor");
+  return [due === "" ? null : due, id];
+}
+/**
+ * "After the cursor" over parameters `$n` (due) and `$n+1` (id). The id says whether there is a cursor at all: a
+ * last row without a due date has a null due, which must not read as "no cursor" (the list would start over).
+ */
+const afterDue = (n: number) => `($${n + 1}::text IS NULL OR (coalesce(due_at, 'infinity'), id) > (coalesce($${n}::timestamptz, 'infinity'), $${n + 1}))`;
+const dueCursorOf = (last: DueRow | undefined) => (last ? `${last.due_k ?? ""}|${last.id}` : null);
+
 @Controller()
 export class TasksController extends WorkControllerBase {
   // ---- tasks ----
@@ -56,6 +85,7 @@ export class TasksController extends WorkControllerBase {
   ) {
     const p = requirePrincipal(req);
     assertAllowed(p, "task.read");
+    const after = dueCursor(cursor);
     // "Đội của tôi": what my reporting line (everyone, for someone who follows the company) has open, soonest due
     // first; `only` narrows it to what Home's team tile counts (late, blocked, done this week).
     if (scope === "team") {
@@ -72,40 +102,39 @@ export class TasksController extends WorkControllerBase {
               ? "status = 'done' AND completed_at > now() - interval '7 days'"
               : open;
       return withTransaction(this.pool, async (c) => {
-        const r = await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE assignee_id = ANY($1::text[]) AND ${which} ORDER BY coalesce(due_at, 'infinity'), id LIMIT 300`, [
-          ids,
-        ]);
-        return { tasks: r.rows.filter((t) => canReadTask(p, t)).map(taskDto), nextCursor: null };
+        // A page at a time, by due date, with the cursor "my work" uses. Rows the caller may not read are dropped
+        // after the page is cut, so a page can be short: the cursor still moves, nothing is skipped.
+        const r = await c.query<DueRow>(
+          `SELECT ${TASK_COLS}, due_at::text AS due_k FROM tasks WHERE assignee_id = ANY($1::text[]) AND ${which} AND ${afterDue(2)}
+            ORDER BY coalesce(due_at, 'infinity'), id LIMIT ${TEAM_PAGE + 1}`,
+          [ids, ...after],
+        );
+        const page = r.rows.slice(0, TEAM_PAGE);
+        return { tasks: page.filter((t) => canReadTask(p, t)).map(taskDto), nextCursor: r.rows.length > TEAM_PAGE ? dueCursorOf(page.at(-1)) : null };
       });
     }
     // "Việc của tôi": assigned to me, plus my own to-dos nobody is assigned to yet.
     const who = scope === "owned" ? "owner_id = $1" : "(assignee_id = $1 OR (owner_id = $1 AND assignee_id IS NULL))";
     return withTransaction(this.pool, async (c) => {
-      const [cDue, cId] = cursor ? cursor.split("|") : [null, null];
       // One project's tasks (the list view of a project), top-level only, by due date; the same cursor as "my work".
       // Rows the caller may not read are dropped after the page is cut, so a page can be short: the cursor still
       // moves, so nothing is skipped and nothing silently stops at a fixed size.
       if (projectId) {
-        const r = await c.query<TaskRow>(
-          `SELECT ${TASK_COLS} FROM tasks WHERE project_id = $1 AND parent_id IS NULL
-              AND ($2::text IS NULL OR (coalesce(due_at, 'infinity'), id) > (coalesce($2::timestamptz, 'infinity'), $3))
-            ORDER BY coalesce(due_at, 'infinity'), id LIMIT 200`,
-          [projectId, cDue === "" ? null : cDue, cId],
+        const r = await c.query<DueRow>(
+          `SELECT ${TASK_COLS}, due_at::text AS due_k FROM tasks WHERE project_id = $1 AND parent_id IS NULL AND ${afterDue(2)}
+            ORDER BY coalesce(due_at, 'infinity'), id LIMIT ${PROJECT_PAGE + 1}`,
+          [projectId, ...after],
         );
-        const last = r.rows.at(-1);
-        return {
-          tasks: r.rows.filter((t) => canReadTask(p, t)).map(taskDto),
-          nextCursor: r.rows.length === 200 && last ? `${last.due_at ? last.due_at.toISOString() : ""}|${last.id}` : null,
-        };
+        const page = r.rows.slice(0, PROJECT_PAGE);
+        return { tasks: page.filter((t) => canReadTask(p, t)).map(taskDto), nextCursor: r.rows.length > PROJECT_PAGE ? dueCursorOf(page.at(-1)) : null };
       }
-      const r = await c.query<TaskRow>(
-        `SELECT ${TASK_COLS} FROM tasks WHERE ${who} AND ($2::text IS NULL OR status = $2)
-            AND ($3::text IS NULL OR (coalesce(due_at, 'infinity'), id) > (coalesce($3::timestamptz, 'infinity'), $4))
-          ORDER BY coalesce(due_at, 'infinity'), id LIMIT 50`,
-        [p.id, status ?? null, cDue === "" ? null : cDue, cId],
+      const r = await c.query<DueRow>(
+        `SELECT ${TASK_COLS}, due_at::text AS due_k FROM tasks WHERE ${who} AND ($2::text IS NULL OR status = $2) AND ${afterDue(3)}
+          ORDER BY coalesce(due_at, 'infinity'), id LIMIT ${MY_PAGE + 1}`,
+        [p.id, status ?? null, ...after],
       );
-      const last = r.rows.at(-1);
-      return { tasks: r.rows.map(taskDto), nextCursor: r.rows.length === 50 && last ? `${last.due_at ? last.due_at.toISOString() : ""}|${last.id}` : null };
+      const page = r.rows.slice(0, MY_PAGE);
+      return { tasks: page.map(taskDto), nextCursor: r.rows.length > MY_PAGE ? dueCursorOf(page.at(-1)) : null };
     });
   }
 
@@ -119,10 +148,17 @@ export class TasksController extends WorkControllerBase {
     assertAllowed(p, "task.read");
     return withTransaction(this.pool, async (c) => {
       const mine = "(assignee_id = $1 OR (owner_id = $1 AND assignee_id IS NULL))";
-      // The list shows the next 300 by due date; every number below is counted in SQL over all of them.
-      const open = (
-        await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE ${mine} AND status NOT IN ('done', 'cancelled') ORDER BY coalesce(due_at, 'infinity'), rank LIMIT 300`, [p.id])
-      ).rows;
+      // The list shows the next MY_OPEN_SHOWN by due date (`openTruncated` says when there are more; "my work" pages
+      // through all of them); every number below is counted in SQL over all of them.
+      const { items: open, truncated: openTruncated } = cutAt(
+        (
+          await c.query<TaskRow>(
+            `SELECT ${TASK_COLS} FROM tasks WHERE ${mine} AND status NOT IN ('done', 'cancelled') ORDER BY coalesce(due_at, 'infinity'), rank LIMIT ${MY_OPEN_SHOWN + 1}`,
+            [p.id],
+          )
+        ).rows,
+        MY_OPEN_SHOWN,
+      );
       const recent = (
         await c.query<TaskRow>(
           `SELECT ${TASK_COLS} FROM tasks WHERE ${mine} AND status = 'done' AND completed_at > now() - interval '30 days' ORDER BY completed_at DESC LIMIT 6`,
@@ -137,12 +173,13 @@ export class TasksController extends WorkControllerBase {
       // Home's ring: what I finished since midnight in the workspace's zone.
       const midnight = startOfDay(new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate())).toISOString().slice(0, 10), tz);
       const s = (
-        await c.query<{ today: number; thisWeek: number; lastWeek: number; dated: number; onTime: number; inProgress: number; overdue: number }>(
+        await c.query<{ today: number; open: number; thisWeek: number; lastWeek: number; dated: number; onTime: number; inProgress: number; overdue: number }>(
           `SELECT count(*) FILTER (WHERE status = 'done' AND completed_at >= $3)::int AS today,
                   count(*) FILTER (WHERE status = 'done' AND completed_at >= $2)::int AS "thisWeek",
                   count(*) FILTER (WHERE status = 'done' AND completed_at >= $2 - interval '7 days' AND completed_at < $2)::int AS "lastWeek",
                   count(*) FILTER (WHERE status = 'done' AND completed_at > now() - interval '30 days' AND due_at IS NOT NULL)::int AS dated,
                   count(*) FILTER (WHERE status = 'done' AND completed_at > now() - interval '30 days' AND due_at IS NOT NULL AND completed_at <= due_at + interval '1 minute')::int AS "onTime",
+                  count(*) FILTER (WHERE status NOT IN ('done', 'cancelled'))::int AS open,
                   count(*) FILTER (WHERE status IN ('in_progress', 'review'))::int AS "inProgress",
                   count(*) FILTER (WHERE status NOT IN ('done', 'cancelled') AND due_at < now())::int AS overdue
              FROM tasks WHERE ${mine}`,
@@ -156,6 +193,7 @@ export class TasksController extends WorkControllerBase {
       ).rows;
       return {
         open: open.map(taskDto),
+        openTruncated,
         recentlyDone: recent.map(taskDto),
         projects,
         stats: {
@@ -165,6 +203,7 @@ export class TasksController extends WorkControllerBase {
           onTimeRate: s.dated ? Math.round((s.onTime / s.dated) * 100) : null,
           // How many finished tasks had a due date: the rate means little on one or two.
           onTimeOf: s.dated,
+          open: s.open,
           inProgress: s.inProgress,
           overdue: s.overdue,
         },
@@ -186,11 +225,11 @@ export class TasksController extends WorkControllerBase {
       if (allowedAny(p, "task.read", [{}])) return insightsSql(c, p);
       const loaded = (
         await c.query<TaskRow>(
-          `SELECT ${TASK_COLS} FROM tasks WHERE status <> 'cancelled' AND (status <> 'done' OR completed_at > now() - interval '56 days') ORDER BY updated_at DESC LIMIT 5000`,
+          `SELECT ${TASK_COLS} FROM tasks WHERE status <> 'cancelled' AND (status <> 'done' OR completed_at > now() - interval '56 days') ORDER BY updated_at DESC LIMIT 5001`,
         )
       ).rows;
-      const rows = loaded.filter((t) => canReadTask(p, t));
-      const truncated = loaded.length === 5000;
+      const truncated = loaded.length > 5000;
+      const rows = loaded.slice(0, 5000).filter((t) => canReadTask(p, t));
       const now = Date.now();
       const week = now + 7 * 86400_000;
       const open = rows.filter((t) => t.status !== "done");

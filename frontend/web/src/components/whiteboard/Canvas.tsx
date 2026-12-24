@@ -8,6 +8,7 @@ import {
   exportToBlob,
   exportToSvg,
   FONT_FAMILY,
+  getVisibleSceneBounds,
   MainMenu,
   newElementWith,
   reconcileElements,
@@ -26,18 +27,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { useFormat, useLocale, useT } from "@/lib/i18n/client";
 import { taskHref } from "@/lib/links";
-import { useDirectory } from "@/lib/people";
+import { Avatar, useDirectory } from "@/lib/people";
 import { cx, popover } from "@/lib/ui";
 import { useToast } from "@/components/ui/Toast";
 import { ChevronDownIcon, StickyIcon } from "@/components/app/icons";
 import { openBoardLive, type LiveBoard, type LivePeer } from "./collab";
-import type { BoardController, Presence, SaveState, SelectedSticky } from "./controller";
+import type { BoardController, PinThread, Presence, SaveState, SelectedSticky } from "./controller";
 import { CANVAS, EDGE, FONT_NUNITO, INK, LANE, STICKY_COLORS, STICKY_SIZE, stickyFill, type StickyColor } from "./palette";
 import { changedSince, clusterLayout, freeSlot, freeSlots, isSticky, mergeElements, newer, sceneText, snapshotElements, stickies, type Box } from "./scene";
 import type { SceneElement, SceneFile, WbLink, Whiteboard } from "./types";
+import { pinAt, pinPoint, sameView, viewFor, type Pin } from "./view";
 
 /** Excalidraw's own UI language codes for ours. */
-const EXCALIDRAW_LANG = { en: "en", vi: "vi-VN", zh: "zh-CN", es: "es-ES" } as const;
+const EXCALIDRAW_LANG = { en: "en", vi: "vi-VN" } as const;
 
 type El = ExcalidrawElement;
 const asScene = (els: readonly El[]) => els as unknown as SceneElement[];
@@ -130,11 +132,18 @@ interface Badge {
   left: number;
   top: number;
 }
+/** A comment pin on the screen: its thread, or the place of the comment being written (`thread: null`). */
+interface Marker {
+  thread: PinThread | null;
+  left: number;
+  top: number;
+}
 
 /**
  * The board's canvas: the drawing editor with our defaults, the sticky tool, live editing with the others in the
- * room, saving (2 s after a change, when the tab hides, on leaving), images through work files, and the task badges
- * under linked stickies. The header drives it through the `BoardController` handed to `onReady`.
+ * room, saving (2 s after a change, when the tab hides, on leaving), images through work files, the task badges
+ * under linked stickies, the comment pins, and following someone else's view. The header drives it through the
+ * `BoardController` handed to `onReady`.
  */
 export function Canvas({
   board,
@@ -146,6 +155,15 @@ export function Canvas({
   onSaveState,
   onLinksChanged,
   onSaved,
+  threads,
+  activeThread,
+  draftPin,
+  placing,
+  onPin,
+  onPlace,
+  onPlaceCancel,
+  onFollowing,
+  onComments,
 }: {
   board: Whiteboard;
   canEdit: boolean;
@@ -156,6 +174,20 @@ export function Canvas({
   onSaveState: (s: SaveState) => void;
   onLinksChanged: () => void;
   onSaved: (updatedAt: string) => void;
+  /** The comment threads to pin on the canvas. */
+  threads: PinThread[];
+  activeThread: string | null;
+  /** Where the comment being written will go. */
+  draftPin: Pin | null;
+  /** The next click on the canvas places a comment. */
+  placing: boolean;
+  onPin: (threadId: string) => void;
+  onPlace: (pin: Pin) => void;
+  onPlaceCancel: () => void;
+  /** Whose view the canvas follows now (a Yjs client id), or null. */
+  onFollowing: (clientId: number | null) => void;
+  /** The room says the board's comments changed. */
+  onComments: () => void;
 }) {
   const t = useT();
   const fmt = useFormat();
@@ -185,6 +217,14 @@ export function Canvas({
   const color = useRef<StickyColor>("yellow");
   const [stickyColor, setStickyColor] = useState<StickyColor>("yellow");
   const [badges, setBadges] = useState<Badge[]>([]);
+  const [markers, setMarkers] = useState<Marker[]>([]);
+  const pins = useRef<{ threads: PinThread[]; draft: Pin | null }>({ threads, draft: draftPin });
+  pins.current = { threads, draft: draftPin };
+  const peersNow = useRef<LivePeer[]>([]);
+  const following = useRef<number | null>(null);
+  const sentView = useRef<[number, number, number, number] | null>(null);
+  /** Images on the board whose bytes are neither stored for it nor in the editor yet (a paste still loading them). */
+  const wanting = useRef(new Set<string>());
   const frame = useRef(0);
   const host = useRef<HTMLDivElement>(null);
   const lastElements = useRef<readonly OrderedExcalidrawElement[] | null>(null);
@@ -202,13 +242,26 @@ export function Canvas({
     [],
   );
 
-  /* ── badges under linked stickies ─────────────────────────────────────────────────────────────── */
+  /* ── what sits over the drawing: badges under linked stickies, comment pins ───────────────────── */
   const placeBadges = useCallback(() => {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const a = apiRef.current;
-      if (!a || !links.current.length) return setBadges((b) => (b.length ? [] : b));
+      if (!a) return;
       const st = a.getAppState();
+      const { threads: ts, draft } = pins.current;
+      if (ts.length || draft) {
+        // A pin follows its element; a deleted element's tombstone still says where it last was (view.ts).
+        const all = new Map(a.getSceneElementsIncludingDeleted().map((e) => [e.id, e]));
+        const at = (pin: Pin, thread: PinThread | null): Marker => {
+          const s = pinPoint(pin, all);
+          const p = sceneCoordsToViewportCoords({ sceneX: s.x, sceneY: s.y }, st);
+          return { thread, left: Math.round(p.x - st.offsetLeft), top: Math.round(p.y - st.offsetTop) };
+        };
+        const next = [...ts.map((th) => at(th.pin, th)), ...(draft ? [at(draft, null)] : [])];
+        setMarkers((m) => (JSON.stringify(m) === JSON.stringify(next) ? m : next));
+      } else setMarkers((m) => (m.length ? [] : m));
+      if (!links.current.length) return setBadges((b) => (b.length ? [] : b));
       const byId = new Map(a.getSceneElements().map((e) => [e.id, e]));
       const next = links.current.flatMap((link): Badge[] => {
         const el = byId.get(link.elementId);
@@ -218,6 +271,36 @@ export function Canvas({
       });
       setBadges((b) => (JSON.stringify(b) === JSON.stringify(next) ? b : next));
     });
+  }, []);
+  useEffect(placeBadges, [placeBadges, threads, draftPin]);
+
+  /* ── following: this person's view for the others, someone else's view on this screen ─────────── */
+  const publishView = useCallback(() => {
+    const a = apiRef.current;
+    if (!a) return;
+    const b = getVisibleSceneBounds(a.getAppState());
+    const own: [number, number, number, number] = [b[0], b[1], b[2], b[3]];
+    // Also on the canvas element, like the stickies' words: what part of the board is on screen (e2e reads it).
+    if (host.current) host.current.dataset.view = own.map((v) => Math.round(v)).join(",");
+    // While following, this screen shows someone else's view fitted to its own shape, which is a little more than
+    // theirs. Passing theirs on unchanged keeps two people who follow each other still (each fitting the other's
+    // slightly larger view would zoom both out for ever), and a chain of followers exact.
+    const lead = following.current === null ? undefined : peersNow.current.find((x) => x.clientId === following.current)?.view;
+    const view = lead ?? own;
+    if (!live.current || sameView(sentView.current, view)) return;
+    sentView.current = view;
+    live.current.presence({ view });
+  }, []);
+  /** Shows what the followed person sees (the whole of their view, centred: screens differ in shape). */
+  const applyView = useCallback(() => {
+    const a = apiRef.current;
+    const peer = following.current === null ? undefined : peersNow.current.find((x) => x.clientId === following.current);
+    if (!a || !peer?.view) return;
+    const st = a.getAppState();
+    const v = viewFor(peer.view, { width: st.width, height: st.height });
+    if (!v || (Math.abs(v.scrollX - st.scrollX) < 0.5 && Math.abs(v.scrollY - st.scrollY) < 0.5 && Math.abs(v.zoom - st.zoom.value) < 0.001)) return;
+    // Set through the scene, not as a pan of this person's own: the editor ends following on any pan or zoom of theirs.
+    a.updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom } } as unknown as AppState, captureUpdate: CaptureUpdateAction.NEVER });
   }, []);
 
   /* ── saving ───────────────────────────────────────────────────────────────────────────────────── */
@@ -325,6 +408,8 @@ export function Canvas({
   );
   const runSaveRef = useRef(runSave);
   runSaveRef.current = runSave;
+  const takeRemoteRef = useRef(takeRemote);
+  takeRemoteRef.current = takeRemote;
 
   const markDirty = useCallback(() => {
     const s = save.current;
@@ -360,6 +445,44 @@ export function Canvas({
       }
     },
     [board.code, board.id, markDirty, t, toast],
+  );
+
+  /**
+   * Images that came with pasted elements (from another board, or an .excalidraw file): the editor names an image by
+   * the hash of its bytes, so the work module is asked first. It answers with this board's own copy, or one it copied
+   * from a board this person can open; only what it has nowhere is uploaded from the bytes in the editor.
+   */
+  const bringImages = useCallback(
+    async (ids: string[]) => {
+      for (const id of ids) pendingFiles.current.add(id);
+      let found: SceneFile[] = [];
+      let missing = ids;
+      try {
+        for (let i = 0; i < ids.length; i += 50) {
+          const r = await api<{ files: SceneFile[]; missing: string[] }>(`work/whiteboards/${board.id}/images`, { method: "POST", body: { ids: ids.slice(i, i + 50) } });
+          found = [...found, ...r.files];
+          missing = i === 0 ? r.missing : [...missing, ...r.missing];
+        }
+      } catch {
+        // No answer (offline, an older server): every image is uploaded from the editor's bytes, as before.
+        found = [];
+        missing = ids;
+      }
+      for (const id of ids) pendingFiles.current.delete(id);
+      if (found.length) {
+        live.current?.push([], found);
+        markDirty();
+        // Stored for this board now; the editor fetches the bytes it does not have yet.
+        takeRemoteRef.current([], found);
+      }
+      const files = apiRef.current?.getFiles() ?? {};
+      for (const id of missing) {
+        const f = files[id];
+        if (f?.dataURL) void uploadFile(f);
+        else wanting.current.add(id);
+      }
+    },
+    [board.id, markDirty, uploadFile],
   );
 
   /* ── the editor's changes ─────────────────────────────────────────────────────────────────────── */
@@ -401,19 +524,30 @@ export function Canvas({
         );
         live.current?.presence({ selected: Object.fromEntries([...ids].map((id) => [id, true as const])) });
       }
+      // An image that arrived before its bytes (a paste adds the elements first): upload once the editor has them.
+      if (wanting.current.size && canEdit)
+        for (const id of [...wanting.current]) {
+          const f = files[id];
+          if (filesMeta.current.has(id)) wanting.current.delete(id);
+          else if (f?.dataURL && !pendingFiles.current.has(id)) {
+            wanting.current.delete(id);
+            void uploadFile(f);
+          }
+        }
       const changed = changedSince(known.current, elements);
       if (!changed.length) return;
       for (const e of changed) known.current.set(e.id, e.version);
       if (!canEdit) return;
       live.current?.push(asScene(changed));
       markDirty();
+      const fresh = new Set<string>();
       for (const e of changed) {
         if (e.type !== "image" || !e.fileId || e.isDeleted || filesMeta.current.has(e.fileId) || pendingFiles.current.has(e.fileId)) continue;
-        const f = files[e.fileId];
-        if (f?.dataURL) void uploadFile(f);
+        fresh.add(e.fileId);
       }
+      if (fresh.size) void bringImages([...fresh]);
     },
-    [canEdit, markDirty, onSelection, placeBadges, uploadFile],
+    [bringImages, canEdit, markDirty, onSelection, placeBadges, uploadFile],
   );
 
   /* ── placing things ───────────────────────────────────────────────────────────────────────────── */
@@ -575,6 +709,42 @@ export function Canvas({
         }
       },
       save: () => runSaveRef.current(),
+      follow: (clientId) => {
+        const a = apiRef.current;
+        if (!a) return;
+        const peer = clientId === null ? undefined : peersNow.current.find((x) => x.clientId === clientId);
+        // The editor's own follow state: it draws the frame, and ends following on this person's own pan or zoom,
+        // a click on the canvas, or the other person leaving (onUserFollow below hears all of them).
+        a.updateScene({
+          appState: { userToFollow: peer ? { socketId: String(peer.clientId) as SocketId, username: peer.name } : null } as unknown as AppState,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      },
+      showPin: (pin) => {
+        const a = apiRef.current;
+        if (!a) return;
+        const s = pinPoint(pin, new Map(a.getSceneElementsIncludingDeleted().map((e) => [e.id, e])));
+        const st = a.getAppState();
+        const p = sceneCoordsToViewportCoords({ sceneX: s.x, sceneY: s.y }, st);
+        const x = p.x - st.offsetLeft;
+        const y = p.y - st.offsetTop;
+        // Already comfortably on screen: nothing moves.
+        if (x > 80 && y > 80 && x < st.width - 80 && y < st.height - 80) return;
+        a.updateScene({
+          appState: { scrollX: st.width / 2 / st.zoom.value - s.x, scrollY: st.height / 2 / st.zoom.value - s.y, userToFollow: null } as unknown as AppState,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      },
+      pinHere: () => {
+        const a = apiRef.current!;
+        const sel = a.getAppState().selectedElementIds;
+        const all = asScene(a.getSceneElements());
+        const picked = all.find((e) => sel[e.id] && !e.containerId);
+        // On the selected shape (its middle), else the middle of the view.
+        if (picked) return { elementId: picked.id, x: picked.x + picked.width / 2, y: picked.y + picked.height / 2, dx: picked.width / 2, dy: picked.height / 2 };
+        const c = viewCenter();
+        return pinAt(all, c.x, c.y);
+      },
     }),
     [add, addSticky, board.code, board.title, canEdit, placeBadges, takenBoxes, viewCenter],
   );
@@ -602,11 +772,15 @@ export function Canvas({
           onConnection(on);
           setIsLive(on);
         },
+        onComments: () => onCommentsRef.current(),
         onPeers: (peers: LivePeer[]) => {
+          peersNow.current = peers;
+          applyView();
           const map = new Map<SocketId, Collaborator>();
           for (const p of peers)
             map.set(String(p.clientId) as SocketId, {
               id: p.id,
+              socketId: String(p.clientId) as SocketId,
               username: p.name,
               color: { background: p.color, stroke: p.color },
               pointer: p.pointer,
@@ -621,7 +795,14 @@ export function Canvas({
       if (gone) return void lb?.close();
       live.current = lb;
       setIsLive(!!lb);
-      if (lb) takeRemote(lb.elements, lb.files);
+      if (lb) {
+        takeRemote(lb.elements, lb.files);
+        // What was drawn here while the room was being joined (a slow connection) goes to the room now; elements the
+        // room already has in the same or a newer version are left alone.
+        if (canEdit) lb.push(asScene(xapi.getSceneElementsIncludingDeleted()), [...filesMeta.current.values()]);
+      }
+      // What this person looks at, for anyone who follows them.
+      publishView();
     });
     return () => {
       gone = true;
@@ -634,6 +815,34 @@ export function Canvas({
   useEffect(() => {
     if (xapi) onReady(controller);
   }, [xapi, controller, onReady]);
+  const onCommentsRef = useRef(onComments);
+  onCommentsRef.current = onComments;
+  // Following starts and ends inside the editor (the header's avatar, a pan, a click, the person leaving).
+  useEffect(() => {
+    if (!xapi) return;
+    return xapi.onUserFollow(({ userToFollow, action }) => {
+      const id = Number(userToFollow.socketId);
+      if (action === "FOLLOW") {
+        following.current = id;
+        onFollowing(id);
+        applyView();
+      } else if (following.current === id) {
+        following.current = null;
+        onFollowing(null);
+      }
+    });
+  }, [xapi, applyView, onFollowing]);
+  // A window that changes size shows another part of the board, and fits the followed view differently.
+  useEffect(() => {
+    const el = host.current;
+    if (!el || !xapi) return;
+    const ro = new ResizeObserver(() => {
+      publishView();
+      applyView();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [xapi, applyView, publishView]);
 
   /* ── save on hide and on leave; S adds a sticky ───────────────────────────────────────────────── */
   useEffect(() => {
@@ -716,6 +925,11 @@ export function Canvas({
     return () => mo.disconnect();
   }, [t]);
 
+  const placer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (placing) placer.current?.focus();
+  }, [placing]);
+
   const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
 
   return (
@@ -733,6 +947,9 @@ export function Canvas({
         "[&_.excalidraw]:[--color-primary-darker:var(--accent-text)]! [&_.excalidraw]:[--color-primary-darkest:var(--accent-text)]! [&_.excalidraw]:[--color-primary-light:var(--accent-wash)]! [&_.excalidraw]:[--color-primary:var(--accent)]! [&_.excalidraw]:[--color-selection:var(--accent)]! [&_.excalidraw]:[--ui-font:var(--font-sans)]!",
         // Who is here shows once, in our header, not again in the editor's corner.
         "[&_.default-sidebar-trigger]:hidden! [&_.UserList]:hidden!",
+        // Following someone: the editor's frame around the canvas in our accent; who it is and the way out are in our
+        // header (the editor's own badge is English only).
+        "[&_.follow-mode]:border-accent! [&_.follow-mode>div]:hidden!",
         // The editor ships only languages it has ≥ 85% translated; Vietnamese (49%) falls back to English, so its
         // hint line ("To move canvas, hold mouse wheel…") would read in English over the board. Hidden in Vietnamese.
         locale === "vi" && "[&_.HintViewer]:hidden!",
@@ -746,7 +963,10 @@ export function Canvas({
           pointer.current = { x: p.x, y: p.y };
           live.current?.presence({ pointer: p, button });
         }}
-        onScrollChange={placeBadges}
+        onScrollChange={() => {
+          placeBadges();
+          publishView();
+        }}
         onLinkOpen={(el, e) => {
           if (el.link?.startsWith("/")) {
             e.preventDefault();
@@ -813,6 +1033,67 @@ export function Canvas({
           </Link>
         ))}
       </div>
+      {/* Comment pins: each a button on its place (scene → screen coordinates), in the order the threads were started. */}
+      <div className="pointer-events-none absolute inset-0 z-[3] overflow-hidden" data-comment-pins={markers.length}>
+        {markers.map((m) =>
+          m.thread ? (
+            <button
+              key={m.thread.id}
+              type="button"
+              data-comment-pin={m.thread.id}
+              aria-label={t("whiteboard.comments.pin", { name: dir.name(m.thread.authorId), text: m.thread.excerpt })}
+              aria-current={m.thread.id === activeThread ? "true" : undefined}
+              title={m.thread.excerpt}
+              onClick={() => onPin(m.thread!.id)}
+              style={{ left: m.left, top: m.top }}
+              className={cx(
+                "bg-surface shadow-raised pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full p-0.5",
+                m.thread.id === activeThread && "ring-accent ring-2",
+                m.thread.resolved && "opacity-60",
+              )}
+            >
+              <Avatar id={m.thread.authorId} size="stack" />
+              {m.thread.count > 1 ? <span className="text-ink-soft pr-1.5 text-[11px] font-medium tabular-nums">{m.thread.count}</span> : null}
+            </button>
+          ) : (
+            <span
+              key="draft"
+              data-comment-draft=""
+              style={{ left: m.left, top: m.top }}
+              className="bg-accent ring-surface absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2"
+            />
+          ),
+        )}
+      </div>
+      {placing ? (
+        // The next click says where the comment goes. From the keyboard: Enter puts it on the selected shape (or the
+        // middle of the view), Esc gives up.
+        <div
+          ref={placer}
+          role="button"
+          tabIndex={0}
+          data-comment-place=""
+          aria-label={t("whiteboard.comments.placeHint")}
+          className="absolute inset-0 z-[5] cursor-crosshair outline-none"
+          onClick={(e) => {
+            const a = apiRef.current;
+            if (!a) return;
+            const p = viewportCoordsToSceneCoords({ clientX: e.clientX, clientY: e.clientY }, a.getAppState());
+            onPlace(pinAt(asScene(a.getSceneElements()), p.x, p.y));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onPlaceCancel();
+            else if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onPlace(controller.pinHere());
+            }
+          }}
+        >
+          <span className="bg-surface border-hairline shadow-popover text-ink pointer-events-none absolute left-1/2 top-16 max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-full border px-3 py-1.5 text-center text-sm">
+            {t("whiteboard.comments.placeHint")}
+          </span>
+        </div>
+      ) : null}
       {canEdit && compact ? (
         // The phone layout: the editor's own toolbar fills the top, so the sticky is a round button above its bottom bar.
         <button

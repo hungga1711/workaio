@@ -33,7 +33,7 @@ infra/
   (`entrypoint.sh init-secrets`, read back by `load-secrets.sh`). Never hard-code a secret; document new variables
   in `infra/production/.env.example` and the root `.env.example`.
 - Local compose is for development only (dev passwords).
-- No Valkey or Redis: events, caches and Socket.IO fan-out live in the server process (ADR-0021), so the production
+- No Valkey or Redis: events, caches and Socket.IO fan-out live in the server process ([why](../docs/architecture/decisions.md#one-server-process)), so the production
   stack runs one `app` container, never two replicas of it.
 - Docker disk on developer machines is small: tests upload to the `workspace-test` bucket; don't add volumes that
   grow without bound, and don't prune other projects' images or volumes.

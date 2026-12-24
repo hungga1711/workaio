@@ -81,7 +81,7 @@ cd frontend/web && pnpm build && pnpm budget   # route JS budgets
 cd frontend/web && E2E_BASE_URL=http://localhost:3002 npx playwright test   # E2E (headless) against the test installation
 ```
 
-**Tests never touch the development database.** An installation holds exactly one workspace (ADR 0005, ADR 0023). The suites run on their own installation, `workaio_test`, and a suite
+**Tests never touch the development database.** An installation holds exactly one workspace ([why](../architecture/decisions.md#one-workspace)). The suites run on their own installation, `workaio_test`, and a suite
 that needs first-run setup empties it first (`resetTestDatabase` in `tooling/scripts/test-db.mjs`):
 
 - `pnpm test:db` creates and migrates it (`--reset` recreates it); the server's vitest config does this itself and
@@ -124,4 +124,4 @@ CI does the same. `e2e/ai-connections.spec.ts` starts its own OpenAI-compatible 
 
 ## 9. Adding a module
 
-`sh tooling/scripts/new-module.sh <module>` scaffolds `backend/server/src/modules/<module>/start.ts`, `migrations/<module>/` and `test/<module>/`. Then: add it to `MODULE_URLS` (`backend/packages/service-kit/src/config.ts`; the gateway routes `/api/<module>/…` from it), start it in `backend/server/src/main.ts` and list it in its `moduleRouter([...])`; its role in `infra/local/postgres/init.sql`, `infra/production/postgres/init.sh` (and the PgBouncer userlists); a `001_baseline.sql` that grants to `workspace_<module>_rw` (copy the schema-access and default-privileges blocks of an existing baseline); list it in `migrate-all.mjs` and `DLQ_SCHEMAS` (`service-kit/src/ops/dlq.ts`); set `<MODULE>_DATABASE_URL` for the `app` service in `infra/production/docker-compose.yml` and the templates. It must not import another module's code (`pnpm lint` enforces it). Add an ADR if it changes a boundary ([why](../architecture/decisions.md#one-server-process)).
+Create `backend/server/src/modules/<module>/start.ts` (copy a small module's: migrate, build the Nest app, start its events and jobs, return its HTTP handler), `backend/server/migrations/<module>/` and `backend/server/test/<module>/`. Then: add it to `MODULE_URLS` (`backend/packages/service-kit/src/config.ts`; the gateway routes `/api/<module>/…` from it), start it in `backend/server/src/main.ts` and list it in its `moduleRouter([...])`; its role in `infra/local/postgres/init.sql`, `infra/production/postgres/init.sh` (and the PgBouncer userlists); a `001_baseline.sql` that grants to `workspace_<module>_rw` (copy the schema-access and default-privileges blocks of an existing baseline); list it in `migrate-all.mjs` and `DLQ_SCHEMAS` (`service-kit/src/ops/dlq.ts`); set `<MODULE>_DATABASE_URL` for the `app` service in `infra/production/docker-compose.yml` and the templates. It must not import another module's code (`pnpm lint` enforces it). Add a section to the decisions if it changes a boundary ([why](../architecture/decisions.md#one-server-process)).

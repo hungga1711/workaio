@@ -22,7 +22,7 @@ test.describe.serial("sign-in through our own screen", () => {
     await page.goto("/login");
     await page.getByLabel("Email công việc").fill(EMAIL);
     await page.getByLabel("Mật khẩu").fill("wrong-password");
-    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     await expect(page.getByText("Email hoặc mật khẩu chưa đúng.")).toBeVisible();
     await expect(page.getByLabel("Email công việc")).toHaveValue(EMAIL);
   });
@@ -31,7 +31,7 @@ test.describe.serial("sign-in through our own screen", () => {
     await page.goto("/login?next=/app/work");
     await page.getByLabel("Email công việc").fill(EMAIL);
     await page.getByLabel("Mật khẩu").fill(PASSWORD);
-    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     await page.waitForURL(/\/app\/work/);
     await page.getByRole("button", { name: /Tài khoản/ }).click();
     await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
@@ -46,7 +46,7 @@ test.describe.serial("sign-in through our own screen", () => {
     await page.goto("/login?next=https://evil.example.com");
     await page.getByLabel("Email công việc").fill(EMAIL);
     await page.getByLabel("Mật khẩu").fill(PASSWORD);
-    await page.getByRole("button", { name: "Đăng nhập" }).click();
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     await page.waitForURL(/\/app\/home/);
   });
 });
@@ -75,7 +75,7 @@ const linkIn = (text: string) => text.match(/https?:\/\/[^\s]+(?:reset-password|
 async function signIn(page: import("@playwright/test").Page, email: string, password: string) {
   await page.goto(`/login?email=${encodeURIComponent(email)}`);
   await page.getByLabel("Mật khẩu").fill(password);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
 }
 
 test.describe.serial("account recovery and activation by email", () => {

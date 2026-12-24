@@ -57,7 +57,8 @@ export default async function AdminOverview() {
       gw<Ws>("/api/platform/workspace"),
       // Only the workspace itself is essential here; every other read is one tile or card, which shows "—" or a retry
       // note when its read fails instead of taking the overview down.
-      gw<{ members: { status: string }[]; counts: { active: number } }>("/api/identity/members").catch(() => null),
+      // The counts by status, not the people: one row is asked for.
+      gw<{ counts: { active: number; invited: number } }>("/api/identity/members/page?limit=1").catch(() => null),
       gw<{
         byFeature: { feature: string; tokens: number; calls: number }[];
         model?: { degraded: boolean; reason?: "rate_limited" | "failing" };
@@ -84,9 +85,9 @@ export default async function AdminOverview() {
   // only the kinds this person can act on). A read that fails is kept as "could not check", never as "nothing".
   const attention = async (key: AttentionSource["key"]): Promise<AttentionSource> => ({
     key,
-    items: await gw<{ items: AttentionItem[] }>(`/api/${key}/attention`)
-      .then((x) => x.items)
-      .catch(() => null),
+    ...(await gw<{ items: AttentionItem[]; truncated?: boolean }>(`/api/${key}/attention`)
+      .then((x) => ({ items: x.items, truncated: !!x.truncated }))
+      .catch(() => ({ items: null }))),
   });
   const needs = await Promise.all(attentionSources(await viewerPermissions(), ws.features).map(attention));
   // Show only what the viewer can act on: a Manager opening Quản trị sees no member counts, AI spend or audit trail
@@ -98,7 +99,7 @@ export default async function AdminOverview() {
   const canAi = ws.features.ai !== false && can("ai.policy.manage", "ai.agent.manage");
   // The org chart drives Tiến độ (who sees whose work) and who approves leave: count who still has no manager.
   const tops = people.employees.filter((e) => !e.managerId).length;
-  const invited = (members?.members ?? []).filter((m) => m.status === "invited").length;
+  const invited = members?.counts.invited ?? 0;
   const aiTokens = (usage?.byFeature ?? []).reduce((n, f) => n + Number(f.tokens), 0);
   const byFeature = [...(usage?.byFeature ?? [])].sort((a, b) => Number(b.tokens) - Number(a.tokens)).slice(0, 5);
   const maxTokens = Math.max(1, ...byFeature.map((f) => Number(f.tokens)));

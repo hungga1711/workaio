@@ -7,6 +7,7 @@ import { AssistController } from "./assist.controller.js";
 import { ChannelsController } from "./channels.controller.js";
 import { ExportController } from "./export.controller.js";
 import { FilesController } from "./files.controller.js";
+import { HandoverController } from "./handover.controller.js";
 import { HealthController } from "./health.controller.js";
 import { ImportsController } from "./imports.controller.js";
 import { InboxController } from "./inbox.controller.js";
@@ -24,6 +25,7 @@ export const CHAT_CONTROLLERS = [
   MessagesController,
   ExportController,
   FilesController,
+  HandoverController,
   InboxController,
   SavedController,
   StatusController,

@@ -124,7 +124,7 @@ export class WorkflowsController extends WorkControllerBase {
     const p = requirePrincipal(req);
     assertAllowed(p, "task.read");
     const h = req.headers["x-locale"];
-    const lang = h === "vi" || h === "zh" || h === "es" ? h : "en";
+    const lang = h === "vi" ? "vi" : "en";
     return withTransaction(this.pool, async (c) => ({
       workflows: await listWorkflows(c, p),
       templates: templatesFor(lang),

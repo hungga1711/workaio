@@ -12,6 +12,8 @@ import { api } from "@/lib/client";
 import { localDate } from "@/lib/format";
 import { Avatar, AvatarStack, useDirectory } from "@/lib/people";
 import { btn, btnPrimary, btnSm, cx, list, textarea } from "@/lib/ui";
+import { nextWorkingDay } from "@/lib/work-week";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { IconTile, card } from "@/components/ui/Bento";
 import { SpotArea } from "@/components/ui/SpotArea";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -32,6 +34,7 @@ import { MyAi, type MyAiData } from "./MyAi";
 import { PanelCard, ProfileForm, SectionHead, SectionNav, SettingRow, SettingsCard, ThemeCard, type AccountSection } from "./AccountSettings";
 import { SessionsPanel } from "./SessionsPanel";
 import { TwoStep } from "./TwoStep";
+import { Passkeys } from "./Passkeys";
 import { NotificationSettings } from "./NotificationSettings";
 import { AttendanceFix } from "./AttendanceFix";
 import { AttendanceHistory } from "./AttendanceHistory";
@@ -466,6 +469,9 @@ export function MeView({
                 <TwoStep />
               </PanelCard>
               <PanelCard>
+                <Passkeys />
+              </PanelCard>
+              <PanelCard>
                 <SessionsPanel />
               </PanelCard>
               <PanelCard>
@@ -595,9 +601,10 @@ function LeaveModal({
   onSubmit: (b: Record<string, unknown>) => void;
 }) {
   const tx = useT();
-  // The next working day (Monday to Friday) after today: leave is asked ahead, and a request starting today would read
+  const week = useWorkWeek();
+  // The company's next working day after today: leave is asked ahead, and a request starting today would read
   // "already started" to the approver the moment it is sent. Today is still one click away in the date field.
-  const today = firstWorkingDay(addDays(localDate(), 1));
+  const today = nextWorkingDay(addDays(localDate(), 1), week);
   const [type, setType] = useState("annual");
   const [start, setStart] = useState(today);
   const [end, setEnd] = useState(today);
@@ -658,11 +665,4 @@ function LeaveModal({
       </div>
     </Modal>
   );
-}
-
-/** `day` itself when it is Monday to Friday, else the next Monday ("YYYY-MM-DD" in, out). */
-function firstWorkingDay(day: string): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
 }

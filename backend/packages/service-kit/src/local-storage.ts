@@ -1,11 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
-import { dirname, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { inlineSafe } from "@workaio/shared";
-import type { ObjectStorage } from "./storage.js";
+import type { ArchiveStorage, ObjectStorage, StoredObject } from "./storage.js";
 
 /**
  * Files on this server's disk instead of S3 (`STORAGE_DRIVER=local`), for installations that do not want to run
@@ -41,7 +42,7 @@ interface Meta {
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
-export class LocalStorage implements ObjectStorage {
+export class LocalStorage implements ObjectStorage, ArchiveStorage {
   private readonly root: string;
   private readonly key: Buffer;
 
@@ -70,9 +71,47 @@ export class LocalStorage implements ObjectStorage {
     return st ? { size: st.size, contentType: meta.contentType } : null;
   }
 
+  async copy(from: string, to: string): Promise<void> {
+    const meta = await this.meta(from);
+    if (!meta) throw new Error("copy: the source object is gone");
+    await this.write(to, createReadStream(this.path(from)), meta.contentType, Number.MAX_SAFE_INTEGER);
+  }
+
   async delete(key: string): Promise<void> {
     await rm(this.path(key), { force: true });
     await rm(`${this.path(key)}.meta.json`, { force: true });
+  }
+
+  async *list(prefix = ""): AsyncIterable<StoredObject> {
+    const entries = await readdir(this.root, { recursive: true, withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      // Next to each object sits its `.meta.json`; a `.part` is an upload still arriving.
+      if (!e.isFile() || e.name.endsWith(".meta.json") || e.name.endsWith(".part")) continue;
+      const full = join(e.parentPath, e.name);
+      const key = relative(this.root, full).split(sep).join("/");
+      if (!key.startsWith(prefix)) continue;
+      const st = await stat(full).catch(() => null);
+      if (st) yield { key, size: st.size };
+    }
+  }
+
+  async read(key: string): Promise<Readable | null> {
+    const path = this.path(key);
+    if (!(await stat(path).catch(() => null))) return null;
+    return createReadStream(path);
+  }
+
+  async putFile(key: string, path: string, contentType: string): Promise<void> {
+    await this.write(key, createReadStream(path), contentType, Number.MAX_SAFE_INTEGER);
+  }
+
+  async deleteAll(prefix = ""): Promise<number> {
+    const keys: string[] = [];
+    for await (const o of this.list(prefix)) keys.push(o.key);
+    // The whole store: the folders, half-arrived uploads and stray files go too, not only what has a key.
+    if (!prefix) for (const name of await readdir(this.root).catch(() => [])) await rm(join(this.root, name), { recursive: true, force: true });
+    else for (const k of keys) await this.delete(k);
+    return keys.length;
   }
 
   /** Verifies a token from a URL this storage signed; null when forged, altered or expired. */

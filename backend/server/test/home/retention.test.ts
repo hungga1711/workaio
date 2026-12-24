@@ -43,10 +43,14 @@ async function seed() {
 const ids = async (sql: string): Promise<string[]> => (await owner.query<{ id: string }>(sql, [LAN])).rows.map((r) => r.id).sort();
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/home", import.meta.url)), "home");
-  owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dhome");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/home", import.meta.url)),
+    "home",
+  );
+  owner = new pg.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}?options=-c%20search_path%3Dhome`);
   await owner.connect();
-  service = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 2 });
+  service = new pg.Pool({ connectionString: `postgres://workspace_home:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 2 });
   await seed();
 });
 

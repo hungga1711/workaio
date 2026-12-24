@@ -43,7 +43,7 @@ have something to show. It is for trying Workaio: install again (or restore a ba
 | Disk | 20 GB SSD | 50 GB+ SSD (files grow with use) |
 
 Three containers run by default: `postgres`, `app` and `caddy`. A fresh installation idles at about 300 MB (`app`
-200 MB, Postgres 80 MB, Caddy 15 MB); Postgres grows with data and load. The image is ~290 MB. Building
+200 MB, Postgres 80 MB, Caddy 15 MB); Postgres grows with data and load. The image is ~330 MB. Building
 the image needs ~2 GB of free RAM and ~5 GB free disk (the build skips type checking and lint, which CI runs; on a
 smaller server pull the prebuilt image, or build elsewhere and `docker save | docker load` it). How many people a
 given server carries at once: see [§10 Capacity](#10-capacity).
@@ -226,6 +226,18 @@ data" in Admin › AI removes everything the extension recorded.
   restarting brings it back with its data. Chat and tasks cannot be left out. An unknown name is ignored with a
   warning in the log.
 - **Two-step sign-in**: each person turns it on in their profile; Admin › Sign-in & security can require it.
+- **Passkeys**: each person adds them in Me › Security and signs in with "Sign in with a passkey" (it counts as
+  two-step). A passkey belongs to the address in `APP_URL`: it needs https (or localhost), and changing the domain
+  means everyone adds their passkeys again. Adding one asks for the current password (or a passkey the person
+  already has). Resetting a member's password or two-step sign-in, or deactivating them, removes their passkeys; so
+  does a password reset by emailed link. "Sign out everywhere" ends passkey sessions and keeps the passkeys.
+- **Breached passwords**: new passwords are always compared with the server's built-in list of the most common ones
+  (no network). `PASSWORD_BREACH_CHECK=hibp` in `.env`, then `docker compose up -d app`, also asks Have I Been Pwned
+  whenever a password is set or changed: only the first 5 characters of the password's SHA-1 leave the server, and a
+  password is accepted when the service cannot be reached. The server needs outbound HTTPS to
+  `api.pwnedpasswords.com`.
+- **New device**: a sign-in from a browser an account has not used before is told to the person in the app, and by
+  email when `SMTP_URL` is set, with the browser, the system and the IP address (no location lookup).
 - **Web Push** (morning brief notifications): set the `VAPID_*` keys, then `docker compose build`
   (the public key is compiled into the web app) and `up -d`.
 
@@ -260,12 +272,12 @@ forward-only and applied automatically (every start of `app`). Details and roll-
 - Rotating secrets: what each one breaks and the order to change it in are in
   [the operations runbook §5](../../docs/runbooks/operations.md#5-rotating-secrets).
 - One app container per installation: the server keeps events, caches and live connections in its own memory, so
-  running two `app` replicas is not supported (ADR-0021).
+  running two `app` replicas is not supported.
 
 ## 10. Capacity
 
-Measured on 2026-10-15 with k6, before the backend became one
-process (ADR-0021; not yet re-run since): the whole stack (one replica each, telemetry off, TLS through the
+Measured with k6 with each module in its own process (not re-run on the single
+process, so indicative only): the whole stack (one replica each, telemetry off, TLS through the
 proxy) inside one container limited to **2 CPU cores and
 4 GB RAM** (Apple M3 cores; see "Other CPUs" below), k6 outside it. Each virtual user is a signed-in employee who
 keeps the realtime socket open and every 30–60 s opens Home, lists their tasks, reads or posts in their team

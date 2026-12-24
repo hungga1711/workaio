@@ -6,7 +6,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import pg from "pg";
 import express from "express";
 import { ExpressAdapter } from "@nestjs/platform-express";
-import { moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, searchPool, storageFromEnv } from "@workaio/service-kit";
+import { dataExportController, moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, searchPool, storageFromEnv } from "@workaio/service-kit";
 import { CFG, CHAT_CONTROLLERS, POOL, REALTIME, SEARCH, STORAGE } from "./http/index.js";
 import { Realtime } from "./realtime.js";
 import { CALLS_DEPS, CallsController } from "./calls.js";
@@ -35,7 +35,7 @@ export async function createChatApp(
   const realtime = new Realtime(http, deps.pool, deps.internalSecret, deps.corsOrigin, { workUrl: deps.workUrl, internalSecret: deps.internalSecret });
   const Principal = principalMiddleware(deps.internalSecret);
   @Module({
-    controllers: [...CHAT_CONTROLLERS, CallsController, SearchFeedController],
+    controllers: [dataExportController(deps.pool), ...CHAT_CONTROLLERS, CallsController, SearchFeedController],
     providers: [
       { provide: POOL, useValue: deps.pool },
       { provide: REALTIME, useValue: realtime },

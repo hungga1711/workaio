@@ -20,7 +20,7 @@ const bob = mk("bob", EMPLOYEE);
 let app: INestApplication;
 let base: string;
 let pool: pg.Pool;
-const owner = new pg.Pool({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", max: 2 });
+const owner = new pg.Pool({ connectionString: `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 2 });
 
 async function call(p: Principal, method: string, path: string, body?: unknown) {
   const res = await fetch(`${base}${path}`, {
@@ -33,9 +33,13 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
+  pool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 });
   const storage = new S3Storage({
     endpoint: "http://localhost:8333",
     region: "auto",

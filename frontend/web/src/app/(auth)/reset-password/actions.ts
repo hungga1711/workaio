@@ -29,17 +29,18 @@ export async function setPassword(_prev: SetState, form: FormData): Promise<SetS
   if (!res.ok) {
     const b = (await res.json().catch(() => ({}))) as { error?: string; reason?: string };
     if (b.error === "weak_password") {
+      if (b.reason === "common" || b.reason === "breached") return { error: tx(`auth.refused.${b.reason}`) };
       const reason = b.reason === "too_long" ? "pw_too_long" : b.reason === "letters_and_digits" ? "pw_letters_digits" : "pw_too_short";
       return { error: tx(`signIn.resetPasswordActions.${reason}`) };
     }
     return { error: tx("signIn.resetPasswordActions.chua_dat_duoc_mat") };
   }
-  const done = (await res.json()) as { email: string; purpose: string };
+  const done = (await res.json()) as { email: string; purpose: string; passkeysRemoved?: number };
   // Activation signs the new member straight in; a reset sends them to sign in fresh.
   if (done.purpose === "activate") {
     const r = await passwordLogin(done.email, password);
     if (r.ok) redirect("/app/home");
     redirect(`/login?notice=activated&email=${encodeURIComponent(done.email)}`);
   }
-  redirect(`/login?notice=reset&email=${encodeURIComponent(done.email)}`);
+  redirect(`/login?notice=${done.passkeysRemoved ? "reset_passkeys" : "reset"}&email=${encodeURIComponent(done.email)}`);
 }

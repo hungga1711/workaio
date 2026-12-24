@@ -7,6 +7,10 @@ describe("defaults", () => {
     expect(readWorkspaceConfig({ ...full, mode: "insights" })).toEqual(full);
     expect(effectiveFeatures(full)).toMatchObject({ chat: true, work: true, attendance: true });
   });
+  it("reads a stored language this version does not offer as English", () => {
+    expect(readWorkspaceConfig({ ...defaultConfig("Acme"), locale: "zh" }).locale).toBe("en");
+    expect(readWorkspaceConfig(defaultConfig("Acme", "vi")).locale).toBe("vi");
+  });
 });
 
 describe("features left out at deploy time (DISABLED_FEATURES)", () => {

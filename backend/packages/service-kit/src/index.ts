@@ -18,6 +18,8 @@ export * from "./storage.js";
 export * from "./local-storage.js";
 export * from "./search.js";
 export * from "./search-feed.js";
+export * from "./data-export.js";
+export * from "./reset-installation.js";
 export * from "./jobs.js";
 export * from "./kv.js";
 export { watchPool } from "./pool.js";

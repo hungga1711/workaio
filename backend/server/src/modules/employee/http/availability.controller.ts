@@ -1,5 +1,5 @@
 import { BadRequestException, Controller, Get, Query, Req } from "@nestjs/common";
-import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, decodeNameCursor, encodeNameCursor, requirePrincipal } from "@workaio/service-kit";
 import { authorize, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { leaveDaySet, summarize, workingDayList } from "../attendance-summary.js";
@@ -7,6 +7,7 @@ import { holidaysBetween, localDay } from "../days.js";
 import { employeeSettings } from "../settings.js";
 
 import { EmployeeControllerBase } from "./base.controller.js";
+import { pageSize } from "./common.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const span = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86400_000;
@@ -56,34 +57,54 @@ export class AvailabilityController extends EmployeeControllerBase {
    * leave days and absences (working days with neither a check-in nor approved leave, up to yesterday). Scope as Team
    * today: attendance.read for the company (optionally one department or person), a manager's reporting line through
    * a team grant, otherwise the caller alone.
+   *
+   * Paged by name: `limit` (default 200, at most 500) and `cursor`; `total` counts everyone in scope and `nextCursor`
+   * is null on the last page, so a reader (the assistant included) knows when it holds only part of the company.
    */
   @Get("attendance/summary")
-  async summary(@Req() req: Request, @Query("from") from?: string, @Query("to") to?: string, @Query("department") department?: string, @Query("userId") userId?: string) {
+  async summary(
+    @Req() req: Request,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+    @Query("department") department?: string,
+    @Query("userId") userId?: string,
+    @Query("limit") limit?: string,
+    @Query("cursor") cursor?: string,
+  ) {
     const p = requirePrincipal(req);
+    const size = pageSize(limit, 200, 500);
+    const after = cursor ? decodeNameCursor(cursor) : null;
     if (!from || !to || !DATE.test(from) || !DATE.test(to) || to < from || span(from, to) > 92) throw new BadRequestException("from/to required (YYYY-MM-DD), at most 92 days");
     const everyone = authorize(p, "attendance.read").allowed;
     const team = !everyone && p.grants.some((g) => g.permission === "attendance.read" && g.scope !== "SELF");
     const scope = everyone ? "company" : team ? "team" : "self";
     const tz = await this.timeZone();
     return withTransaction(this.pool, async (c) => {
-      const people = (
-        await c.query<{ userId: string; displayName: string; department: string | null }>(
-          `WITH RECURSIVE down(id, depth) AS (
+      const down = `WITH RECURSIVE down(id, depth) AS (
              SELECT user_id, 1 FROM employees
               WHERE active AND (manager_id = $1 OR department_id IN (SELECT id FROM departments WHERE head_id = $1))
              UNION
              SELECT e.user_id, d.depth + 1 FROM employees e JOIN down d ON e.manager_id = d.id WHERE e.active AND d.depth < 10
-           )
-           SELECT e.user_id AS "userId", e.display_name AS "displayName", dp.name AS department
-             FROM employees e LEFT JOIN departments dp ON dp.id = e.department_id
+           )`;
+      const inScope = `FROM employees e LEFT JOIN departments dp ON dp.id = e.department_id
             WHERE e.active
               AND ($2 = 'company' OR e.user_id = $1 OR ($2 = 'team' AND e.user_id IN (SELECT id FROM down)))
               AND ($3::text IS NULL OR e.department_id = $3 OR lower(dp.name) = lower($3))
-              AND ($4::text IS NULL OR e.user_id = $4)
-            ORDER BY e.display_name LIMIT 500`,
-          [p.id, scope, department?.trim() || null, userId?.trim() || null],
+              AND ($4::text IS NULL OR e.user_id = $4)`;
+      const scopeArgs = [p.id, scope, department?.trim() || null, userId?.trim() || null];
+      const found = (
+        await c.query<{ userId: string; displayName: string; department: string | null }>(
+          `${down}
+           SELECT e.user_id AS "userId", e.display_name AS "displayName", dp.name AS department
+             ${inScope}
+              AND ($5::text IS NULL OR (e.display_name, e.user_id) > ($5, $6))
+            ORDER BY e.display_name, e.user_id LIMIT $7`,
+          [...scopeArgs, after?.name ?? null, after?.userId ?? null, size + 1],
         )
       ).rows;
+      const people = found.slice(0, size);
+      const tail = people.at(-1);
+      const total = (await c.query<{ n: number }>(`${down} SELECT count(*)::int AS n ${inScope}`, scopeArgs)).rows[0]!.n;
       const ids = people.map((x) => x.userId);
       const { workWeek } = await employeeSettings(c);
       const days = workingDayList(from, to, await holidaysBetween(c, from, to), workWeek);
@@ -112,6 +133,8 @@ export class AvailabilityController extends EmployeeControllerBase {
         to,
         scope,
         workingDays: days.length,
+        total,
+        nextCursor: found.length > size && tail ? encodeNameCursor(tail.displayName, tail.userId) : null,
         people: people.map((x) => ({
           ...x,
           ...summarize(

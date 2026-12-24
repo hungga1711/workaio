@@ -99,12 +99,7 @@ describe.each(["en", "vi"] as const)("workflow templates (%s)", (lang) => {
   });
 });
 
-describe("workflow templates in other languages", () => {
-  it("Chinese and Spanish read the English templates", () => {
-    expect(templatesFor("zh")).toEqual(templatesFor("en"));
-    expect(templatesFor("es")).toEqual(templatesFor("en"));
-  });
-
+describe("the Vietnamese workflow templates", () => {
   it("Vietnamese keeps every placeholder of the English prompt", () => {
     const en = templatesFor("en");
     const vi = templatesFor("vi");

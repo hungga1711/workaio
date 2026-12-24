@@ -1,6 +1,10 @@
 import { SignJWT } from "jose";
 import type { Pool, PoolClient } from "pg";
 import { recordAudit, withTransaction } from "@workaio/shared";
+import { logger, type Mailer } from "@workaio/service-kit";
+import { mailLocale, sendNewDeviceEmail, sendPasskeyAddedEmail } from "../accounts.js";
+import { emit, inContext } from "../repo.js";
+import { noteDevice, originOf } from "./devices.js";
 import { checkPassword } from "./passwords.js";
 import { decrypt, randomToken, sha256 } from "./crypto.js";
 import type { SigningKeys } from "./keys.js";
@@ -17,7 +21,10 @@ import { ACCESS_TTL_S, sessionStateKey, type UserDirectory, type UserRow } from 
  *   one means it was copied: the whole session ends.
  * - Lockout: failures per email (known or not, so the answer never tells whether an account exists; wrong
  *   passwords and wrong two-step codes alike) lock sign-in for 30 s after 5 failures, doubling up to 15 minutes;
- *   a completed sign-in resets it.
+ *   a completed sign-in resets it. Passkey sign-ins have the same lock with their own count per account (failed
+ *   answers for a passkey of the account), so guesses at a password never lock the passkey out, nor the reverse.
+ * - New device: a completed sign-in from a device the account has not used before is told to the person (an event
+ *   the home module turns into a notification, and an email when the server can send one).
  */
 export const ISSUER = "workspace";
 export const AUDIENCE = "workspace";
@@ -32,7 +39,14 @@ const LOCK_MAX_S = 15 * 60;
 export interface ClientInfo {
   ip?: string | null | undefined;
   userAgent?: string | null | undefined;
+  /** The browser's device cookie (the web app sets it at sign-in): how a device is recognised next time. */
+  deviceId?: string | null | undefined;
+  /** The language of the sign-in screen, for the email about a new device. */
+  locale?: string | null | undefined;
 }
+
+/** How a session was opened. A passkey is both steps at once (the device, and its screen lock or biometrics). */
+export type SignInMethod = { method: "password"; mfa: boolean } | { method: "passkey"; mfa: true; passkeyId: string };
 
 export interface Tokens {
   accessToken: string;
@@ -55,37 +69,41 @@ export interface SessionState {
 
 const nameOf = (u: Pick<UserRow, "given_name" | "family_name" | "email">) => [u.family_name, u.given_name].filter(Boolean).join(" ") || u.email;
 const lockKey = (email: string) => `authlock:${sha256(email.trim().toLowerCase())}`;
+/** Passkey attempts are counted per account (a passkey names its account, no email is typed), apart from passwords. */
+const passkeyLockKey = (userId: string) => `authlock:passkey:${sha256(userId)}`;
 
 export class AuthService {
   constructor(
     private readonly pool: Pool,
     private readonly keys: SigningKeys,
     readonly users: UserDirectory,
+    /** For the email about a sign-in from a new device; without it only the in-app notification goes out. */
+    private readonly notices: { mailer: Mailer; appUrl: string } | null = null,
   ) {}
 
   // ---- password sign-in ----
 
   async login(email: string, password: string, client: ClientInfo): Promise<LoginResult> {
-    const locked = this.lockedFor(email);
+    const locked = this.lockedFor(lockKey(email));
     if (locked > 0) {
-      await this.event("LOGIN_ERROR", { email, error: "user_temporarily_disabled", ...client });
+      await this.event("LOGIN_ERROR", { email, error: "user_temporarily_disabled", ip: client.ip, userAgent: client.userAgent });
       return { ok: false, error: "locked", retryAfter: locked };
     }
     // Counted as a failure before the slow check (a success clears it), with no await since the lock check:
     // guesses sent in parallel all passed that check otherwise, and each got its password tried.
-    const lockedNow = this.recordFailure(email);
+    const lockedNow = this.recordFailure(lockKey(email));
     const u = await this.users.byEmail(email);
     const ok = (await checkPassword(password, u?.password_hash)) && !!u;
     if (!ok || !u) {
-      await this.event("LOGIN_ERROR", { userId: u?.id, email, error: "invalid_user_credentials", ...client });
+      await this.event("LOGIN_ERROR", { userId: u?.id, email, error: "invalid_user_credentials", ip: client.ip, userAgent: client.userAgent });
       return lockedNow > 0 ? { ok: false, error: "locked", retryAfter: lockedNow } : { ok: false, error: "invalid" };
     }
     // With two-step sign-in the password alone clears nothing: code guesses count against the same lock, and a
     // right password between rounds of them must not reset it. This attempt's own count is taken back.
-    if (u.totp_enabled) this.refund(email, lockedNow > 0);
+    if (u.totp_enabled) this.refund(lockKey(email), lockedNow > 0);
     else this.users.cache.del(`${lockKey(email)}:fails`, `${lockKey(email)}:until`);
     if (!u.enabled) {
-      await this.event("LOGIN_ERROR", { userId: u.id, email, error: "user_disabled", ...client });
+      await this.event("LOGIN_ERROR", { userId: u.id, email, error: "user_disabled", ip: client.ip, userAgent: client.userAgent });
       return { ok: false, error: "disabled" };
     }
     if (u.totp_enabled) {
@@ -99,9 +117,7 @@ export class AuthService {
       ]);
       return { ok: false, mfa: true, challenge };
     }
-    const tokens = await this.startSession(u, { method: "password", mfa: false }, client);
-    await this.event("LOGIN", { userId: u.id, email: u.email, ...client });
-    return { ok: true, tokens };
+    return { ok: true, tokens: await this.completeSignIn(u, { method: "password", mfa: false }, client) };
   }
 
   /** Second step: a TOTP code, or a one-time recovery code (xxxx-xxxx). */
@@ -118,26 +134,24 @@ export class AuthService {
     if (!u || !u.enabled || !u.totp_enabled || !u.totp_secret_enc) return { ok: false, error: "expired" };
     // Like passwords: the lock applies, and a guess counts before the check, so parallel guesses over several
     // challenges cannot outrun it.
-    if (this.lockedFor(u.email) > 0) {
+    if (this.lockedFor(lockKey(u.email)) > 0) {
       await this.pool.query("UPDATE auth_challenges SET used_at = now() WHERE token_hash = $1", [sha256(challenge)]);
       return { ok: false, error: "invalid_code" };
     }
-    const lockedNow = this.recordFailure(u.email);
+    const lockedNow = this.recordFailure(lockKey(u.email));
     const clean = code.replace(/\s+/g, "");
     let ok = false;
     if (/^\d{6}$/.test(clean)) ok = await this.consumeTotp(u, clean);
     else if (/^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(clean)) ok = await this.consumeRecoveryCode(u.id, clean);
     if (!ok) {
-      await this.event("LOGIN_ERROR", { userId: u.id, email: u.email, error: "invalid_totp", ...client });
+      await this.event("LOGIN_ERROR", { userId: u.id, email: u.email, error: "invalid_totp", ip: client.ip, userAgent: client.userAgent });
       if (lockedNow > 0) await this.pool.query("UPDATE auth_challenges SET used_at = now() WHERE token_hash = $1", [sha256(challenge)]);
       return { ok: false, error: /^\d{6}$/.test(clean) && this.totpReused(u, clean) ? "code_used" : "invalid_code" };
     }
     const spent = await this.pool.query("UPDATE auth_challenges SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL", [sha256(challenge)]);
     if (!spent.rowCount) return { ok: false, error: "expired" };
     this.users.cache.del(`${lockKey(u.email)}:fails`, `${lockKey(u.email)}:until`);
-    const tokens = await this.startSession(u, { method: "password", mfa: true }, client);
-    await this.event("LOGIN", { userId: u.id, email: u.email, ...client });
-    return { ok: true, tokens };
+    return { ok: true, tokens: await this.completeSignIn(u, { method: "password", mfa: true }, client) };
   }
 
   /** Accepts a TOTP code once: the step is recorded atomically, so a replay (even in parallel) fails. */
@@ -171,24 +185,73 @@ export class AuthService {
     return (r.rowCount ?? 0) > 0;
   }
 
+  // ---- passkey sign-in: the same lock as passwords, counted per account ----
+
+  /** Seconds this account's passkey sign-in is still locked for (0 = not locked). */
+  passkeyLockedFor(userId: string): number {
+    return this.lockedFor(passkeyLockKey(userId));
+  }
+
+  /**
+   * Counts an attempt with one of the account's passkeys before it is checked (like a password: attempts sent in
+   * parallel cannot outrun the count); returns the lock in seconds when this one starts it. A good answer takes it
+   * back with passkeyAttemptPassed.
+   */
+  passkeyAttempt(userId: string): number {
+    return this.recordFailure(passkeyLockKey(userId));
+  }
+
+  passkeyAttemptPassed(userId: string): void {
+    const k = passkeyLockKey(userId);
+    this.users.cache.del(`${k}:fails`, `${k}:until`);
+  }
+
   // ---- sessions ----
 
+  /** The end of every sign-in, whatever proved it: the session, the history line, and the new-device notice. */
+  async completeSignIn(u: UserRow, how: SignInMethod, client: ClientInfo): Promise<Tokens> {
+    const tokens = await this.startSession(u, how, client);
+    await this.event("LOGIN", { userId: u.id, email: u.email, ip: client.ip, userAgent: client.userAgent });
+    // Never in the way of the sign-in itself.
+    await this.noticeNewDevice(u, client).catch((err) => logger.warn({ err }, "new-device notice failed"));
+    return tokens;
+  }
+
+  /** Tells the person when this device is new to their account (not on the account's first sign-in). */
+  private async noticeNewDevice(u: UserRow, client: ClientInfo): Promise<void> {
+    const d = await noteDevice(this.pool, u.id, client);
+    if (!d.isNew) return;
+    const origin = originOf(client.ip);
+    const at = new Date().toISOString();
+    await inContext(this.pool, (c) =>
+      emit(c, "identity.member.signed_in_new_device.v1", "identity.member", u.id, { userId: u.id, browser: d.browser, os: d.os, ip: origin.ip, localNetwork: origin.local, at }),
+    );
+    const n = this.notices;
+    if (n && n.mailer.configured !== false)
+      void sendNewDeviceEmail(n.mailer, n.appUrl, { to: u.email, browser: d.browser, os: d.os, ip: origin.ip, localNetwork: origin.local, at }, mailLocale(client.locale)).catch(
+        (err) => logger.warn({ err }, "new-device email not sent"),
+      );
+  }
+
+  /** Tells the person a passkey was added to their account (in the app, and by email when the server can send one). */
+  async noticePasskeyAdded(u: Pick<UserRow, "id" | "email">, passkey: { id: string; name: string }, locale: string | null | undefined): Promise<void> {
+    await inContext(this.pool, (c) => emit(c, "identity.member.passkey_added.v1", "identity.member", u.id, { userId: u.id, passkeyId: passkey.id, name: passkey.name }));
+    const n = this.notices;
+    if (n && n.mailer.configured !== false)
+      void sendPasskeyAddedEmail(n.mailer, n.appUrl, { to: u.email, name: passkey.name }, mailLocale(locale)).catch((err) => logger.warn({ err }, "passkey email not sent"));
+  }
+
   /** A new session (new id: no fixation) with its first refresh token. */
-  async startSession(u: UserRow, how: { method: "password"; mfa: boolean }, client: ClientInfo): Promise<Tokens> {
+  async startSession(u: UserRow, how: SignInMethod, client: ClientInfo): Promise<Tokens> {
     const sid = randomToken(18);
     const refresh = randomToken();
     const c = await this.pool.connect();
     try {
       await c.query("BEGIN");
-      await c.query("INSERT INTO auth_sessions (id, user_id, method, mfa, ip, user_agent, expires_at) VALUES ($1,$2,$3,$4,$5,$6, now() + $7 * interval '1 millisecond')", [
-        sid,
-        u.id,
-        how.method,
-        how.mfa,
-        client.ip ?? null,
-        client.userAgent?.slice(0, 300) ?? null,
-        SESSION_MAX_MS,
-      ]);
+      await c.query(
+        "INSERT INTO auth_sessions (id, user_id, method, mfa, ip, user_agent, expires_at, passkey_id) VALUES ($1,$2,$3,$4,$5,$6, now() + $7 * interval '1 millisecond', $8)",
+        [sid, u.id, how.method, how.mfa, client.ip ?? null, client.userAgent?.slice(0, 300) ?? null, SESSION_MAX_MS, how.method === "passkey" ? how.passkeyId : null],
+      );
       await this.insertRefresh(c, sid, refresh);
       await c.query("COMMIT");
     } catch (e) {
@@ -249,7 +312,7 @@ export class AuthService {
     }
     if (reused) {
       await this.users.markRevoked([reused.sid]);
-      await this.event("REFRESH_TOKEN_REUSED", { userId: reused.userId, error: "refresh_token_reused", ...client });
+      await this.event("REFRESH_TOKEN_REUSED", { userId: reused.userId, error: "refresh_token_reused", ip: client.ip, userAgent: client.userAgent });
       return null;
     }
     return out ? this.tokens(out.u, out.sid, out.mfa, out.next) : null;
@@ -267,7 +330,7 @@ export class AuthService {
     ).rows[0];
     if (!r) return;
     await this.users.markRevoked([r.id]);
-    await this.event("LOGOUT", { userId: r.user_id, ...client });
+    await this.event("LOGOUT", { userId: r.user_id, ip: client.ip, userAgent: client.userAgent });
   }
 
   /** What the gateway needs to accept a token: is the session alive, and the account's current version. */
@@ -282,11 +345,12 @@ export class AuthService {
     return r && r.enabled ? { active: true, userId: r.user_id, rv: r.auth_version, mfa: r.mfa, pwc: r.pwc } : { active: false };
   }
 
-  async listSessions(userId: string) {
+  /** A person's live sessions, most recently used first; `limit` is one more than what the caller shows, to know there are more. */
+  async listSessions(userId: string, limit = 50) {
     return (
       await this.pool.query<{ id: string; ip: string | null; created_at: Date; last_seen_at: Date; method: string; user_agent: string | null }>(
-        "SELECT id, ip, created_at, last_seen_at, method, user_agent FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY last_seen_at DESC LIMIT 50",
-        [userId],
+        "SELECT id, ip, created_at, last_seen_at, method, user_agent FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY last_seen_at DESC LIMIT $2",
+        [userId, limit],
       )
     ).rows;
   }
@@ -376,25 +440,23 @@ export class AuthService {
   }
 
   /**
-   * Seconds the email is still locked for (0 = not locked). Failures are counted in the server's memory: a restart
+   * Seconds the key (an email's, or an account's passkeys) is still locked for (0 = not locked). Failures are counted in the server's memory: a restart
    * forgets them, which only ever shortens a lock; one process means one count, with nothing to share it with.
    */
-  private lockedFor(email: string): number {
-    const until = Number(this.users.cache.get(`${lockKey(email)}:until`) ?? 0);
+  private lockedFor(k: string): number {
+    const until = Number(this.users.cache.get(`${k}:until`) ?? 0);
     return Math.max(0, Math.ceil((until - Date.now()) / 1000));
   }
 
   /** Takes back one counted attempt that turned out right, and the lock it started, if it did. */
-  private refund(email: string, startedLock: boolean): void {
-    const k = lockKey(email);
+  private refund(k: string, startedLock: boolean): void {
     const n = Number(this.users.cache.get(`${k}:fails`) ?? 0);
     if (n > 0) this.users.cache.set(`${k}:fails`, String(n - 1), { keepTtl: true });
     if (startedLock) this.users.cache.del(`${k}:until`);
   }
 
   /** Counts a failure; returns the lock in seconds when this failure starts one. */
-  private recordFailure(email: string): number {
-    const k = lockKey(email);
+  private recordFailure(k: string): number {
     const n = this.users.cache.incr(`${k}:fails`);
     this.users.cache.expire(`${k}:fails`, 24 * 3600_000);
     if (n < LOCK_AFTER) return 0;

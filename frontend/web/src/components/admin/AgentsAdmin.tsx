@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { CalmEmpty } from "./AdminBits";
 import { IconTile } from "@/components/ui/Bento";
 import { useToast } from "@/components/ui/Toast";
@@ -60,12 +61,15 @@ export function AgentsAdmin({
   agents,
   catalog,
   denied,
+  deniedTruncated,
   usage,
 }: {
   agents: Agent[];
   catalog: { permissions: string[]; scopes: string[] };
   /** Null when the AI usage read failed: the section offers a retry instead of claiming nothing was denied. */
   denied: { tool: string; actorId: string; agentId: string | null; reason: string; at: string }[] | null;
+  /** The refused calls listed are the latest: true when there were more. */
+  deniedTruncated?: boolean;
   usage: { agentId: string; tokens: number; calls: number }[];
 }) {
   const intlTag = INTL_TAG[useLocale()];
@@ -237,6 +241,7 @@ export function AgentsAdmin({
               </table>
             </div>
           )}
+          <CutNote cut={deniedTruncated} count={denied?.length ?? 0} className="mt-2" />
         </section>
         {editing ? <GrantsModal agent={editing} catalog={catalog} onClose={() => setEditing(null)} /> : null}
         {creating ? (
@@ -425,6 +430,7 @@ function ActivityDrawer({ agent, onClose }: { agent: Agent; onClose: () => void 
   const [d, setD] = useState<{
     month: { tokens: number; calls: number; users: number };
     toolCalls: { tool: string; actorId: string; allowed: boolean; reason: string | null; at: string }[];
+    toolCallsTruncated?: boolean;
   } | null>(null);
   useEffect(() => {
     void api<NonNullable<typeof d>>(`ai/agents/${agent.id}/activity`).then(setD);
@@ -455,6 +461,7 @@ function ActivityDrawer({ agent, onClose }: { agent: Agent; onClose: () => void 
               ))}
             </ul>
           )}
+          <CutNote cut={d.toolCallsTruncated} count={d.toolCalls.length} className="mt-2" />
         </>
       )}
     </Drawer>

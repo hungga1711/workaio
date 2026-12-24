@@ -20,7 +20,7 @@ import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { authorize, newId, recordAudit, withTransaction, type Principal } from "@workaio/shared";
-import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, cutAt, decodeKeyCursor, pageOf, pageSize, requirePrincipal } from "@workaio/service-kit";
 import { dropCached } from "./oauth-store.js";
 import { POOL } from "./identity.controller.js";
 import { audit, resolvePrincipal } from "./repo.js";
@@ -167,7 +167,9 @@ export class OAuthController {
   async myGrants(@Req() req: Request) {
     const p = requirePrincipal(req);
     if (p.type !== "user") throw new ForbiddenException();
-    return { grants: await this.grants(this.pool, p.id) };
+    // Not cut: a person has one live connection per app they approved (approving again replaces the older one),
+    // read by oauth_grants_user_idx.
+    return { grants: (await this.grants(this.pool, p.id, null, null)).items };
   }
 
   @Delete("me/oauth/grants/:id")
@@ -177,27 +179,64 @@ export class OAuthController {
     await this.revokeGrant(id, p.id);
   }
 
-  /** What agents did as me: my last 100 MCP tool calls (no arguments or answers are kept). */
+  /**
+   * What agents did as me: my last 100 MCP tool calls (no arguments or answers are kept). A window by design:
+   * `truncated` says when there were more.
+   */
   @Get("me/mcp/activity")
   async myActivity(@Req() req: Request) {
     const p = requirePrincipal(req);
     if (p.type !== "user") throw new ForbiddenException();
-    return { calls: (await this.pool.query(`${CALLS_SELECT} WHERE c.user_id = $1 ORDER BY c.at DESC LIMIT 100`, [p.id])).rows };
+    const { items: calls, truncated } = cutAt((await this.pool.query(`${CALLS_SELECT} WHERE c.user_id = $1 ORDER BY c.at DESC LIMIT 101`, [p.id])).rows, 100);
+    return { calls, truncated };
   }
 
-  /** Admin › AI agents: every live connection in the company, OAuth apps and personal keys, with their owner. */
+  /**
+   * Admin › AI agents: every live connection in the company, OAuth apps and personal keys, with their owner.
+   *
+   * Both lists are paged, most recently used first: `limit` (default 200, at most 500) with `cursor` for the apps
+   * after `nextCursor`, `keysCursor` for the keys after `keysNextCursor`. A request with one of the cursors answers
+   * that list only; `totals` counts both lists whole.
+   */
   @Get("oauth/grants")
-  async allGrants(@Req() req: Request) {
+  async allGrants(@Req() req: Request, @Query("limit") limit?: string, @Query("cursor") cursor?: string, @Query("keysCursor") keysCursor?: string) {
     const p = requirePrincipal(req);
     assertAllowed(p, "audit.read");
-    const keys = (
-      await this.pool.query(
-        `SELECT k.id, k.name, k.prefix, k.permissions, k.created_by AS "userId", m.display_name AS "userName", k.created_at AS "createdAt", k.last_used_at AS "lastUsedAt", k.expires_at AS "expiresAt"
-           FROM api_keys k LEFT JOIN members m ON m.user_id = k.created_by
-          WHERE k.personal AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now()) ORDER BY k.last_used_at DESC NULLS LAST, k.created_at DESC LIMIT 500`,
+    const size = pageSize(limit, 200, 500);
+    const after = usedCursor(cursor);
+    const keysAfter = usedCursor(keysCursor);
+    const live = "k.personal AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now())";
+    const keys =
+      cursor && !keysCursor
+        ? null
+        : pageOf(
+            (
+              await this.pool.query<{ id: string; used: string; made: string }>(
+                `SELECT k.id, k.name, k.prefix, k.permissions, k.created_by AS "userId", m.display_name AS "userName", k.created_at AS "createdAt", k.last_used_at AS "lastUsedAt", k.expires_at AS "expiresAt",
+                        coalesce(k.last_used_at, '-infinity')::text AS used, k.created_at::text AS made
+                   FROM api_keys k LEFT JOIN members m ON m.user_id = k.created_by
+                  WHERE ${live} AND ($1::text IS NULL OR (coalesce(k.last_used_at, '-infinity'), k.created_at, k.id) < ($1::timestamptz, $2::timestamptz, $3))
+                  ORDER BY coalesce(k.last_used_at, '-infinity') DESC, k.created_at DESC, k.id DESC LIMIT $4`,
+                [...(keysAfter ?? [null, null, null]), size + 1],
+              )
+            ).rows,
+            size,
+            (r) => [r.used, r.made, r.id],
+          );
+    const grants = keysCursor ? null : await this.grants(this.pool, null, size, after);
+    const totals = (
+      await this.pool.query<{ grants: number; keys: number }>(
+        `SELECT (SELECT count(*)::int FROM oauth_grants WHERE revoked_at IS NULL) AS grants, (SELECT count(*)::int FROM api_keys k WHERE ${live}) AS keys`,
       )
-    ).rows;
-    return { grants: await this.grants(this.pool, null), keys, canRevoke: authorize(p, "workspace.configure").allowed };
+    ).rows[0]!;
+    return {
+      grants: grants?.items ?? [],
+      nextCursor: grants?.nextCursor ?? null,
+      keys: (keys?.items ?? []).map(({ used, made, ...k }) => (void used, void made, k)),
+      keysNextCursor: keys?.nextCursor ?? null,
+      totals,
+      canRevoke: authorize(p, "workspace.configure").allowed,
+    };
   }
 
   @Delete("oauth/grants/:id")
@@ -497,17 +536,38 @@ export class OAuthController {
     dropCached();
   }
 
-  private async grants(c: Pool | PoolClient, userId: string | null) {
-    return (
-      await c.query(
+  /** Live connections, most recently used first: one person's (all of them, `size` null) or the company's, a page at a time. */
+  private async grants(c: Pool | PoolClient, userId: string | null, size: number | null, after: UsedCursor | null) {
+    const rows = (
+      await c.query<{ id: string; redirectUri: string | null; used: string; made: string }>(
         `SELECT g.id, g.client_id AS "clientId", c.name AS "clientName", c.client_uri AS "clientUri", c.redirect_uris[1] AS "redirectUri", g.permissions,
-                g.user_id AS "userId", m.display_name AS "userName", g.created_at AS "createdAt", g.last_used_at AS "lastUsedAt"
+                g.user_id AS "userId", m.display_name AS "userName", g.created_at AS "createdAt", g.last_used_at AS "lastUsedAt",
+                coalesce(g.last_used_at, '-infinity')::text AS used, g.created_at::text AS made
            FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id LEFT JOIN members m ON m.user_id = g.user_id
-          WHERE g.revoked_at IS NULL AND ($1::text IS NULL OR g.user_id = $1) ORDER BY g.last_used_at DESC NULLS LAST, g.created_at DESC LIMIT 500`,
-        [userId],
+          WHERE g.revoked_at IS NULL AND ($1::text IS NULL OR g.user_id = $1)
+            AND ($2::text IS NULL OR (coalesce(g.last_used_at, '-infinity'), g.created_at, g.id) < ($2::timestamptz, $3::timestamptz, $4))
+          ORDER BY coalesce(g.last_used_at, '-infinity') DESC, g.created_at DESC, g.id DESC LIMIT $5`,
+        [userId, ...(after ?? [null, null, null]), size === null ? null : size + 1],
       )
-    ).rows.map((r: { redirectUri: string | null }) => ({ ...r, redirectUri: undefined, redirectHost: r.redirectUri ? redirectLabel(r.redirectUri) : null }));
+    ).rows;
+    const page = pageOf(rows, size ?? rows.length, (r) => [r.used, r.made, r.id]);
+    return {
+      items: page.items.map(
+        ({ used, made, redirectUri, ...r }) => (void used, void made, { ...r, redirectUri: undefined, redirectHost: redirectUri ? redirectLabel(redirectUri) : null }),
+      ),
+      nextCursor: page.nextCursor,
+    };
   }
+}
+
+type UsedCursor = [string, string, string];
+/** The `(last used, created, id)` cursor of the connection lists; 400 when it is not one of ours. */
+function usedCursor(cursor: string | undefined): UsedCursor | null {
+  if (!cursor) return null;
+  const [used, made, id] = decodeKeyCursor(cursor, 3);
+  const stamp = (v: unknown): v is string => typeof v === "string" && (v === "-infinity" || !Number.isNaN(Date.parse(v)));
+  if (!stamp(used) || !stamp(made) || typeof id !== "string") throw new BadRequestException("bad cursor");
+  return [used, made, id];
 }
 
 const CALLS_SELECT = `SELECT c.id, c.at, c.user_id AS "userId", m.display_name AS "userName", c.via, c.client_name AS "clientName", c.tool, c.ok, c.error, c.duration_ms AS "durationMs"

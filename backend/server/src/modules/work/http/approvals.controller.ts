@@ -1,17 +1,53 @@
-import { ForbiddenException, BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import {
+  ForbiddenException,
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { assertAllowed, decodeKeyCursor, decodeTimeCursor, encodeKeyCursor, pageByKey, pageSize, parse, requirePrincipal } from "@workaio/service-kit";
 import { authorize, dayKey, newId, recordAudit, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
 import { approvalDecisionBody, approvalRequestBody } from "@workaio/contracts";
 import { approvalContext, commentApproval, decideApproval, forwardApproval, getDelegation, recordDecision, requestApproval, setDelegation, settleDecision } from "../approvals.js";
 import { emit } from "../common.js";
-import { handover, handoverSummary } from "../handover.js";
+import { Conflict, Forbidden, Invalid, NotFound } from "../errors.js";
+import { assertActiveRecipients, handover, HANDOVER_CATEGORIES, handoverRecipients, handoverSummary, RecipientInactive, type HandoverInput } from "../handover.js";
 
 import { WorkControllerBase } from "./base.controller.js";
 import { guard, requestTemplate } from "./common.js";
 import { resolveRef } from "../ref.js";
 import { workspaceTimeZone } from "../settings.js";
+
+const approvalListQuery = z.object({
+  role: z.enum(["approver", "requester"]).optional().catch(undefined),
+  status: z.enum(["pending", "decided"]).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+  cursor: z.string().min(1).max(400).optional(),
+});
+
+/** A timestamptz as Postgres prints it. */
+const PG_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/;
+
+/** The (time, id) a page ended on; 400 for anything else. */
+function timeCursor(cursor: string): { at: string; id: string } {
+  const [at, id] = decodeKeyCursor(cursor, 2);
+  if (typeof at !== "string" || typeof id !== "string" || !PG_TIMESTAMP.test(at)) throw new BadRequestException("bad cursor");
+  return { at, id };
+}
+
+/** What happened to one id of a batch decision. */
+type BatchOutcome = { id: string; ok: true; already?: true } | { id: string; ok: false; error: "not_found" | "forbidden" | "already_decided"; status?: string };
 
 /** Vận hành: approvals, request templates, handover, delegation, decisions. */
 @Controller()
@@ -78,19 +114,76 @@ export class ApprovalsController extends WorkControllerBase {
     });
   }
 
+  /**
+   * Requests where the caller is the approver (or, with `role=requester`, the ones they sent), a page at a time.
+   * `status=pending` lists the longest-waiting first, `status=decided` the latest decision first; without it,
+   * the newest first whatever their state. The first page also carries `total` for the filter and, for pending
+   * requests, the money asked per currency, so a screen shows the whole queue's numbers from one page of it.
+   */
   @Get("approvals")
-  async approvals(@Req() req: Request, @Query("role") role?: string) {
+  async approvals(@Req() req: Request, @Query() query: Record<string, string>) {
     const p = requirePrincipal(req);
-    return withTransaction(this.pool, async (c) => ({
-      approvals: (
-        await c.query(
-          `SELECT id, code, title, details, requester_id AS "requesterId", approver_id AS "approverId", status, created_at AS "createdAt", decided_at AS "decidedAt",
-                  kind, amount::float AS amount, currency, fields, template_id AS "templateId"
-          FROM approvals WHERE ${role === "requester" ? "requester_id" : "approver_id"} = $1 ORDER BY created_at DESC LIMIT 100`,
-          [p.id],
-        )
-      ).rows,
-    }));
+    const q = parse(approvalListQuery, query);
+    const who = q.role === "requester" ? "requester_id" : "approver_id";
+    const state = q.status === "pending" ? "AND status = 'pending'" : q.status === "decided" ? "AND status <> 'pending'" : "";
+    // The sort key, printed by Postgres so the cursor keeps its microseconds.
+    const key = q.status === "decided" ? "coalesce(decided_at, created_at)" : "created_at";
+    const dir = q.status === "pending" ? { order: "ASC", cmp: ">" } : { order: "DESC", cmp: "<" };
+    const after = q.cursor ? timeCursor(q.cursor) : null;
+    return withTransaction(this.pool, async (c) => {
+      const r = await c.query<{ id: string; cursorAt: string }>(
+        `SELECT id, code, title, details, requester_id AS "requesterId", approver_id AS "approverId", status, created_at AS "createdAt", decided_at AS "decidedAt",
+                kind, amount::float AS amount, currency, fields, template_id AS "templateId", ${key}::text AS "cursorAt"
+           FROM approvals WHERE ${who} = $1 ${state} AND ($2::timestamptz IS NULL OR (${key}, id) ${dir.cmp} ($2::timestamptz, $3))
+          ORDER BY ${key} ${dir.order}, id ${dir.order} LIMIT $4`,
+        [p.id, after?.at ?? null, after?.id ?? null, q.limit + 1],
+      );
+      const rows = r.rows.slice(0, q.limit);
+      const last = rows.at(-1);
+      const page = {
+        approvals: rows.map(({ cursorAt: _k, ...a }) => a),
+        nextCursor: r.rows.length > q.limit && last ? encodeKeyCursor(last.cursorAt, last.id) : null,
+      };
+      if (after) return page;
+      const sums = await c.query<{ currency: string; n: number; total: number }>(
+        `SELECT coalesce(currency, 'VND') AS currency, count(*)::int AS n, coalesce(sum(amount) FILTER (WHERE amount > 0), 0)::float AS total
+           FROM approvals WHERE ${who} = $1 ${state} GROUP BY 1`,
+        [p.id],
+      );
+      return {
+        ...page,
+        total: sums.rows.reduce((n, x) => n + x.n, 0),
+        ...(q.status === "pending" ? { amounts: sums.rows.filter((x) => x.total > 0).map((x) => ({ currency: x.currency, total: x.total })) } : {}),
+      };
+    });
+  }
+
+  /**
+   * "Approve selected": one request for the whole selection. Each id is decided in its own transaction, exactly
+   * as `POST approvals/:id/decision` would (same rules, same event), so one that fails leaves the others decided;
+   * the answer says what happened to each. Sending the same selection again changes nothing: a request already
+   * decided this way answers `ok` with `already`.
+   */
+  @Post("approvals/decisions")
+  @HttpCode(200)
+  async decideMany(@Req() req: Request, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    const b = parse(approvalDecisionBody.extend({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) }), body);
+    const results: BatchOutcome[] = [];
+    for (const id of [...new Set(b.ids)]) {
+      try {
+        await withTransaction(this.pool, (c) => decideApproval(c, p, id, b.decision, b.comment));
+        results.push({ id, ok: true });
+      } catch (e) {
+        if (e instanceof NotFound) results.push({ id, ok: false, error: "not_found" });
+        else if (e instanceof Forbidden) results.push({ id, ok: false, error: "forbidden" });
+        else if (e instanceof Conflict) {
+          const status = typeof e.details?.status === "string" ? e.details.status : undefined;
+          results.push(status === b.decision ? { id, ok: true, already: true } : { id, ok: false, error: "already_decided", ...(status ? { status } : {}) });
+        } else throw e;
+      }
+    }
+    return { results };
   }
 
   /** One approval, by its id or its code (`YC-007`, any case): its requester, its approver and WORKSPACE-level delegates may open it. */
@@ -132,22 +225,48 @@ export class ApprovalsController extends WorkControllerBase {
     return guard(() => withTransaction(this.pool, (c) => forwardApproval(c, p, id, b.toUserId, b.note)));
   }
 
-  /** Offboarding: what a person still holds (open tasks, pending approvals, decisions to settle). */
+  /** Offboarding: what a person still holds, by category (handover.ts). */
   @Get("handover/:userId")
   async handoverSummary(@Req() req: Request, @Param("userId") userId: string) {
     const p = requirePrincipal(req);
     return guard(() => withTransaction(this.pool, (c) => handoverSummary(c, p, userId)));
   }
 
-  /** Offboarding: moves all of it to a colleague in one transaction. */
+  /** Offboarding: moves it to a colleague (or one colleague per category) in one transaction. Safe to repeat. */
   @Post("handover/:userId")
   async handover(@Req() req: Request, @Param("userId") userId: string, @Body() body: unknown) {
     const p = requirePrincipal(req);
-    const b = parse(z.object({ toUserId: z.string().min(1).max(100) }), body);
+    const person = z.string().min(1).max(100);
+    // One person for everything (`toUserId`), or one per category (`to`); a category with nobody stays where it is.
+    const b = parse(
+      z.object({
+        toUserId: person.optional(),
+        to: z
+          .object(Object.fromEntries(HANDOVER_CATEGORIES.map((k) => [k, person.optional()])))
+          .strict()
+          .optional(),
+      }),
+      body,
+    );
+    // Checked before anything moves, outside the transaction (it asks another module): the recipients must be
+    // members who can still sign in. Admin only, like the rest; a directory that does not answer refuses the handover
+    // rather than letting work go to somebody unknown.
+    assertAllowed(p, "member.manage");
+    try {
+      await assertActiveRecipients(handoverRecipients(userId, b as HandoverInput), async (ids) => {
+        const r = await this.employee.request<{ employees: { userId: string }[] }>("GET", `/employees?ids=${ids.map(encodeURIComponent).join(",")}`, undefined, p);
+        return new Set(r.employees.map((e) => e.userId));
+      });
+    } catch (e) {
+      if (e instanceof RecipientInactive) throw new BadRequestException({ error: "recipient_inactive", message: e.message, userIds: e.userIds });
+      if (e instanceof Invalid) throw new BadRequestException(e.message);
+      throw new ServiceUnavailableException({ error: "recipient_check_failed", message: "could not check who the work is handed to; try again" });
+    }
     return guard(() =>
       withTransaction(this.pool, async (c) => {
-        const out = await handover(c, p, userId, b.toUserId);
-        await recordAudit(c, { action: "work.handover.done", targetType: "member", targetId: userId, meta: { toUserId: b.toUserId } });
+        const out = await handover(c, p, userId, b as HandoverInput);
+        // Who received what, and how much: ids and counts, never a title.
+        await recordAudit(c, { action: "work.handover.done", targetType: "member", targetId: userId, meta: { toUserId: b.toUserId ?? null, to: b.to ?? {}, moved: out } });
         return out;
       }),
     );
@@ -240,7 +359,10 @@ export class ApprovalsController extends WorkControllerBase {
     return guard(() => withTransaction(this.pool, (c) => settleDecision(c, p, id, b)));
   }
 
-  /** Decision log, newest first. `waiting=me` lists proposals waiting for the caller; `since` limits to recent ones. */
+  /**
+   * Decision log, newest first. `waiting=me` lists proposals waiting for the caller; `since` limits to recent ones.
+   * Paged: `limit` (default 100, at most 200) and `cursor` (the previous answer's `nextCursor`, null on the last page).
+   */
   @Get("decisions")
   async decisions(
     @Req() req: Request,
@@ -248,21 +370,28 @@ export class ApprovalsController extends WorkControllerBase {
     @Query("projectId") projectId?: string,
     @Query("waiting") waiting?: string,
     @Query("since") since?: string,
+    @Query("limit") limit?: string,
+    @Query("cursor") cursor?: string,
   ) {
     const p = requirePrincipal(req);
-    return withTransaction(this.pool, async (c) => ({
-      decisions: (
-        await c.query(
+    const size = pageSize(limit, 100, 200);
+    const [at, id] = decodeTimeCursor(cursor);
+    return withTransaction(this.pool, async (c) => {
+      const rows = (
+        await c.query<{ id: string; k: string }>(
           `SELECT id, title, details, status, decided_by AS "decidedBy", decider_id AS "deciderId", proposed_by AS "proposedBy",
-            project_id AS "projectId", source, created_at AS "createdAt", decided_at AS "decidedAt" FROM decisions
+            project_id AS "projectId", source, created_at AS "createdAt", decided_at AS "decidedAt", coalesce(decided_at, created_at)::text AS k FROM decisions
           WHERE ($1::text IS NULL OR source->>'channelId' = $1) AND ($2::text IS NULL OR project_id = $2)
             AND ($3::boolean IS NOT TRUE OR (status = 'proposed' AND decider_id = $4))
             AND ($5::timestamptz IS NULL OR coalesce(decided_at, created_at) >= $5)
             AND (status <> 'withdrawn' OR proposed_by = $4)
-          ORDER BY coalesce(decided_at, created_at) DESC LIMIT 100`,
-          [channelId ?? null, projectId ?? null, waiting === "me", p.id, since && !Number.isNaN(Date.parse(since)) ? since : null],
+            AND ($6::timestamptz IS NULL OR (coalesce(decided_at, created_at), id) < ($6::timestamptz, $7))
+          ORDER BY coalesce(decided_at, created_at) DESC, id DESC LIMIT $8`,
+          [channelId ?? null, projectId ?? null, waiting === "me", p.id, since && !Number.isNaN(Date.parse(since)) ? since : null, at, id, size + 1],
         )
-      ).rows,
-    }));
+      ).rows;
+      const page = pageByKey(rows, size, (r) => r.id);
+      return { decisions: page.items, nextCursor: page.nextCursor };
+    });
   }
 }

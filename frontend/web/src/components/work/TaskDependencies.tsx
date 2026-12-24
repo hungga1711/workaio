@@ -29,8 +29,9 @@ export function TaskDependencies({ taskId, projectId, initial }: { taskId: strin
   const [msg, setMsg] = useState<string | null>(null);
   const load = async () => {
     if (options) return;
-    const r = await api<{ tasks: { id: string; code: string; title: string; parentId: string | null }[] }>(`work/tasks?projectId=${projectId}`).catch(() => ({ tasks: [] }));
-    setOptions(r.tasks.filter((x) => x.id !== taskId && !x.parentId));
+    // Every task of the project (the list is paged: all pages), so any of them can be picked.
+    const tasks = await import("./taskPages").then((m) => m.allTasksOf(`work/tasks?projectId=${projectId}`)).catch(() => []);
+    setOptions(tasks.filter((x) => x.id !== taskId && !x.parentId));
   };
   const add = async (predecessorId: string) => {
     if (!predecessorId) return;

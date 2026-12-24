@@ -1,6 +1,7 @@
 import { numberFormat } from "@/lib/intl";
 import { INTL_TAG, type Locale } from "@/lib/i18n/config";
 import type { T } from "@/lib/i18n/core";
+import { sensitiveLabel } from "@/lib/ai-labels";
 
 /**
  * What company AI costs (prices entered in Admin › Kết nối AI) and the monthly budgets that limit it
@@ -34,5 +35,48 @@ export function budgetMessage(t: T, e: unknown): string | null {
  */
 export function aiProblem(t: T, e: unknown): string | null {
   const x = e as { status?: number; body?: { error?: string } | null };
-  return budgetMessage(t, e) ?? (x?.status === 503 && x.body?.error === "ai_unavailable" ? t("aiw.unavailable") : null);
+  return aiRefused(t, e) ?? (x?.status === 503 && x.body?.error === "ai_unavailable" ? t("aiw.unavailable") : null);
+}
+
+/**
+ * What the data safety net did to something sent to the company's AI and to its answer (the `safety` field of an AI
+ * answer). `kinds`: found in what was sent (may be empty when the news is the answer or an image).
+ */
+export interface SafetyNotice {
+  action: "warn" | "redact";
+  kinds: string[];
+  /** Found in the AI's answer: masked when `action` is "redact", left as written when it is "warn". */
+  answer?: string[];
+  /** Images not sent: their file name or the details stored in them carry sensitive data. */
+  imagesWithheld?: number;
+  /** Images sent without being read: the safety net reads text, not pictures. */
+  imagesUnread?: number;
+}
+
+const kindsText = (t: T, kinds: readonly string[] | undefined) => (kinds?.length ? kinds : ["secret"]).map((k) => sensitiveLabel(t, k)).join(", ");
+
+/** The message for an AI call the company's safety net refused (HTTP 422 `sensitive_blocked`), naming what it found. */
+export function sensitiveBlocked(t: T, e: unknown): string | null {
+  const x = e as { status?: number; body?: { error?: string; kinds?: string[] } | null };
+  return x?.status === 422 && x.body?.error === "sensitive_blocked" ? t("aiw.safety.blocked", { kinds: kindsText(t, x.body.kinds) }) : null;
+}
+
+/** An AI call that was refused on purpose (out of budget, or sensitive data the company blocks): trying again as it is cannot help. */
+export const aiRefused = (t: T, e: unknown): string | null => budgetMessage(t, e) ?? sensitiveBlocked(t, e);
+
+/**
+ * The line shown with an AI answer when the safety net did something: masked parts of what was sent or let it go
+ * with a warning, masked or flagged the answer, withheld an image or sent one it could not read.
+ */
+export function safetyNote(t: T, s: SafetyNotice | null | undefined): string | null {
+  if (!s) return null;
+  const redact = s.action === "redact";
+  const lines = [
+    // Answers from before the notice had other parts always named what was sent.
+    s.kinds.length || (!s.answer?.length && !s.imagesWithheld && !s.imagesUnread) ? t(redact ? "aiw.safety.redacted" : "aiw.safety.warned", { kinds: kindsText(t, s.kinds) }) : "",
+    s.answer?.length ? t(redact ? "aiw.safety.answerRedacted" : "aiw.safety.answerWarned", { kinds: kindsText(t, s.answer) }) : "",
+    s.imagesWithheld ? t("aiw.safety.imageWithheld") : "",
+    s.imagesUnread ? t("aiw.safety.imageUnread") : "",
+  ].filter(Boolean);
+  return lines.join(" ") || null;
 }

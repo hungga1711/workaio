@@ -183,5 +183,43 @@
   },
   "statusPaused": {
     "message": "Công ty đã tắt AI Insights. Không có gì được ghi nhận."
+  },
+  "optXGrok": {
+    "message": "Ghi nhận cả Grok trong X (x.com/i/grok)"
+  },
+  "optXGrokNote": {
+    "message": "Mặc định tắt. Khi bạn bật, trình duyệt sẽ hỏi quyền truy cập x.com, vì trình duyệt chỉ cấp quyền theo cả trang web chứ không theo từng trang con. Tiện ích chỉ hoạt động ở x.com/i/grok: trên mọi trang khác của X (bảng tin, bài đăng, tin nhắn, hồ sơ) tiện ích không đọc, không hiển thị và không gửi gì. Bỏ chọn để trả lại quyền."
+  },
+  "optXGrokDenied": {
+    "message": "Trình duyệt chưa cho phép truy cập x.com, nên Grok trong X không được ghi nhận."
+  },
+  "noticeNoBox": {
+    "message": "AI Insights: không tìm thấy ô nhập tin nhắn trên trang này"
+  },
+  "noticeNoBoxMore": {
+    "message": "Những gì bạn gửi ở đây chưa được ghi lại hay kiểm tra dữ liệu nhạy cảm cho đến khi tìm thấy ô nhập. Grok trong X chỉ được hỗ trợ ở mức cố gắng tối đa: trang có thể đã thay đổi."
+  },
+  "noticeUnchecked": {
+    "message": "AI Insights: một tin nhắn ở đây đã được gửi mà chưa kiểm tra"
+  },
+  "noticeUncheckedMore": {
+    "message": "Không nhận ra nút gửi trên trang này, nên tin nhắn của bạn được ghi lại sau khi đã gửi và không thể kiểm tra dữ liệu nhạy cảm trước. Tin nhắn có dữ liệu nhạy cảm vẫn được kiểm tra ở các nút cạnh ô nhập."
+  },
+  "noticeReport": {
+    "message": "Hãy báo cho quản trị viên Workaio của bạn, hoặc"
+  },
+  "noticeReportLink": {
+    "message": "báo lỗi cho dự án Workaio"
+  },
+  "uncheckedTitle": {
+    "message": "Tin nhắn này đã được gửi mà chưa kiểm tra"
+  },
+  "uncheckedBody": {
+    "message": "Tin nhắn có vẻ chứa $kinds$ và đã được gửi trước khi kịp kiểm tra: không nhận ra nút gửi trên trang này. Công ty đã được báo rằng tin nhắn đã gửi đi. Hãy báo cho quản trị viên Workaio nếu nội dung này lẽ ra không được gửi.",
+    "placeholders": {
+      "kinds": {
+        "content": "$1"
+      }
+    }
   }
 }

@@ -14,7 +14,7 @@ import { ListIcon, PlayIcon, RefreshIcon, StopIcon, WorkflowIcon } from "@/compo
 import { CATEGORY, EnvBadge, PauseMark, RunStatusChip, RunnerBadge } from "./bits";
 import { RunSteps, RunWaiting } from "./RunSteps";
 import { CheckVerdict } from "./run/CheckVerdict";
-import { checkedStep, failureKind, type TaskRun } from "./run/helpers";
+import { blockedKinds, checkedStep, failureKind, type TaskRun } from "./run/helpers";
 import { RunArtifacts } from "./run/RunArtifacts";
 import { RunnerLine, useEnvFacts } from "./run/RunEnvironment";
 import { RunUsage } from "./run/RunUsage";
@@ -123,7 +123,7 @@ export function AgentCard({
   const mustBeAssignee = wf?.runner === "local" && (env ? env.kind === "computer" : true) && assigneeId !== dir.me;
   const start = (inputs?: Record<string, string>) => api(`work/tasks/${taskId}/runs`, { method: "POST", body: inputs ? { inputs } : {} });
   const failedStep = last?.status === "failed" ? last.steps[last.currentStep] : undefined;
-  const fail = failureKind(last?.error);
+  const fail = failureKind(last?.error, last?.blocked);
   // The check that last failed and has not passed since: its issues are why the run is where it is.
   const failedCheck = last
     ? last.steps.findIndex((s, i) => s.kind === "check" && s.verdict && !s.verdict.pass && i >= last.currentStep && (ACTIVE.includes(last.status) || last.status === "failed"))
@@ -233,7 +233,7 @@ export function AgentCard({
                 {dir.name(last.startedBy)} · {ago(last.createdAt)}
               </p>
             </div>
-            <RunStatusChip status={last.status} />
+            <RunStatusChip status={last.status} blocked={last.blocked} />
           </header>
           {/* The run's steps as a timeline; a step opens the pipeline on it. */}
           <div className="px-1.5 pb-1.5">
@@ -272,6 +272,7 @@ export function AgentCard({
           {last.error ? (
             <p className={cx("mx-3 mb-2.5 mt-0 rounded-md px-2.5 py-1.5 text-xs", fail ? "bg-warn-wash text-warn" : "bg-block-wash text-block")}>
               {fail ? t(`workflows.run.fail.${fail}`) : last.error}
+              {fail === "safety" ? ` ${t("workflows.run.fail.safetyHint", { kinds: blockedKinds(t, last.blocked?.kinds) })}` : ""}
             </p>
           ) : null}
           <RunEta run={last} className="px-3 pb-2.5" />

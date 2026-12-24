@@ -97,7 +97,7 @@ export default tseslint.config(
   },
   { files: ["backend/server/src/**/*.ts"], plugins: { workspace: { rules: { "module-boundaries": moduleBoundaries } } }, rules: { "workspace/module-boundaries": "error" } },
   { files: ["**/*.mjs", "**/*.config.*"], languageOptions: { globals: NODE } },
-  // The live demo's browser runtime (D: the manifest build.mjs puts before it) and its Node preload.
+  // The live demo's browser runtime (D: the manifest build.mjs puts before it) and its Node preloads.
   {
     files: ["tooling/live-demo/runtime.js"],
     languageOptions: {
@@ -105,7 +105,7 @@ export default tseslint.config(
       globals: { ...BROWSER, ...ro(["D", "Response", "Request", "Headers", "Error", "EventTarget", "HTMLImageElement", "history", "matchMedia", "addEventListener"]) },
     },
   },
-  { files: ["tooling/live-demo/preload.cjs"], languageOptions: { sourceType: "commonjs", globals: NODE } },
+  { files: ["tooling/live-demo/preload.cjs", "tooling/live-demo/clock.cjs"], languageOptions: { sourceType: "commonjs", globals: NODE } },
   // check.mjs runs `inspect` inside the page it opens.
   { files: ["tooling/live-demo/check.mjs"], languageOptions: { globals: { ...NODE, ...BROWSER, ...ro(["getComputedStyle", "innerHeight", "innerWidth"]) } } },
   // The browser extension (plain scripts loaded by Chrome).

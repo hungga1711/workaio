@@ -8,7 +8,7 @@ import { getLocale } from "@/lib/i18n/server";
 import { MeView, type MeExtra, type Person } from "./MeView";
 import { meGroup, type MeTab } from "./groups";
 import { calendarWeeks } from "./attendanceGrid";
-import type { TeamTodayData } from "./TeamToday";
+import { TEAM_FIRST_PAGE, teamPath, type TeamTodayData } from "./teamPages";
 import type { LeaveRequest, MeData } from "@/app/app/me/page";
 
 const none =
@@ -52,7 +52,7 @@ export async function renderMe(tab: MeTab) {
     const [days, team] = await Promise.all([
       gw<{ days: MeExtra["attendanceDays"] }>(`/api/employee/attendance?from=${first}&to=${today}`).catch(none({ days: [] })),
       // Team today: managers' reporting line, HR's company; "none" for everyone else (nothing shown).
-      gw<TeamTodayData>("/api/employee/attendance/team").catch(() => null),
+      gw<TeamTodayData>(`/api/${teamPath({ limit: TEAM_FIRST_PAGE })}`).catch(() => null),
     ]);
     extra.attendanceDays = days.days;
     extra.teamToday = team && team.scope !== "none" ? team : null;

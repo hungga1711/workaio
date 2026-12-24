@@ -55,9 +55,13 @@ async function ranOn(owner: Principal, workflowId: string) {
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
+  pool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 });
   const people: Record<string, Principal> = { minh, lan, huy };
   app = await createWorkApp({ pool, storage: null as never, internalSecret: SECRET, ai, resolvePrincipal: async (id) => people[id] ?? Promise.reject(new Error("not a member")) });
   await app.listen(0);

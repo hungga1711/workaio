@@ -8,6 +8,7 @@ import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
 import { audit } from "../repo.js";
 import { encrypt, sha256 } from "./crypto.js";
 import type { SigningKeys } from "./keys.js";
+import type { Passkeys } from "./passkeys.js";
 import type { AuthService } from "./sessions.js";
 import { newTotpSecret, otpauthUrl } from "./totp.js";
 import { sessionStateKey } from "./users.js";
@@ -17,6 +18,7 @@ export interface AuthDeps {
   pool: Pool;
   auth: AuthService;
   keys: SigningKeys;
+  passkeys: Passkeys;
 }
 
 /** Sign-in endpoints answer only the gateway (it adds per-IP limits and the visitor's address). */
@@ -26,7 +28,13 @@ function requireGateway(req: Request, permission = "auth.session"): Principal {
   return p;
 }
 
-const client = z.object({ ip: z.string().max(100).nullish(), userAgent: z.string().max(500).nullish() });
+const client = z.object({
+  ip: z.string().max(100).nullish(),
+  userAgent: z.string().max(500).nullish(),
+  // Sent by the web app at sign-in: the browser's device cookie (new-device notice) and the screen's language.
+  deviceId: z.string().max(128).nullish(),
+  locale: z.string().max(10).nullish(),
+});
 const token = z.string().min(1).max(200);
 const RECOVERY_CODES = 10;
 

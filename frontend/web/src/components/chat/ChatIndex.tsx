@@ -26,7 +26,20 @@ type Brief = { id: string; name: string; displayName?: string | null; topic: str
  * Tin nhắn: the same overview on every width, so the sidebar and the phone's bottom bar lead to the same place: the four inbox views, what is unread (mentions
  * first), recent conversations, people to message and channels to join. `?new=dm|channel` opens its dialog first.
  */
-export function ChatIndex({ channels: rendered, browsable, archived = [] }: { channels: ChannelSummary[]; browsable: Brief[]; archived?: Brief[] }) {
+export function ChatIndex({
+  channels: rendered,
+  browsable,
+  browsableTotal = browsable.length,
+  archived = [],
+  archivedTotal = archived.length,
+}: {
+  channels: ChannelSummary[];
+  browsable: Brief[];
+  /** Every channel to join, and every archived one: the lists here are their first page. */
+  browsableTotal?: number;
+  archived?: Brief[];
+  archivedTotal?: number;
+}) {
   const dir = useDirectory();
   // Live like the sidebar (the phone has no sidebar: this list is its only view of what is unread).
   const channels = useLiveChannels(rendered, dir.me);
@@ -229,9 +242,9 @@ export function ChatIndex({ channels: rendered, browsable, archived = [] }: { ch
                     </li>
                   ))}
                 </ul>
-                {browsable.length > 6 ? (
+                {browsableTotal > 6 ? (
                   <Link href="/app/chat/browse" className={cx(cardLink, "mt-2 inline-block")}>
-                    {t("chat.index.moreChannels", { count: browsable.length - 6 })}
+                    {t("chat.index.moreChannels", { count: browsableTotal - 6 })}
                   </Link>
                 ) : null}
               </Tile>
@@ -243,7 +256,7 @@ export function ChatIndex({ channels: rendered, browsable, archived = [] }: { ch
                     <FolderIcon />
                   </IconTile>
                   <span className="min-w-0 flex-1 truncate">{t("chat.index.archived")}</span>
-                  <span className="text-ink-2 text-xs font-medium tabular-nums">{archived.length}</span>
+                  <span className="text-ink-2 text-xs font-medium tabular-nums">{archivedTotal}</span>
                   <ChevronDownIcon aria-hidden="true" className="text-ink-2 size-4 transition-transform group-open/arch:rotate-180" />
                 </summary>
                 <ul className="m-0 mt-2 grid list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-0">
@@ -256,6 +269,11 @@ export function ChatIndex({ channels: rendered, browsable, archived = [] }: { ch
                     </li>
                   ))}
                 </ul>
+                {archivedTotal > archived.length ? (
+                  <Link href="/app/chat/browse" className={cx(cardLink, "mt-2 inline-block")}>
+                    {t("common.seeAll")}
+                  </Link>
+                ) : null}
               </details>
             ) : null}
             {aiOn && !people.length && !browsable.length && !archived.length ? (

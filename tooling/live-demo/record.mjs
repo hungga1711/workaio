@@ -83,9 +83,11 @@ const model = createServer(async (req, res) => {
 }).listen(MODEL_PORT);
 
 // ── the web app on the recording gateway ─────────────────────────────────
-const next = spawn(join(web, "node_modules/.bin/next"), ["start", "-p", String(WEB_PORT)], {
+// On the clock of the server it records (CLOCK_OFFSET_MS, clock.cjs): the web app renders "today" too, and checks sessions.
+const CLOCK_OFFSET = Number(process.env.CLOCK_OFFSET_MS ?? 0);
+const next = spawn(process.execPath, ["--require", join(import.meta.dirname, "clock.cjs"), join(web, "node_modules/next/dist/bin/next"), "start", "-p", String(WEB_PORT)], {
   cwd: web,
-  env: { ...process.env, GATEWAY_URL: `http://localhost:${REC_PORT}`, APP_URL: BASE, NEXT_DIST_DIR: arg("dist", ".next-ldrec") },
+  env: { ...process.env, GATEWAY_URL: `http://localhost:${REC_PORT}`, APP_URL: BASE, NEXT_DIST_DIR: arg("dist", ".next-ldrec"), NODE_OPTIONS: "" },
   stdio: ["ignore", "ignore", "inherit"],
 });
 const until = async (url) => {
@@ -172,22 +174,19 @@ try {
   await until(`${BASE}/login`);
   // The server may run on a shifted clock (README): the browser reads the same one.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce" });
-  await context.addInitScript(
-    (offset) => {
-      if (!offset) return;
-      const Real = Date;
-      globalThis.Date = class Date extends Real {
-        constructor(...a) {
-          if (a.length) super(...a);
-          else super(Real.now() + offset);
-        }
-        static now() {
-          return Real.now() + offset;
-        }
-      };
-    },
-    Number(process.env.CLOCK_OFFSET_MS ?? 0),
-  );
+  await context.addInitScript((offset) => {
+    if (!offset) return;
+    const Real = Date;
+    globalThis.Date = class Date extends Real {
+      constructor(...a) {
+        if (a.length) super(...a);
+        else super(Real.now() + offset);
+      }
+      static now() {
+        return Real.now() + offset;
+      }
+    };
+  }, CLOCK_OFFSET);
   await context.addCookies([{ name: "wos_locale", value: "en", url: BASE }]);
   let readOnly = false;
   await context.route("**/*", (r) => {
@@ -328,11 +327,13 @@ try {
   const search = new Map();
   for (const w of words) for (const h of (await call(`chat/search?q=${encodeURIComponent(w)}`)).body?.hits ?? []) search.set(`${h.entity_type}:${h.entity_id}`, h);
   for (const k of get.keys()) if (k.startsWith("/api/chat/search?")) get.delete(k);
+  // A signed link to the recording machine's file store is of no use to a visitor: without it the demo says so (runtime.js).
+  for (const [k, a] of get) if (/\/(files|drive)\/.*(download|url|content)/.test(k) && /"url":"https?:/.test(a.b)) get.delete(k);
 
   const ok = (o) => Object.fromEntries([...o].sort(([a], [b]) => (a < b ? -1 : 1)));
   const me = JSON.parse(get.get("/api/me")?.b ?? "{}");
   const out = {
-    recordedAt: new Date().toISOString(),
+    recordedAt: new Date(Date.now() + CLOCK_OFFSET).toISOString(),
     user: { id: me.principal?.id, email: process.env.SEED_OWNER_EMAIL },
     // The question a page was opened with is put in by the browser (runtime.js).
     pages: [...urls, "/app/ai/ask?q=__question__", "/app/ai/ask?q=__question__&send=1"].filter((u) => !/ask\?q=(?!__)|ask\?.*send=1(?!$)/.test(u)).sort(),

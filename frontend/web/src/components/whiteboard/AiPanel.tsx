@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type RefObject } from "react";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
 import { api } from "@/lib/client";
-import { budgetMessage } from "@/lib/ai-spend";
+import { aiRefused } from "@/lib/ai-spend";
 import { useT } from "@/lib/i18n/client";
 import { Markdown } from "@/lib/markdown";
 import { btn, btnPrimary, btnSm, cx, input } from "@/lib/ui";
@@ -35,6 +36,7 @@ const plain = (md: string) =>
 export function AiPanel({ boardId, controller, onClose, canEdit }: { boardId: string; controller: RefObject<BoardController | null>; onClose: () => void; canEdit: boolean }) {
   const t = useT();
   const toast = useToast();
+  const safetyNotice = useSafetyNotice();
   const [busy, setBusy] = useState<Result["kind"] | null>(null);
   const [r, setR] = useState<Result | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -48,9 +50,10 @@ export function AiPanel({ boardId, controller, onClose, canEdit }: { boardId: st
       const body = { whiteboardId: boardId, ...(kind === "ideas" && prompt.trim() ? { prompt: prompt.trim() } : {}) };
       const x = await api<Omit<Result, "kind">>(`ai/whiteboard/${kind}`, { method: "POST", body });
       setR({ kind, ...x } as Result);
+      safetyNotice(x);
     } catch (e) {
       const s = (e as { status?: number }).status;
-      setError(budgetMessage(t, e) ?? (s === 403 || s === 503 ? t("whiteboard.aiOff") : t("whiteboard.aiFailed")));
+      setError(aiRefused(t, e) ?? (s === 403 || s === 503 ? t("whiteboard.aiOff") : t("whiteboard.aiFailed")));
     } finally {
       setBusy(null);
     }

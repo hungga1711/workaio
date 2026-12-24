@@ -27,7 +27,7 @@ Ledger of model calls.
 | `model` | text | NOT NULL | As the vendor answered (may be a dated name) |
 | `provider` | text | NULL | Gateway backend: `c_<connection id>`, `openai`, `anthropic`, `gemini`, `local`; NULL for rows older than the gateway |
 | `department_id` | text | NULL | Caller's department at call time, for department budgets and cost |
-| `subject_type`, `subject_id` | text | NULL | The work the call served: `task`, `document`, `meeting`, `message`, `channel` (ADR-0011) |
+| `subject_type`, `subject_id` | text | NULL | The work the call served: `task`, `document`, `meeting`, `message`, `channel` ([why](../architecture/decisions.md#ai-use-linked-to-the-work)) |
 | `input_tokens`, `output_tokens` | integer | NOT NULL | |
 | `at` | timestamptz | NOT NULL DEFAULT now() | |
 
@@ -97,7 +97,7 @@ Every tool call an AI makes, allowed or denied. `id`, `actor_id`, `agent_id`,
 | `sensitive` | text[] | NOT NULL DEFAULT '{}' | Sensitive-data flags |
 | `messages` | integer | NOT NULL DEFAULT 0 | Message count |
 | `started_at`, `last_at` | timestamptz | NOT NULL DEFAULT now() | `last_at` drives retention |
-| `helpful` | text | NULL, CHECK `yes`/`no`/`partly` | The person's "did AI help?" (ADR-0020) |
+| `helpful` | text | NULL, CHECK `yes`/`no`/`partly` | The person's "did AI help?" |
 | `helpful_at` | timestamptz | NULL | |
 | `task_id` | text | NULL | Task it helped with (work id by value) |
 | `task_link` | text | NULL, CHECK `manual`/`hint`/`suggested` | How the link was made |
@@ -142,9 +142,9 @@ Kept apart from `ai_conversations` so no oversight or AI Insights query reads th
   jsonb (outside MCP tools used). Index `ai_task_chat_messages_chat_idx (chat_id, at)`.
 
 ### `ai_content_views`
-Who opened the full text of someone's AI conversation. No longer written since 2026-11-11 (migration 013,
-[why](../architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts)): nobody but the person reads their prompts. The person's data export
-still lists old rows, and erasing a conversation deletes its rows.
+Who opened the full text of someone's AI conversation. Nothing writes it
+([why](../architecture/decisions.md#ai-insights-consent-and-nobody-reads-prompts)): nobody but the person reads their prompts. The person's data export
+lists the rows it holds, and erasing a conversation deletes its rows.
 `id`, `viewer_id`, `user_id`, `conversation_id`, `at`. PK `id`; no FK. Indexes `ai_content_views_user_idx (user_id,
 at DESC)`, `ai_content_views_conv_idx (conversation_id)`, `ai_content_views_at_idx (at)`. Pruned daily by
 `ai_prune_views` (`AI_VIEWS_RETENTION_DAYS`, 365).
@@ -171,8 +171,10 @@ kinds. `id` PK, `term` (2–120 chars; unique index `ai_keywords_term_idx` on `l
 `created_at`.
 
 ### `ai_safety_events`
-One row per warned, redacted or blocked send; counts only, never the text. `id` PK, `user_id`, `source`, `action`
-(CHECK `warn`/`redact`/`block`), `kinds` text[], `count`, `at`. Indexes `ai_safety_events_at_idx (at DESC)`,
+One row per warned, redacted or blocked send; counts only, never the text. `id` PK, `user_id`, `source`, `origin`
+(for `source` `company`: the feature the model call came from, `ask`, `mention`, `task_chat`, `workflow`…, the list
+in `ai/safety-net.ts`; empty otherwise), `action` (CHECK `warn`/`redact`/`block`), `kinds` text[] (the kinds of
+data found; `image` for a picture attached to a question that could not be read), `count`, `at`. Indexes `ai_safety_events_at_idx (at DESC)`,
 `ai_safety_events_user_idx (user_id, at DESC)`, `ai_safety_events_prune_idx (at)`. Pruned daily by `ai_prune_safety`
 (`AI_SAFETY_RETENTION_DAYS`, 365).
 
@@ -332,8 +334,6 @@ lim)`, run daily by job `ai-retention-daily` in batches of 5,000; plus the stand
 `ai.quota.threshold_reached.v1` for budget warnings (home module notifies).
 
 ![AI schema](../diagrams/db-ai.svg)
-
-<sub>[Open the full-size diagram](../diagrams/db-ai.html)</sub>
 
 Core tables for the ER diagram:
 

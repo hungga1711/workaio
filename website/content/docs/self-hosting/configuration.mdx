@@ -34,6 +34,7 @@ empty are generated once. Set `AI_SECRETS_KEY` explicitly so saved AI keys survi
 | AI | Admin › System › AI connections, no restart; or `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_BASE_URL` | AI hidden ([Turn AI on or off](/docs/ai-insights/turn-on-off)) |
 | Video meetings | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `MEET_DOMAIN`; TCP 7881, UDP 50000–50100; `--profile meet` | Agendas, minutes and action items, no video |
 | Web Push | `VAPID_*`, then rebuild the image | In-app notifications only |
+| Online breached-password check | `PASSWORD_BREACH_CHECK=hibp`; outbound HTTPS to `api.pwnedpasswords.com` | New passwords are checked against the built-in list of common passwords only (no network) |
 
 <Callout type="error">
   `WEBHOOK_ALLOW_PRIVATE` is for development only.

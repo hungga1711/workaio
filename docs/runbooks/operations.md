@@ -43,6 +43,58 @@ Restore caveats an operator should know:
   `dlq outbox-replay`; `reindex` (section 9.3) makes the `search` schema match the restored data exactly.
 - If `.env` was lost, stored AI connection keys cannot be decrypted; admins re-enter them.
 
+### Export the whole workspace
+
+Admin › Settings › Export all data (the owner only) is **not** a backup. The two answer different needs:
+
+| | `backup.sh` | Export all data |
+|---|---|---|
+| For | getting this installation back (restore point) | taking the data elsewhere, or handing it over on request (portability) |
+| Who | the operator, on the server | the workspace owner, in the browser |
+| Holds | the database as `pg_dump` wrote it (one consistent moment), files, `.env`, secrets | every table as JSON (`data/<module>/<table>.json`), every stored file (`files/<key>`), `manifest.json`; read while people keep working |
+| Leaves out | nothing | password hashes, two-step secrets, sign-in / API / OAuth tokens, signing keys, encrypted connection secrets, the search index, event queues |
+| Restorable | `restore.sh` | no |
+
+The archive is built in the background (`workspace-export` job; a restart resumes it from the start), as ZIP parts
+of at most `EXPORT_PART_MB` (2000) each, written to `EXPORT_TMP_DIR` (the system temp folder: it needs one part's
+worth of free disk) and then stored in the file store under `exports/<id>/`. The owner downloads the parts through
+five-minute links until `EXPORT_TTL_HOURS` (24) after it was ready; then the job deletes them. A new export replaces
+the previous one. `backup.sh` leaves `exports/` out of `files.tgz` on local disk; with the bundled S3 an archive that is
+waiting for download is part of that night's backup. Request, completion and every download link are in the audit
+trail (`platform.workspace.export_*`).
+
+### Delete the workspace
+
+Admin › Settings › Danger zone › Delete this workspace (the owner only, with the workspace's name typed and their
+password; five wrong passwords lock it for fifteen minutes). It empties every module's schema and the web sessions
+back to what a freshly migrated installation holds, deletes every stored file, signs everyone out and leaves the
+server at first-run `/setup` (in production the setup token is printed to the log again). The server keeps running;
+its token signing keys stay.
+
+- Nothing is left to hold an audit entry: the record is two `warn` lines in the server log, `WORKSPACE DELETE
+  requested…` and `WORKSPACE DELETED…` (owner's user id, workspace name, request id, IP, files removed, duration).
+- It cannot be undone from the app. `restore.sh` with a backup taken before brings the workspace back.
+- The file store must hold only this installation's files (a dedicated bucket, or the `data` volume): the delete
+  empties all of it. If the server stops while files are being removed, the database is already empty and the rest of
+  the files stay: empty `STORAGE_LOCAL_DIR` or the bucket by hand.
+- How it works: each schema's migrations run once more into a scratch schema (`reset_<schema>`), every table is
+  emptied and refilled from its scratch twin, twice (an event in flight may write a row after the first pass), and
+  the scratch schemas are dropped (`resetInstallation`, `backend/packages/service-kit/src/reset-installation.ts`).
+  It is the one request that uses `OWNER_DATABASE_URL` at runtime.
+
+### Erase a former member
+
+Admin › Members › ⋯ › Erase personal data… ([what goes and what stays](../compliance.md#when-someone-leaves-hand-over-and-erasure)).
+Identity erases the account in one transaction and announces `identity.member.erased.v1`; every other module removes
+its part when it hears it (groups `employee-profiles`, `chat-onboarding`, `home-projector`, `work-members`,
+`ai-members`, `search-indexer`, `platform-audit`).
+
+- The server log has one `member erased` line per erasure (the member's id and the admin's, no name or email).
+- A module that failed its part shows up in `dlq list` for its group; `dlq replay <group>` runs it again, and so does
+  pressing Erase again in the app (it re-announces the erasure; every part is safe to repeat).
+- Backups made before the erasure still hold the person. If you restore one, erase them again; let old backups age
+  out on your retention schedule and say so when answering the request.
+
 ## 4. Health checks
 
 | Check | Command | Healthy |
@@ -107,7 +159,7 @@ stack (`app` 200 MB, Postgres 80 MB, Caddy 15 MB).
 Postgres uses more as data grows (page cache). Disk grows with files (`data` or `s3data`) and the database (the
 `search` schema holds a copy of searchable text); outboxes keep `EVENT_RETENTION_DAYS` (3) of events.
 
-**Concurrent users** (load test 2026-10-15, before the backend became one process, so indicative only; whole stack limited to 2 CPU / 4 GB, method and full table in
+**Concurrent users** (load test with each module in its own process, not re-run on the single process, so indicative only; whole stack limited to 2 CPU / 4 GB, method and full table in
 `infra/production/README.md` §10):
 
 - realistic use (socket open, one action every 30–60 s): **875 people at once pass** in a 6,000-person workspace
@@ -183,7 +235,7 @@ own mapping into the `search` schema ([database/search.md](../database/search.md
 rebuilt (minutes for most companies); live indexing keeps running meanwhile.
 
 The run also rebuilds the passages AI retrieval reads (tasks with comments, whole pages, meetings, calendar entries,
-requests, files' words). An installation upgraded from a version without passages (before 2026-11-12) runs `reindex`
+requests, files' words). An installation whose index has no passages runs `reindex`
 once, so that what already exists can be found; files are read in the background first (a few a minute), so their
 words appear over the following hours without another run.
 

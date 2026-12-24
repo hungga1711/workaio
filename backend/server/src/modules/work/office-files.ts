@@ -14,6 +14,8 @@ import { Invalid, NotFound } from "./errors.js";
  */
 
 /** Office files, PDFs and their neighbours: what the tools read and write. */
+/** Drive file names read per query while looking for one by name. */
+const NAME_BATCH = 2000;
 const READABLE = /\.(docx|xlsx|pptx|pdf|csv|tsv|txt|md|zip)$/i;
 export const OFFICE_BYTES_MAX = 15 * 1024 * 1024;
 
@@ -63,7 +65,8 @@ export async function findOfficeFiles(c: PoolClient, p: Principal, q: { id?: str
     const t = await getTask(c, p, await resolveRef(c, "task", q.task));
     const rows = (
       await c.query<{ id: string; name: string; content_type: string; size: string }>(
-        "SELECT id, name, content_type, size FROM files WHERE attached_type = 'task' AND attached_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 100",
+        // Not cut: one task's own attachments.
+        "SELECT id, name, content_type, size FROM files WHERE attached_type = 'task' AND attached_id = $1 AND status = 'active' ORDER BY created_at DESC",
         [t.id],
       )
     ).rows.filter((f) => READABLE.test(f.name));
@@ -72,13 +75,27 @@ export async function findOfficeFiles(c: PoolClient, p: Principal, q: { id?: str
   }
   if (!q.name?.trim()) throw new Invalid("name a file, a task or a file id");
   const words = fold(q.name).replace(/\.[a-z0-9]+$/, "");
-  // Names are compared without accents in JS: "bang luong" finds "Bảng lương.xlsx".
-  const rows = (
-    await c.query<{ item_id: string; file_id: string; name: string; content_type: string; size: string }>(
-      `SELECT d.id AS item_id, d.file_id, d.name, d.content_type, d.size FROM drive_items d
-        WHERE d.kind = 'file' AND d.trashed_at IS NULL AND d.file_id IS NOT NULL ORDER BY d.updated_at DESC LIMIT 3000`,
-    )
-  ).rows.filter((f) => READABLE.test(f.name) && fold(f.name).includes(words));
+  // Names are compared without accents in JS: "bang luong" finds "Bảng lương.xlsx". Every file of a readable kind is
+  // looked at (the kind is narrowed in SQL, the rows are an id and a name), a batch at a time: an older file is found
+  // as surely as a new one.
+  type Row = { item_id: string; file_id: string; name: string; content_type: string; size: string; k: string };
+  const rows: Row[] = [];
+  let after: [string, string] | null = null;
+  for (;;) {
+    const batch: Row[] = (
+      await c.query<Row>(
+        `SELECT d.id AS item_id, d.file_id, d.name, d.content_type, d.size, d.updated_at::text AS k FROM drive_items d
+          WHERE d.kind = 'file' AND d.trashed_at IS NULL AND d.file_id IS NOT NULL AND d.name ~* $1
+            AND ($2::timestamptz IS NULL OR (d.updated_at, d.id) < ($2::timestamptz, $3))
+          ORDER BY d.updated_at DESC, d.id DESC LIMIT ${NAME_BATCH}`,
+        [READABLE.source, after?.[0] ?? null, after?.[1] ?? null],
+      )
+    ).rows;
+    rows.push(...batch.filter((f) => READABLE.test(f.name) && fold(f.name).includes(words)));
+    const last = batch.at(-1);
+    if (batch.length < NAME_BATCH || !last) break;
+    after = [last.k, last.item_id];
+  }
   const readable: typeof rows = [];
   for (const r of rows) if (await canReadDriveItem(c, p, r.item_id)) readable.push(r);
   return best(readable, q.name).map((f) => ({ fileId: f.file_id, name: f.name, contentType: f.content_type, size: Number(f.size), where: { type: "drive", id: f.item_id } }));

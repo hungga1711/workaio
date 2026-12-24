@@ -16,7 +16,7 @@ import type { Deps } from "./runtime.js";
  * JSON), for staff who use AI where the extension cannot see (desktop apps, phones). The browser parses the file
  * and maps its columns (the admin picks which column is the person, the time, the tool…); this endpoint receives
  * normalised rows, matches people by email, and records one conversation per row with source `import` or the
- * tool's own source. Re-importing the same file adds nothing (each row has a stable key). docs/ai-insights/provider-import.md.
+ * tool's own source. Re-importing the same file adds nothing (each row has a stable key). docs/ai-insights.md.
  */
 
 export type ImportSource = "chatgpt" | "claude" | "gemini" | "copilot" | "perplexity" | "deepseek" | "grok" | "import";
@@ -88,14 +88,16 @@ export class ImportsController {
   async list(@Req() req: Request) {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.policy.manage");
-    return withTransaction(this.d.pool, async (c) => ({
-      imports: (
+    // The latest 20 imports, with `truncated` when there were more before them.
+    return withTransaction(this.d.pool, async (c) => {
+      const rows = (
         await c.query(
           `SELECT id, imported_by AS "importedBy", filename, format, rows_total AS total, rows_imported AS imported, rows_duplicate AS duplicate,
-                  rows_unmatched AS unmatched, rows_invalid AS invalid, at FROM ai_imports ORDER BY at DESC LIMIT 20`,
+                  rows_unmatched AS unmatched, rows_invalid AS invalid, at FROM ai_imports ORDER BY at DESC LIMIT 21`,
         )
-      ).rows,
-    }));
+      ).rows;
+      return { imports: rows.slice(0, 20), truncated: rows.length > 20 };
+    });
   }
 
   @Post("insights/imports")

@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
 import { api } from "@/lib/client";
-import { budgetMessage } from "@/lib/ai-spend";
+import { aiRefused } from "@/lib/ai-spend";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnSm, cx } from "@/lib/ui";
@@ -109,6 +110,8 @@ export function TaskActivity({
   const [turn, setTurn] = useState<AiTurn | null>(null);
   /** The assistant's reply to a mention or to a decision: posted as a comment, another change to confirm, or neither. */
   const took = (question: string, r: MentionAnswer, before: ToolChip[] = []) => {
+    // The answer is posted as a comment for everyone: what the safety net did to the question is for the asker only.
+    safetyNotice(r);
     if (r.posted) {
       onAiComment?.(r.posted.commentId, r.answer);
       setTurn(null);
@@ -116,9 +119,10 @@ export function TaskActivity({
     // Nothing posted and nothing to confirm (an older server): the answer still shows, to the asker only.
     else setTurn({ question, state: "failed", answer: r.answer, tools: r.toolCalls ?? [], sources: r.sources ?? [] });
   };
+  const safetyNotice = useSafetyNotice();
   const failure = (e: unknown) => {
     const err = e as { status?: number; body?: { error?: string } };
-    return budgetMessage(t, err) ?? t(err.body?.error === "ai_unavailable" || err.status === 503 ? "aiMention.unavailable" : "aiMention.failed");
+    return aiRefused(t, err) ?? t(err.body?.error === "ai_unavailable" || err.status === 503 ? "aiMention.unavailable" : "aiMention.failed");
   };
   /** Asks the AI what the comment asked. The person's comment is already posted: a failure here never loses it. */
   const askAi = async (question: string) => {

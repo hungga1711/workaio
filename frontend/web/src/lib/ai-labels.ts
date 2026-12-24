@@ -24,7 +24,8 @@ const SOURCES = [
   "import",
   "other",
 ] as const;
-const SENSITIVE = ["personal_id", "card", "secret", "contacts", "bank_account", "keyword"] as const;
+// `image`: not a kind of data but an image the safety net could not read (its events only, ai/safety-net.ts).
+const SENSITIVE = ["personal_id", "card", "secret", "contacts", "bank_account", "keyword", "image"] as const;
 
 const pick = <V extends string>(list: readonly V[], v: string, fallback: V): V => ((list as readonly string[]).includes(v) ? (v as V) : fallback);
 
@@ -37,6 +38,28 @@ export function topicLabels(topics: { key: string; labelVi: string; labelEn: str
 }
 export const sourceLabel = (t: T, v: string) => t(`aiw.source.${pick(SOURCES, v, "other")}`);
 export const sensitiveLabel = (t: T, v: string) => t(`aiw.sensitive.${pick(SENSITIVE, v, "secret")}`);
+
+/** Where a safety-net event happened: a feature of the company's AI, the browser extension or the AI on a computer. */
+const SAFETY_ORIGINS = [
+  "ask",
+  "mention",
+  "agent",
+  "task_chat",
+  "task_write",
+  "task_assist",
+  "workflow",
+  "doc",
+  "meeting",
+  "summary",
+  "translate",
+  "whiteboard",
+  "brief",
+  "adoption",
+  "insights",
+  "extension",
+  "local",
+] as const;
+export const safetyOriginLabel = (t: T, v: string) => t(`aiSafety.card.origin.${pick(SAFETY_ORIGINS, v, "ask")}`);
 
 /** What a company-AI call was for (ai_usage.feature); unknown features show their raw name. */
 const FEATURES = (tx: T): Record<string, string> => ({

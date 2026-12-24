@@ -12,6 +12,8 @@ import { btn, btnPrimary, btnSm, cx, table } from "@/lib/ui";
 import { workspaceTimeZone } from "@/lib/timezone";
 import { clockTime } from "./attendance";
 import { dayMonthOptions } from "@/lib/format";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { usePaged } from "@/components/ui/usePaged";
 
 export interface Correction {
   id: string;
@@ -26,8 +28,17 @@ export interface Correction {
   createdAt: string;
 }
 
+export interface CorrectionPage {
+  corrections: Correction[];
+  /** Every request still waiting, whatever the page. */
+  total: number;
+  nextCursor: string | null;
+}
+/** As the server sends it; the paging fields are absent in answers recorded before the list was paged. */
+export type CorrectionAnswer = Pick<CorrectionPage, "corrections"> & Partial<CorrectionPage>;
+
 /** Correction requests routed to the viewer (a manager) or every pending one (HR), with approve / reject. */
-export function AttendanceCorrections({ corrections }: { corrections: Correction[] }) {
+export function AttendanceCorrections({ corrections, total, nextCursor }: CorrectionPage) {
   const tx = useT();
   const tag = INTL_TAG[useLocale()];
   const router = useRouter();
@@ -41,14 +52,23 @@ export function AttendanceCorrections({ corrections }: { corrections: Correction
       setMsg({ tone: "err", text: tx("admin.people.chua_quyet_duoc") });
     }
   };
-  const pending = corrections.filter((c) => c.status === "pending");
+  const list = usePaged<Correction>({
+    initial: { items: corrections, nextCursor },
+    fetchPage: async (cursor) => {
+      const r = await api<CorrectionPage>(`employee/attendance/corrections?role=approver&status=pending&cursor=${encodeURIComponent(cursor)}`);
+      return { items: r.corrections, nextCursor: r.nextCursor };
+    },
+    keyOf: (c) => c.id,
+    resetKey: corrections,
+  });
+  const pending = list.items.filter((c) => c.status === "pending");
   return (
     <section className="bg-surface shadow-card mb-6 rounded-xl p-5 text-sm max-sm:p-4" aria-labelledby="corr-h">
       <h2 id="corr-h" className="mb-3 flex min-w-0 items-center gap-3 text-sm/6 font-semibold tracking-[-0.01em]">
         <IconTile tone="rose">
           <PencilIcon />
         </IconTile>
-        {tx("admin.people.yeu_cau_sua")} {pending.length ? <span className="text-ink-2 font-normal">{pending.length}</span> : null}
+        {tx("admin.people.yeu_cau_sua")} {total ? <span className="text-ink-2 font-normal">{total}</span> : null}
       </h2>
       <p className="text-ink-2 mb-3 text-xs">{tx("admin.people.yeu_cau_sua_mo_ta")}</p>
       {msg ? (
@@ -93,6 +113,7 @@ export function AttendanceCorrections({ corrections }: { corrections: Correction
           </tbody>
         </table>
       )}
+      <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} />
     </section>
   );
 }
