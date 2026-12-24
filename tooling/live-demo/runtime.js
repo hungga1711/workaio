@@ -215,6 +215,12 @@
       );
       return json({ hits: hits.slice(0, 20) });
     }
+    // Who is online: nobody was while the demo was recorded, so the sample company gets a steady mix, by person.
+    if (path === "/api/chat/presence") {
+      const ids = (u.searchParams.get("userIds") || "").split(",").filter(Boolean);
+      const online = (id) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 3 !== 0;
+      return json({ presence: Object.fromEntries(ids.map((id) => [id, online(id)])) });
+    }
     const raw = path + u.search;
     let k = [raw, decodeURIComponent(raw)].find((x) => x in D.api);
     // Another query on a recorded address: the nearest answer, but never page one again as "the next page".
