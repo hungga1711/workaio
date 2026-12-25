@@ -523,9 +523,9 @@ export function resolveFollowUp(question: string, history: Turn[]): string {
   const q = question.trim();
   if (!history.length) return q;
   // "and the design lead?", "what about Maya?", "còn Lily thì sao?": the last question that has a shape, about X.
-  // One space between words first: the patterns share runs of spaces out in every possible way (see oneSpace).
-  const line = oneSpace(q);
-  const ellipsis = line.match(/^(?:and|what about|how about|and what about)\s+(.+?)\s*\??$/i)?.[1] ?? line.match(/^(?:thế\s+)?còn\s+(.+?)(?:\s+thì sao)?\s*\??$/i)?.[1];
+  // One space between words and no closing question mark first, so nothing in the patterns can match in two ways.
+  const line = oneSpace(q).replace(/ ?\?$/, "");
+  const ellipsis = line.match(/^(?:and what about|what about|how about|and) (.+)$/i)?.[1] ?? line.match(/^(?:thế )?còn (.+)$/i)?.[1]?.replace(/ thì sao$/i, "");
   if (ellipsis) {
     const x = ellipsis.trim();
     const asked = [...history]

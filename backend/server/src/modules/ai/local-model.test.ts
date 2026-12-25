@@ -211,5 +211,7 @@ describe("hostile spacing", () => {
   it("still reads a question with a few extra spaces", () => {
     expect(blockedIntent("what is  blocked   in   Sales ?")).toEqual({ department: "Sales" });
     expect(resolveFollowUp("what about   Maya?", [{ role: "user", content: "What is   Liam working  on?" }])).toBe("What is Maya working on?");
+    const asked: { role: "user"; content: string }[] = [{ role: "user", content: "What is Liam working on?" }];
+    for (const q of ["còn Maya thì sao ?", "Thế còn Maya?", "and what about Maya?", "and Maya"]) expect(resolveFollowUp(q, asked), q).toBe("What is Maya working on?");
   });
 });
