@@ -62,7 +62,7 @@ export function topicKey(label: string): string {
     .replace(/đ/gi, "d")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
+    .replace(/^_|_$/g, "")
     .slice(0, 36);
   return `c_${slug || "topic"}`;
 }

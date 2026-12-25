@@ -195,8 +195,8 @@ describe("loops", () => {
     }
     const all = await fires();
     // a (0) → b (1) → a (2) → b (3), then the chain ends.
-    expect(all.filter((f) => f.status === "started")).toHaveLength(4);
-    expect(all.find((f) => f.status === "refused")?.reason).toMatch(/chain of more than 3 workflows/);
+    // Compared as text, so a fire refused for another reason is named when this fails.
+    expect(all.map((f) => `${f.status}: ${f.reason ?? "-"}`).sort()).toEqual(["refused: a chain of more than 3 workflows starting each other", ...Array(4).fill("started: -")]);
     expect(await settled(minh, task.id)).toHaveLength(4);
 
     const busy = await workflowOf([{ kind: "task", on: "created", labels: ["busy"] }]);
