@@ -114,7 +114,7 @@ describe("a workflow step the safety net refuses", () => {
     expect(asked).toBe(2);
   });
 
-  it("a step that fails for any other reason is an ordinary failure: nobody is named to tell", async () => {
+  it("a step that fails for any other reason is an ordinary failure: the same people are named, with the step and no rule", async () => {
     refuse = false;
     const broken = { request: async () => Promise.reject(new ServiceCallError(500, { error: "boom" }, "POST /workflows/step → 500")) } as unknown as ServiceClient;
     const original = ai.request;
@@ -131,7 +131,8 @@ describe("a workflow step the safety net refuses", () => {
         await pool.query<{ payload: { payload: Record<string, unknown> } }>("SELECT payload FROM outbox WHERE type = 'work.run.finished.v1' AND aggregateid = $1", [run.id])
       ).rows;
       expect(ev[0]!.payload.payload.blocked).toBeUndefined();
-      expect(ev[0]!.payload.payload.recipientIds).toBeUndefined();
+      expect(ev[0]!.payload.payload).toMatchObject({ step: "Brief" });
+      expect(ev[0]!.payload.payload.recipientIds).toContain(lan.id);
     } finally {
       ai.request = original;
     }

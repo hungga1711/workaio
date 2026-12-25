@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
@@ -279,6 +280,29 @@ describe("MCP OAuth", () => {
     expect(admin.status).toBe(200);
     expect(admin.body.totals.calls).toBeGreaterThanOrEqual(2);
     expect(admin.body.byTool.map((x: { tool: string }) => x.tool)).toContain("comment_on_task");
+    // The list goes on past its first hundred, also over calls logged in the same instant: none twice, none left out.
+    const db = new pg.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}?options=-c%20search_path%3Didentity`);
+    await db.connect();
+    await db.query(
+      `INSERT INTO mcp_calls (id, at, user_id, via, tool, ok, duration_ms) SELECT 'page-' || lpad(g::text, 3, '0'), now() - interval '1 hour' - (g / 50) * interval '1 microsecond', $1, 'oauth', 'paged_tool', true, 1 FROM generate_series(1, 250) g`,
+      [ownerId],
+    );
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { body: { calls: { id: string }[]; nextCursor: string | null } } = await http(
+        gw,
+        "GET",
+        `/api/identity/mcp/activity?days=7&tool=paged_tool${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+        { token: session },
+      );
+      seen.push(...page.body.calls.map((x) => x.id));
+      cursor = page.body.nextCursor;
+    } while (cursor);
+    expect(seen).toHaveLength(250);
+    expect(new Set(seen).size).toBe(250);
+    await db.query("DELETE FROM mcp_calls WHERE tool = 'paged_tool'");
+    await db.end();
     const grants = await http(gw, "GET", "/api/identity/oauth/grants", { token: session });
     expect(grants.body.grants[0]).toMatchObject({ clientName: "Test Agent", userId: ownerId, redirectHost: "127.0.0.1:33418" });
   });

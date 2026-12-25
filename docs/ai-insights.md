@@ -155,7 +155,7 @@ checked each time they go back to the model, so what an answer reads half-way is
   runs it again from that step; the notice is settled when the run ends again. Under `redact` the step works from
   the masked text; under `warn` it runs and the warning is counted for the person who started the run. Steps that
   run on a person's own computer are checked by the connect program (`POST /local/guard`); a run stopped there ends
-  as an ordinary failure with the reason and sends no notification.
+  as an ordinary failure: the same two people get a plain update (`task.agent_failed`), and the reason is on the run.
 - **Work nobody asked for** (the Home brief, summaries of recorded conversations) is never refused: under `redact`
   and `block` everything it reads is masked.
 

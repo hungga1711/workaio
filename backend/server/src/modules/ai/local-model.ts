@@ -1,4 +1,5 @@
 import { dayKey, DEFAULT_TIME_ZONE, DEFAULT_WORK_WEEK, lastWorkingWeekday, nextWorkingDay, startOfDay, type WorkWeek } from "@workaio/shared";
+import { oneSpace } from "./ground.js";
 
 /**
  * Pure helpers for the built-in extractive model (providers.ts LocalProvider): language detection, reading Markdown
@@ -522,20 +523,25 @@ export function resolveFollowUp(question: string, history: Turn[]): string {
   const q = question.trim();
   if (!history.length) return q;
   // "and the design lead?", "what about Maya?", "còn Lily thì sao?": the last question that has a shape, about X.
-  const ellipsis = q.match(/^(?:and|what about|how about|and what about)\s+(.+?)\s*\??$/i)?.[1] ?? q.match(/^(?:thế\s+)?còn\s+(.+?)(?:\s+thì sao)?\s*\??$/i)?.[1];
+  // One space between words and no closing question mark first, so nothing in the patterns can match in two ways.
+  const line = oneSpace(q).replace(/ ?\?$/, "");
+  const ellipsis = line.match(/^(?:and what about|what about|how about|and) (.+)$/i)?.[1] ?? line.match(/^(?:thế )?còn (.+)$/i)?.[1]?.replace(/ thì sao$/i, "");
   if (ellipsis) {
     const x = ellipsis.trim();
-    const asked = [...history].reverse().filter((t) => t.role === "user");
+    const asked = [...history]
+      .reverse()
+      .filter((t) => t.role === "user")
+      .map((t) => oneSpace(t.content));
     // "the design lead" is a role: it goes back into the last "who is …" question, even with a turn in between.
     if (/^(the|our|a|an)\s/i.test(x)) {
-      const who = asked.find((t) => TEMPLATES[0]!.re.test(t.content.trim()));
+      const who = asked.find((t) => TEMPLATES[0]!.re.test(t));
       if (who) return TEMPLATES[0]!.make(x);
     }
     // "how many tasks are overdue for her?" then "what about Tom?": the same question, for Tom.
-    const prev = asked[0]?.content.trim() ?? "";
+    const prev = asked[0] ?? "";
     if (/\b(for|of|về|của)\s+[^?]+\??$/i.test(prev) && !/^(the|our|a|an)\s/i.test(x)) return prev.replace(/\b(for|of|về|của)\s+[^?]+(\??)$/i, `$1 ${x}$2`);
     for (const t of asked) {
-      const tpl = TEMPLATES.find((tp) => tp.re.test(t.content.trim()));
+      const tpl = TEMPLATES.find((tp) => tp.re.test(t));
       if (tpl) return tpl.make(x);
     }
     return ellipsis;

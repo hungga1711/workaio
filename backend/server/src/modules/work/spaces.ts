@@ -227,7 +227,7 @@ export async function setStar(c: PoolClient, p: Principal, documentId: string, o
 export async function docsHome(c: PoolClient, p: Principal) {
   const readable = (rows: DocRow[]) => rows.filter((d) => canReadDoc(p, d)).map(pageDto);
   const [starred, recent, updated] = await Promise.all([
-    c.query<DocRow>(`${DOC_SELECT} JOIN doc_stars st ON st.document_id = d.id AND st.user_id = $1 ORDER BY st.created_at DESC LIMIT 30`, [p.id]),
+    c.query<DocRow>(`${DOC_SELECT} JOIN doc_stars st ON st.document_id = d.id AND st.user_id = $1 ORDER BY st.created_at DESC`, [p.id]),
     c.query<DocRow & { seen: Date }>(
       `${DOC_SELECT} JOIN (SELECT document_id, max(at) AS seen FROM (
           SELECT document_id, viewed_at AS at FROM doc_views WHERE user_id = $1

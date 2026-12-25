@@ -683,6 +683,7 @@ export const en = {
     add: "Add",
     remove: "Remove {term}",
     none: "No keywords yet.",
+    limit: "This list holds at most {max} words. Remove one you no longer need first.",
     exists: "That keyword is already on the list.",
     card: {
       title: "Sensitive data",
@@ -4126,6 +4127,7 @@ export const en = {
     moreFailed: "Couldn't load more. Try again.",
     cutLatest: "Showing the latest {count}.",
     cutFirst: "Showing the first {count}. Search or filter to see the rest.",
+    cutTop: "Showing the top {count}.",
     cutDates: "Showing the first {count}. Narrow the dates to see the rest.",
     cutFigures: "These figures cover the most recent items only.",
     seeAll: "See all",

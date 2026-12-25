@@ -45,15 +45,16 @@ node tooling/scripts/openapi.mjs --check          # what CI runs
     as `browsable` / `archived` with `browsableNextCursor`, `archivedNextCursor` and their totals),
     `chat/channels/{id}/files`, `chat/scheduled`, `home/reminders`, `identity/security/sign-ins`,
     `identity/security/access-review` (`cursor` for members, `keysCursor` for API keys, `totals` for both),
-    `identity/oauth/grants` (`cursor` for apps, `keysCursor` for personal keys).
+    `identity/oauth/grants` (`cursor` for apps, `keysCursor` for personal keys), `identity/mcp/activity`.
   - Windows with `truncated` (or a named flag): `home/notifications` (the latest 100), `home/home`
     (`needsYouTruncated`, `todayTruncated`), `home/home/away`, `identity/me/sessions` (`sessionsTruncated`,
     `historyTruncated`), `identity/me/mcp/activity` (the latest 100), `work/calendar/events` (500 events of the
     window: narrow `from`/`to`), `work/calendar/busy`, `work/drive?section=recent` (the latest 50),
+    `work/docs/{id}/versions` (the latest 200), `work/tasks/{id}` (`activityTruncated`: the latest 100 changes),
     `work/me/summary` (`openTruncated`; `stats.open` counts all), `work/followup/delegated` (the 300 most recently
     updated; `summary` counts all), `work/followup/team` (`truncated` per person and overall: figures over each
     person's latest 200 tasks), `work/projects/{id}/timeline` (2,000 tasks), `work/projects/{id}/reviews` (300),
-    `work/reports/blockers`, `work/insights`, `work/workflows/activity` (`truncated` for the figures,
+    `work/reports/blockers`, `work/insights` (also `workloadTruncated`), `work/workflows/activity` (`truncated` for the figures,
     `runsTruncated` for the list), `work/attention`, `platform/workspace/webhooks/{id}/deliveries` (the latest 50),
     and the AI lists (`ai/insights/library`, `ai/insights/imports`, `ai/oversight` `recentTruncated` /
     `flaggedTruncated`, `ai/oversight/people/{id}` and `ai/oversight/me` `conversationsTruncated`,

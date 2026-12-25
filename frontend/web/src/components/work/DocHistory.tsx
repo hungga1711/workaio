@@ -7,6 +7,7 @@ import { diffLines } from "@/lib/diff";
 import { Markdown } from "@/lib/markdown";
 import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnPrimary, btnSm, cx } from "@/lib/ui";
+import { CutNote } from "@/components/ui/CutNote";
 import { Drawer } from "@/components/ui/Drawer";
 
 interface Version {
@@ -39,10 +40,14 @@ export function DocHistory({
   // `text`: the version as plain text (rich-text pages), which is what is compared and shown.
   const [open, setOpen] = useState<{ version: number; content: string; text: string } | null>(null);
   const [view, setView] = useState<"diff" | "text">("diff");
+  const [cut, setCut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void api<{ versions: Version[] }>(`work/docs/${docId}/versions`)
-      .then((r) => setVersions(r.versions))
+    void api<{ versions: Version[]; truncated?: boolean }>(`work/docs/${docId}/versions`)
+      .then((r) => {
+        setVersions(r.versions);
+        setCut(!!r.truncated);
+      })
       .catch(() => setVersions([]));
   }, [docId, current]);
   const show = async (v: number) => {
@@ -101,6 +106,7 @@ export function DocHistory({
           ))}
         </ol>
       )}
+      <CutNote cut={cut} count={versions?.length ?? 0} className="mt-3 px-2" />
       {/* One version is the page as first published: say where the others will come from. */}
       {versions?.length === 1 ? <p className="text-ink-2 m-0 mt-3 px-2 text-sm">{tx("work.dochistory.onlyOne")}</p> : null}
       {open ? (

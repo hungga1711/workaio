@@ -4,7 +4,7 @@
 #
 #   ./restore.sh <backup dir> [--yes]
 #
-# Steps: .env from the backup (when this directory has none), the generated secrets into the `secrets` volume,
+# Steps: a look at the volumes, .env from the backup (when this directory has none), the generated secrets into the `secrets` volume,
 # Postgres alone, the database, the files, then the whole stack. Runbook: docs/runbooks/backup-restore.md.
 set -eu
 cd "$(dirname "$0")"
@@ -30,28 +30,42 @@ if [ "$yes" != --yes ]; then
   [ "$answer" = y ] || [ "$answer" = Y ] || exit 1
 fi
 
+start_postgres() {
+  dc up -d postgres
+  # Over TCP: on an empty volume the socket already answers while the init scripts run on a temporary server.
+  i=0
+  until dc exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d "$db" -q 2> /dev/null; do
+    i=$((i + 1))
+    [ $i -lt 60 ] || {
+      echo "restore: postgres did not start" >&2
+      exit 1
+    }
+    sleep 2
+  done
+}
+refuse_if_data() {
+  tables=$(dc exec -T postgres psql -U postgres -d "$db" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+  if [ "$tables" != 0 ]; then
+    echo "restore: the database already has $tables tables; restore only into empty volumes (docker compose down -v first)" >&2
+    exit 1
+  fi
+}
+
+# Before anything is written: a volume that already holds a database is looked at with the secrets it was made with.
+# Replacing those first would lock a running installation out of its own database, even though the restore is refused.
+if dc run --rm --no-deps -T --entrypoint sh postgres -c 'test -s /var/lib/postgresql/data/PG_VERSION' 2> /dev/null; then
+  start_postgres
+  refuse_if_data
+fi
+
 if [ -f "$src/secrets.env" ]; then
   echo "restore: generated secrets"
   dc run --rm --no-deps -T --entrypoint sh init -c 'umask 022 && cat > /run/workspace/secrets.env' < "$src/secrets.env"
 fi
 
 echo "restore: starting postgres"
-dc up -d postgres
-# Over TCP: on an empty volume the socket already answers while the init scripts run on a temporary server.
-i=0
-until dc exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d "$db" -q 2> /dev/null; do
-  i=$((i + 1))
-  [ $i -lt 60 ] || {
-    echo "restore: postgres did not start" >&2
-    exit 1
-  }
-  sleep 2
-done
-tables=$(dc exec -T postgres psql -U postgres -d "$db" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
-if [ "$tables" != 0 ]; then
-  echo "restore: the database already has $tables tables; restore only into empty volumes (docker compose down -v first)" >&2
-  exit 1
-fi
+start_postgres
+refuse_if_data
 
 echo "restore: database"
 dc exec -T postgres pg_restore -U postgres -d "$db" --exit-on-error < "$src/db.dump"

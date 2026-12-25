@@ -82,6 +82,7 @@ const vi = {
     "task.agent_ask": "AI cần bạn trả lời vài câu hỏi",
     "task.agent_approval": "Có kết quả của AI cần bạn duyệt",
     "task.agent_blocked": "Quy tắc an toàn dữ liệu đã chặn một bước AI",
+    "task.agent_failed": "Một quy trình AI đã dừng vì lỗi",
   } as Record<string, string>,
   pushDefault: "Có việc cần bạn",
   pushDm: "Bạn có tin nhắn riêng mới",
@@ -143,6 +144,8 @@ const vi = {
   agentAsked: (code: string, n: number) => `AI đang hỏi ở ${code}: ${n} câu hỏi cần bạn trả lời`,
   agentApproval: (code: string, step: string) => `Kết quả của AI ở ${code} chờ bạn duyệt: ${step}`,
   agentBlocked: (code: string, step: string) => `Quy tắc an toàn dữ liệu đã chặn AI ở ${code}: ${step}`,
+  agentFailed: (code: string, step: string) => `Quy trình AI ở ${code} dừng vì lỗi${step ? `: ${step}` : ""}`,
+  agentFailedBody: (workflow: string) => `Quy trình “${workflow}” chưa chạy xong. Mở để xem lý do và chạy lại từ bước này.`,
   agentBlockedBody: (workflow: string, kinds: string[]): string =>
     `Quy trình “${workflow}” dừng ở bước này vì chỉ dẫn của bước hoặc nội dung việc có dữ liệu nhạy cảm (${kinds.map((k) => AI_KIND_VI[k] ?? k).join(", ") || "dữ liệu nhạy cảm"}). Công ty chặn gửi dữ liệu này cho AI. Hãy bỏ phần đó rồi chạy lại từ bước này.`,
   quickApprove: "Duyệt",
@@ -189,6 +192,7 @@ const en: Texts = {
     "task.agent_ask": "The AI needs a few answers from you",
     "task.agent_approval": "An AI result is waiting for your approval",
     "task.agent_blocked": "A data safety rule stopped an AI step",
+    "task.agent_failed": "An AI workflow stopped with an error",
   },
   pushDefault: "Something needs your attention",
   pushDm: "You have a new direct message",
@@ -249,6 +253,8 @@ const en: Texts = {
   agentAsked: (code, n) => `The AI is asking on ${code}: ${n === 1 ? "1 question" : `${n} questions`} for you`,
   agentApproval: (code, step) => `The AI's work on ${code} is waiting for your approval: ${step}`,
   agentBlocked: (code, step) => `A data safety rule stopped the AI on ${code}: ${step}`,
+  agentFailed: (code, step) => `The AI workflow on ${code} stopped with an error${step ? `: ${step}` : ""}`,
+  agentFailedBody: (workflow) => `The workflow “${workflow}” did not finish. Open it to see why and run again from this step.`,
   agentBlockedBody: (workflow, kinds) =>
     `The workflow “${workflow}” stopped at this step: its instructions or the task hold sensitive data (${kinds.map((k) => AI_KIND_EN[k] ?? k).join(", ") || "sensitive data"}), which your company blocks from being sent to AI. Remove it, then run again from this step.`,
   quickApprove: "Approve",

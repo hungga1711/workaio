@@ -42,8 +42,8 @@ have something to show. It is for trying Workaio: install again (or restore a ba
 | RAM | 1 GB | 2 GB |
 | Disk | 20 GB SSD | 50 GB+ SSD (files grow with use) |
 
-Three containers run by default: `postgres`, `app` and `caddy`. A fresh installation idles at about 300 MB (`app`
-200 MB, Postgres 80 MB, Caddy 15 MB); Postgres grows with data and load. The image is ~330 MB. Building
+Three containers run by default: `postgres`, `app` and `caddy`. A fresh installation idles at about 430 MB (`app`
+~290 MB, Postgres ~90 MB, Caddy ~50 MB); Postgres grows with data and load. The image is ~306 MB. Building
 the image needs ~2 GB of free RAM and ~5 GB free disk (the build skips type checking and lint, which CI runs; on a
 smaller server pull the prebuilt image, or build elsewhere and `docker save | docker load` it). How many people a
 given server carries at once: see [§10 Capacity](#10-capacity).

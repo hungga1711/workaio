@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import { newId, withTransaction, recordAudit } from "@workaio/shared";
 import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { MAX_KEYWORDS } from "./monitor-intake.js";
 import { DEPS } from "./ai.controller.js";
 import { aiAudience } from "./audience.js";
 import { SAFETY_WHERE } from "./safety-net.js";
@@ -32,6 +33,8 @@ export class SafetyController {
     assertAllowed(p, "ai.policy.manage");
     const b = parse(z.object({ term: z.string().trim().min(2).max(120), label: z.string().trim().max(120).default("") }), body);
     return withTransaction(this.d.pool, async (c) => {
+      const n = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM ai_keywords")).rows[0]!.n;
+      if (n >= MAX_KEYWORDS) throw new ConflictException({ error: "keyword_limit", max: MAX_KEYWORDS });
       const id = newId();
       const r = await c.query(`INSERT INTO ai_keywords (id, term, label, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [id, b.term, b.label, p.id]);
       if (!r.rowCount) throw new ConflictException({ error: "keyword_exists" });

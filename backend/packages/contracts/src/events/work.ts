@@ -156,14 +156,16 @@ export const workEvents = {
   "work.run.finished.v1": defineEvent({
     aggregateType: "work.run",
     summary:
-      "A run ended: its result was delivered, or it failed (a failed run can be run again from the step that failed). With `blocked`, a rule stopped it (the data safety net refused what an AI step would send) and home tells `recipientIds`",
+      "A run ended: its result was delivered, or it failed (a failed run can be run again from the step that failed). Home tells `recipientIds` about a failed one; with `blocked`, a rule stopped it (the data safety net refused what an AI step would send)",
     intent: "projection",
     payload: run.extend({
       status: z.enum(["done", "failed"]),
       error: z.string().nullable(),
       /** A failed run only: the rule that stopped it, the step it stopped at and the kinds of sensitive data found (never the text). */
       blocked: z.object({ by: z.enum(["safety"]), step: z.string(), kinds: z.array(z.string()) }).optional(),
-      /** With `blocked`: who should hear about it (the person who started the run and the task's assignee). */
+      /** A failed run only: the step it stopped at. */
+      step: z.string().optional(),
+      /** A failed run only: who should hear about it (the person who started the run and the task's assignee). */
       recipientIds: ids.optional(),
     }),
   }),

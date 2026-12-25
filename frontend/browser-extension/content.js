@@ -158,8 +158,8 @@
       /\b(authorization[ \t]*:[ \t]*(?:bearer|basic|token)|bearer)([ \t]+)(?!(?:null|none|nil|undefined|empty|trống|để trống|\(empty\)|\(trống\)|\*+|x{3,}|X{3,}|<[^>\n]*>|\[[^\]\n]*\]|\{\{[^}\n]*\}\}|\$\{[^}\n]*\}|\$[A-Za-z_]\w*)(?=$|[\s"',;)]))(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{16,}/gi,
     // The password in a URL (postgres://user:pass@host, https://user:pass@git…), not a stand-in (user:password@, <password>).
     urlCreds:
-      /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)()(?!(?:password|pass|passwd|pwd|secret|changeme|x+|\*+|<[^>\s]*>|\$\{[^}\s]*\}|\{\{[^}\s]*\}\}|\$[A-Za-z_]\w*)@)[^\s:/@]+(?=@)/gi,
-    email: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+      /\b([a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@]+:)()(?!(?:password|pass|passwd|pwd|secret|changeme|x+|\*+|<[^>\s]*>|\$\{[^}\s]*\}|\{\{[^}\s]*\}\}|\$[A-Za-z_]\w*)@)[^\s:/@]+(?=@)/gi,
+    email: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
     // International phone numbers with a country code: +1 555 123 4567, +44 (20) 7946 0958, +84-912-345-678.
     phoneIntl: /\+\d{1,3}[\s-]?\(?\d{1,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}\b/g,
     // Vietnamese mobile numbers: +84 or 0, then 3/5/7/8/9 and eight digits.

@@ -109,6 +109,8 @@ const cpfOk = (m: string) => {
 // The rules below are mirrored byte for byte in frontend/web/src/lib/sensitive.ts and
 // frontend/browser-extension/content.js; change all three together. Each is written with the `g` flag and used
 // through fresh calls (`test` on a `g` regex keeps state), so `re.test` is always on a new RegExp instance.
+// Texts up to 400,000 characters are read on the server's only thread, so every rule must stay linear: a repeated
+// class in front of the character that decides (the @, the ://) is bounded, or each start would scan the whole run.
 const SENSITIVE_RULES = {
   // Vietnamese ID (CCCD 12 / CMND 9 digits) or a passport number, digits only, next to the word that names it.
   idVn: /\b(cccd|cmnd|căn cước|citizen id|passport|hộ chiếu)(\b[^\d\n]{0,20})\d{9,12}/gi,
@@ -160,8 +162,9 @@ const SENSITIVE_RULES = {
   bearer:
     /\b(authorization[ \t]*:[ \t]*(?:bearer|basic|token)|bearer)([ \t]+)(?!(?:null|none|nil|undefined|empty|trống|để trống|\(empty\)|\(trống\)|\*+|x{3,}|X{3,}|<[^>\n]*>|\[[^\]\n]*\]|\{\{[^}\n]*\}\}|\$\{[^}\n]*\}|\$[A-Za-z_]\w*)(?=$|[\s"',;)]))(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{16,}/gi,
   // The password in a URL (postgres://user:pass@host, https://user:pass@git…), not a stand-in (user:password@, <password>).
-  urlCreds: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)()(?!(?:password|pass|passwd|pwd|secret|changeme|x+|\*+|<[^>\s]*>|\$\{[^}\s]*\}|\{\{[^}\s]*\}\}|\$[A-Za-z_]\w*)@)[^\s:/@]+(?=@)/gi,
-  email: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+  urlCreds:
+    /\b([a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@]+:)()(?!(?:password|pass|passwd|pwd|secret|changeme|x+|\*+|<[^>\s]*>|\$\{[^}\s]*\}|\{\{[^}\s]*\}\}|\$[A-Za-z_]\w*)@)[^\s:/@]+(?=@)/gi,
+  email: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
   // International phone numbers with a country code: +1 555 123 4567, +44 (20) 7946 0958, +84-912-345-678.
   phoneIntl: /\+\d{1,3}[\s-]?\(?\d{1,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}\b/g,
   // Vietnamese mobile numbers: +84 or 0, then 3/5/7/8/9 and eight digits.

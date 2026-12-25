@@ -611,7 +611,8 @@ function LeaveModal({
   const [halfDay, setHalfDay] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const bal = balances.find((b) => b.type === type);
+  // The balances are this year's: days asked for in the next year are not taken from them.
+  const bal = start.slice(0, 4) === localDate().slice(0, 4) ? balances.find((b) => b.type === type) : undefined;
   return (
     <Modal
       title={tx("me.meview.xin_nghi_phep")}

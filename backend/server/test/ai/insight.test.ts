@@ -249,3 +249,26 @@ describe("secrets, contacts and ids written as config, code or a form", () => {
     expect(redact("SECRET_KEY=\nemail: a@acme.vn")).toBe("SECRET_KEY=\nemail: [EMAIL]");
   });
 });
+
+describe("long texts", () => {
+  // The rules run on the server's only thread over texts of up to 400,000 characters. The email and URL rules once
+  // took time by the square of the length: a minute and more at this size.
+  it("are checked in time that grows with their length", () => {
+    for (const unit of ["a", "a.", "0", " ", "password: "]) {
+      const text = unit.repeat(400_000 / unit.length);
+      const from = performance.now();
+      detectSensitive(text);
+      redact(text);
+      expect(performance.now() - from, JSON.stringify(unit)).toBeLessThan(3000);
+    }
+  });
+
+  it("the web app's and the extension's copies of those two rules are the same as the server's", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (path: string) => readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8");
+    for (const path of ["backend/server/src/modules/ai/insight.ts", "frontend/web/src/lib/sensitive.ts", "frontend/browser-extension/content.js"]) {
+      expect(read(path), path).toContain(String.raw`[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`);
+      expect(read(path), path).toContain(String.raw`[a-z][a-z0-9+.-]{0,30}:\/\/`);
+    }
+  });
+});

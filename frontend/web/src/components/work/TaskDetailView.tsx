@@ -847,6 +847,7 @@ export function TaskDetailView({
         code={task.code}
         comments={comments}
         activity={detail.activity}
+        activityCut={!!detail.activityTruncated}
         describe={describe}
         onAdd={addComment}
         onEdit={editComment}

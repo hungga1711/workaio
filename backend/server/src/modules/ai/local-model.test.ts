@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { blockedIntent, lateIntent } from "./ground.js";
 import { answerFrom, detectLang, draftSection, keywords, parseDay, parseTaskRequest, plainLines, planSteps, resolveFollowUp, suggestAssignee, type Turn } from "./local-model.js";
 
 // Wednesday 28 October 2026, 11:30 in London (GMT since the 25th).
@@ -190,5 +191,27 @@ describe("resolveFollowUp", () => {
   it("leaves a question that stands alone, or the first one, as it is", () => {
     expect(resolveFollowUp("What is our travel expense policy?", lead)).toBe("What is our travel expense policy?");
     expect(resolveFollowUp("What is he working on?", [])).toBe("What is he working on?");
+  });
+});
+
+describe("hostile spacing", () => {
+  // Thousands of spaces in a question once kept the server's only thread busy for over a minute.
+  const gap = " ".repeat(4000);
+  const quick = (fn: () => unknown) => {
+    const from = performance.now();
+    fn();
+    expect(performance.now() - from).toBeLessThan(500);
+  };
+  it("is read in no time, in the question and in the ones before it", () => {
+    quick(() => resolveFollowUp(`and ${gap}a\nb`, [{ role: "user", content: "Who is the lead?" }]));
+    for (const head of ["how is ", "who is ", "what is "]) quick(() => resolveFollowUp("and Tom", [{ role: "user", content: `${head}${gap}x!` }]));
+    for (const q of [`blocked ở a${gap}!`, `blocked in A${gap}!`]) quick(() => blockedIntent(q));
+    quick(() => lateIntent(`ai đang trễ ở a${gap}!`));
+  });
+  it("still reads a question with a few extra spaces", () => {
+    expect(blockedIntent("what is  blocked   in   Sales ?")).toEqual({ department: "Sales" });
+    expect(resolveFollowUp("what about   Maya?", [{ role: "user", content: "What is   Liam working  on?" }])).toBe("What is Maya working on?");
+    const asked: { role: "user"; content: string }[] = [{ role: "user", content: "What is Liam working on?" }];
+    for (const q of ["còn Maya thì sao ?", "Thế còn Maya?", "and what about Maya?", "and Maya"]) expect(resolveFollowUp(q, asked), q).toBe("What is Maya working on?");
   });
 });
