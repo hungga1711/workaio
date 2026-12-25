@@ -1,9 +1,11 @@
-# What CodeQL reads. Tests and the live-demo recorder are left out: they hash with SHA-1 because Excalidraw names
-# an image by it, match loose patterns on purpose, and write downloaded pages to disk, none of which ships.
+# What CodeQL reads. Tests, the model eval runner and the live-demo recorder are left out: they hash with SHA-1
+# because Excalidraw names an image by it, match loose patterns on purpose, print what a run logged, and write
+# downloaded pages to disk, none of which ships.
 paths-ignore:
   - "**/test/**"
   - "**/*.test.ts"
   - "**/*.test.tsx"
+  - backend/server/evals/**
   - frontend/web/e2e/**
   - frontend/web/e2e-extension/**
   - tooling/live-demo/**
