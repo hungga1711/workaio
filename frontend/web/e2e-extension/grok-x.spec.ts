@@ -353,7 +353,7 @@ test.describe("after the person allowed x.com", () => {
       await expect(pill(p)).toContainText("could not find the message box");
       await expect(pill(p)).toContainText("best-effort");
       await expect(pill(p)).not.toContainText("records AI use");
-      await expect(pill(p).locator("a")).toHaveAttribute("href", /github\.com\/.+\/issues/);
+      await expect(pill(p).locator("a")).toHaveAttribute("href", /^https:\/\/github\.com\/.+\/issues/);
       // The drawer's box is still not the composer.
       await say(p, "#dm", "nobox: a private message", "key");
       await p.waitForTimeout(SETTLE);
