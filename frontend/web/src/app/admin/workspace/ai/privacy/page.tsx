@@ -24,7 +24,7 @@ export default async function AiPrivacyAdminPage() {
     const [policy, keywords, erasure] = await Promise.all([
       gw<{ policy: AiSafetyPolicy }>("/api/ai/policy").catch(() => null),
       gw<{ keywords: AiKeyword[] }>("/api/ai/policy/keywords").catch(() => ({ keywords: [] })),
-      gw<{ requests: ErasureRequest[] }>("/api/ai/oversight/erasure-requests").catch(() => null),
+      gw<{ requests: ErasureRequest[]; truncated?: boolean }>("/api/ai/oversight/erasure-requests").catch(() => null),
     ]);
     return { policy, keywords, erasure };
   });
@@ -38,7 +38,7 @@ export default async function AiPrivacyAdminPage() {
         <>
           {r.data.policy ? <AiReadPolicyAdmin policy={r.data.policy.policy} /> : <LoadFailed />}
           {r.data.policy ? <AiSafetyAdmin policy={r.data.policy.policy} keywords={r.data.keywords.keywords} /> : null}
-          {r.data.erasure ? <AiErasureAdmin requests={r.data.erasure.requests} /> : <LoadFailed />}
+          {r.data.erasure ? <AiErasureAdmin requests={r.data.erasure.requests} truncated={r.data.erasure.truncated} /> : <LoadFailed />}
         </>
       )}
     </div>

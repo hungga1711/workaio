@@ -16,7 +16,7 @@ import { sendWeeklyReports } from "../../src/modules/ai/report.js";
  * library, the capability map, provider imports and the weekly report. Other services are stubs.
  */
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const DB = process.env.WX_TEST_DB ?? "workaio_test";
+const DB = process.env.WX_TEST_DB ?? process.env.TEST_DATABASE ?? "workaio_test";
 const admin = newId();
 const staff = newId();
 const other = newId();

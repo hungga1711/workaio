@@ -1,3 +1,4 @@
+import { meAsMember } from "@/lib/all-members";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -23,14 +24,11 @@ const load = cache(async (code: string) => {
   if (!MEET_CODE.test(code)) return null;
   const session = await readSession();
   if (session) {
-    const [member, people] = await Promise.all([
-      gw<{ room: MeetRoomInfo; recording: boolean }>(`/api/work/meet/rooms/${code}`).catch(() => null),
-      gw<{ members: { userId: string; displayName: string }[] }>("/api/identity/members").catch(() => ({ members: [] })),
-    ]);
+    const [member, me] = await Promise.all([gw<{ room: MeetRoomInfo; recording: boolean }>(`/api/work/meet/rooms/${code}`).catch(() => null), meAsMember().catch(() => null)]);
     // The name colleagues know you by in this workspace (the directory), not the login provider's.
-    const name = people.members.find((x) => x.userId === session.userId)?.displayName ?? session.name;
+    const name = me?.displayName ?? session.name;
     // `recording`: the server has recording set up (LiveKit Egress and storage).
-    if (member) return { kind: "member" as const, session, name, people: people.members, ...member };
+    if (member) return { kind: "member" as const, session, name, ...member };
   }
   // Per-IP limits apply to each guest, not to the web server that asks for all of them.
   const res = await fetch(`${config.gatewayUrl}/api/meet/${code}`, { cache: "no-store", headers: await visitorHeaders() }).catch(() => null);
@@ -65,13 +63,19 @@ export default async function MeetPage({ params, searchParams }: Params) {
   // A one-to-one call: only its two people see it, and only in its own room.
   const callId = (await searchParams).call;
   const info = m.kind === "member" && callId && /^[0-9A-Z]{26}$/.test(callId) ? await gw<CallInfo>(`/api/chat/calls/${callId}`).catch(() => null) : null;
-  const call =
+  const found =
     m.kind === "member" && info && info.code === code
       ? (() => {
           const peer = info.from === m.session.userId ? info.to : info.from;
-          return { info, peer, peerName: m.people.find((x) => x.userId === peer)?.displayName ?? "" };
+          return { info, peer };
         })()
       : null;
+  // The other person's name: that one member, by id.
+  const peerName = found
+    ? ((await gw<{ members: { userId: string; displayName: string }[] }>(`/api/identity/members/summary?ids=${encodeURIComponent(found.peer)}`).catch(() => ({ members: [] })))
+        .members[0]?.displayName ?? "")
+    : "";
+  const call = found ? { ...found, peerName } : null;
   return (
     <I18nScope area="meet">
       {m.kind === "member" ? (

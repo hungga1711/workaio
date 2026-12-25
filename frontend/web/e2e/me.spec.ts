@@ -26,7 +26,9 @@ test.describe.serial("Me tabs", () => {
       )
       .toBeLessThan(300);
     await api(owner, "PUT", `employee/employees/${ownerId}`, { displayName: OWNER.name, title: "Trưởng phòng", departmentId: dep.id });
-    await api(owner, "PUT", `employee/leave/balances/${empId}`, { type: "annual", year: new Date().getFullYear(), entitledDays: 12 });
+    // This year's and next year's: the leave asked for below is a week or more ahead, which in late December is next year.
+    for (const year of [new Date().getFullYear(), new Date().getFullYear() + 1])
+      await api(owner, "PUT", `employee/leave/balances/${empId}`, { type: "annual", year, entitledDays: 12 });
     emp = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
     await signIn(emp, EMP.email);
   });
@@ -50,7 +52,9 @@ test.describe.serial("Me tabs", () => {
 
   test("employee requests leave; manager approves from Team; it shows in who's off", async () => {
     const d = new Date(Date.now() + 7 * 86400_000);
-    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+    // A working day: not a weekend, and not a fixed public holiday the workspace's calendar may hold (the form refuses those).
+    const fixedHoliday = () => ["1-1", "4-30", "5-1", "9-2", "12-24", "12-25", "12-26"].includes(`${d.getMonth() + 1}-${d.getDate()}`);
+    while (d.getDay() === 0 || d.getDay() === 6 || fixedHoliday()) d.setDate(d.getDate() + 1);
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; // local date: toISOString is UTC and slips to Sunday after midnight in Asia
     await emp.goto("/app/time?tab=leave");
     await emp.getByRole("button", { name: "Xin nghỉ", exact: true }).click();

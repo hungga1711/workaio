@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
@@ -21,12 +22,16 @@ const FILTERS = ["open", "all"] as const;
 export function ProjectReviews({ projectId }: { projectId: string }) {
   const t = useT();
   const [rows, setRows] = useState<Review[] | null>(null);
+  const [cut, setCut] = useState(false);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("open");
   const load = useCallback(() => {
     setFailed(false);
-    api<{ reviews: Review[] }>(`work/projects/${projectId}/reviews`)
-      .then((r) => setRows(r.reviews))
+    api<{ reviews: Review[]; truncated?: boolean }>(`work/projects/${projectId}/reviews`)
+      .then((r) => {
+        setRows(r.reviews);
+        setCut(!!r.truncated);
+      })
       .catch(() => setFailed(true));
   }, [projectId]);
   useEffect(load, [load]);
@@ -81,6 +86,7 @@ export function ProjectReviews({ projectId }: { projectId: string }) {
       ) : (
         <Empty title={t(rows.length ? "hub.reviews.noneOpen" : "hub.reviews.none")}>{rows.length ? null : t("hub.reviews.noneHint")}</Empty>
       )}
+      <CutNote cut={cut} count={rows.length} />
     </section>
   );
 }

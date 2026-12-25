@@ -7,16 +7,17 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client";
-import { Avatar, useDirectory } from "@/lib/people";
-import { btn, btnPrimary, cx, input, searchPill, table, btnDanger } from "@/lib/ui";
+import { Avatar, useDirectory, type Person } from "@/lib/people";
+import { usePeopleOptions } from "@/lib/people-search";
+import { btn, btnPrimary, cx, input, searchPill, table } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/bits";
 import { AdminHeader, useCanOpen } from "./AdminNav";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Menu } from "@/components/ui/Menu";
-import { ChevronLeftIcon, ChevronRightIcon, MoreIcon, PlusIcon, SearchIcon } from "@/components/app/icons";
+import { MoreIcon, PlusIcon, SearchIcon } from "@/components/app/icons";
 import { Picker } from "@/components/ui/Picker";
-import { BULK_ERRORS, checkBulk, parseBulk, type BulkResult } from "./bulk";
+import { BULK_ERRORS, checkBulk, parseBulk, type BulkContext, type BulkResult } from "./bulk";
 import { adminErrorText } from "./api-errors";
 import { roleLabel } from "./roleLabel";
 import { PickerField } from "./PickerField";
@@ -25,7 +26,10 @@ import { leaveTypeName, type LeaveType } from "./people-settings";
 import { useLocale } from "@/lib/i18n/client";
 import { useConfirm } from "@/components/ui/Confirm";
 import { MemberDrawer } from "./MemberDrawer";
+import { EraseModal, OffboardModal } from "./Offboarding";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { useMembersPage, type MembersPage } from "./useMembersPage";
 
 interface Member {
   userId: string;
@@ -34,6 +38,8 @@ interface Member {
   status: string;
   roles: string[];
   isOwner: boolean;
+  /** Their personal data was erased (Offboarding.tsx EraseModal): the row stays so what they wrote keeps an author. */
+  erased?: boolean;
 }
 interface Role {
   id: string;
@@ -55,27 +61,36 @@ type InviteResult = { userId?: string; emailed?: boolean; existingAccount?: bool
 
 /** People: invite, roles, employee profile, leave entitlement. Every change is audited server-side. */
 export function MembersAdmin({
-  members,
+  first,
   roles: rolesOrNull,
   employees,
   departments,
 }: {
-  members: Member[];
+  /** The first page of the list, unfiltered (`identity/members/page`); the rest comes as it is asked for. */
+  first: MembersPage;
   /** Null when the role list did not load: the members still show, while inviting and changing roles (which need a role
    * to pick) wait for a retry. */
   roles: Role[] | null;
+  /** Job details of the people on that first page. */
   employees: Emp[];
   departments: { id: string; name: string }[];
 }) {
   const roles = rolesOrNull ?? [];
   const tx = useT();
+  // An erased member's row carries placeholders (identity/erasure.ts): show the reader's words, never the placeholder email.
+  const data = useMembersPage(first, employees);
+  const named = useMemo(() => (m: Member) => (m.erased ? { ...m, displayName: tx("common.deletedMember"), email: "" } : m), [tx]);
+  // The table: the pages loaded so far, filtered and ordered by the server.
+  const shown = useMemo(() => data.rows.map(named), [data.rows, named]);
+  // The dialogs never load everyone: a person is chosen through the directory's server search (usePeopleOptions), and
+  // the bulk invite asks the server about the names and e-mails in the pasted list only.
+  const members = shown;
   const { confirm, dialog } = useConfirm();
   const router = useRouter();
   const canAudit = useCanOpen("/admin/workspace/audit");
   const hasTime = useFeature("time");
   const dir = useDirectory();
-  const [modal, setModal] = useState<{ kind: "invite" | "bulk" } | { kind: "roles" | "profile" | "leave" | "disable" | "handover" | "resetpw"; m: Member } | null>(null);
-  const [q, setQ] = useState("");
+  const [modal, setModal] = useState<{ kind: "invite" | "bulk" } | { kind: "roles" | "profile" | "leave" | "disable" | "handover" | "erase" | "resetpw"; m: Member } | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const [open, setOpen] = useState<Member | null>(null);
   /** A link to hand over in person or by chat (activation, sign-in or password reset), shown with a Copy button. */
@@ -87,8 +102,7 @@ export function MembersAdmin({
       .then((r) => setMailConfigured(r.configured))
       .catch(() => setMailConfigured(null));
   }, []);
-  const meIsOwner = members.some((m) => m.userId === dir.me && m.isOwner);
-  const emp = Object.fromEntries(employees.map((e) => [e.userId, e]));
+  const { meIsOwner, emp, counts } = data;
   /** Shows an activation (or sign-in) link to hand over, with a Copy button: never silently on the clipboard. */
   const copyLink = (link: { url: string; kind?: string | null }, name?: string) =>
     setHandover({ url: link.url, kind: link.kind === "login" ? "login" : "activate", name: name ?? "" });
@@ -101,31 +115,9 @@ export function MembersAdmin({
     const s = (e as { status?: number }).status;
     setMsg({ tone: "err", text: adminErrorText(tx, e, s === 409 ? tx("admin.membersadmin.nguoi_nay_da_la") : fallback) });
   };
-  // Filters for a company of a few hundred people: name/email/title, role, department and status, 50 rows a page.
-  const [fRole, setFRole] = useState("");
-  const [fDept, setFDept] = useState("");
-  const [fStatus, setFStatus] = useState("");
-  const [page, setPage] = useState(0);
-  const PAGE = 50;
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return members.filter(
-      (m) =>
-        (!needle || `${m.displayName} ${m.email} ${emp[m.userId]?.title ?? ""}`.toLowerCase().includes(needle)) &&
-        (!fRole || m.roles.includes(fRole)) &&
-        (!fDept || (fDept === "-" ? !emp[m.userId]?.department : emp[m.userId]?.department === fDept)) &&
-        (!fStatus || m.status === fStatus),
-    );
-    // emp is rebuilt each render from the same props; members and employees change together.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [members, employees, q, fRole, fDept, fStatus]);
-  const pages = Math.max(1, Math.ceil(list.length / PAGE));
-  const at = Math.min(page, pages - 1);
-  const shown = list.slice(at * PAGE, at * PAGE + PAGE);
-  const counts = { active: 0, invited: 0, disabled: 0 } as Record<string, number>;
-  for (const m of members) counts[m.status] = (counts[m.status] ?? 0) + 1;
-  const deptNames = [...new Set(employees.map((e) => e.department).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b));
-  const filtered = !!(q || fRole || fDept || fStatus);
+  // Name or e-mail, role, department and status: the server filters and sends fifty rows at a time.
+  const { q, role: fRole, department: fDept, status: fStatus } = data.filters;
+  const filtered = data.filtered;
 
   return (
     <>
@@ -133,7 +125,7 @@ export function MembersAdmin({
       <>
         <AdminHeader
           title={tx("admin.membersadmin.thanh_vien")}
-          sub={tx("admin.membersadmin.activeMembers", { count: members.filter((m) => m.status === "active").length })}
+          sub={tx("admin.membersadmin.activeMembers", { count: counts.active })}
           actions={
             <>
               <button type="button" className={btn} disabled={!rolesOrNull} onClick={() => setModal({ kind: "bulk" })}>
@@ -164,10 +156,7 @@ export function MembersAdmin({
               className="text-ink placeholder:text-ink-2 min-h-9 min-w-0 flex-1 bg-transparent outline-none"
               placeholder={tx("admin.membersadmin.tim_theo_ten_hoac")}
               value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(0);
-              }}
+              onChange={(e) => data.setFilter({ q: e.target.value })}
               aria-label={tx("admin.membersadmin.tim_thanh_vien")}
             />
           </label>
@@ -175,23 +164,17 @@ export function MembersAdmin({
             variant="button"
             label={tx("admin.membersadmin.vai_tro")}
             value={fRole}
-            onChange={(v) => {
-              setFRole(v);
-              setPage(0);
-            }}
+            onChange={(v) => data.setFilter({ role: v })}
             options={[{ value: "", label: tx("admin.membersadmin.r2.allRoles") }, ...roles.map((r) => ({ value: r.name, label: roleLabel(r.name, tx) }))]}
           />
           <Picker
             variant="button"
             label={tx("admin.membersadmin.r2.department")}
             value={fDept}
-            onChange={(v) => {
-              setFDept(v);
-              setPage(0);
-            }}
+            onChange={(v) => data.setFilter({ department: v })}
             options={[
               { value: "", label: tx("admin.membersadmin.r2.allDepartments") },
-              ...deptNames.map((d) => ({ value: d, label: d })),
+              ...[...departments].sort((a, b) => a.name.localeCompare(b.name)).map((d) => ({ value: d.id, label: d.name })),
               { value: "-", label: tx("admin.membersadmin.r2.noDepartment") },
             ]}
           />
@@ -199,29 +182,16 @@ export function MembersAdmin({
             variant="button"
             label={tx("admin.membersadmin.trang_thai")}
             value={fStatus}
-            onChange={(v) => {
-              setFStatus(v);
-              setPage(0);
-            }}
+            onChange={(v) => data.setFilter({ status: v })}
             options={[
-              { value: "", label: tx("admin.membersadmin.r2.allStatuses", { count: members.length }) },
+              { value: "", label: tx("admin.membersadmin.r2.allStatuses", { count: counts.active + counts.invited + counts.disabled }) },
               { value: "active", label: `${tx("admin.membersadmin.dang_hoat_dong")} · ${counts.active ?? 0}` },
               { value: "invited", label: `${tx("admin.membersadmin.da_moi")} · ${counts.invited ?? 0}` },
               { value: "disabled", label: `${tx("admin.membersadmin.vo_hieu")} · ${counts.disabled ?? 0}` },
             ]}
           />
           {filtered ? (
-            <button
-              type="button"
-              className="text-ink-2 hover:text-ink text-sm underline-offset-2 hover:underline"
-              onClick={() => {
-                setQ("");
-                setFRole("");
-                setFDept("");
-                setFStatus("");
-                setPage(0);
-              }}
-            >
+            <button type="button" className="text-ink-2 hover:text-ink text-sm underline-offset-2 hover:underline" onClick={data.clearFilters}>
               {tx("admin.membersadmin.r2.clear")}
             </button>
           ) : null}
@@ -244,6 +214,7 @@ export function MembersAdmin({
               {shown.map((m) => (
                 <tr
                   key={m.userId}
+                  data-erased={m.erased ? "" : undefined}
                   className="hover:bg-hover/50 cursor-pointer"
                   onClick={(e) => {
                     // The row opens the person; buttons and the menu inside it keep their own action.
@@ -260,7 +231,7 @@ export function MembersAdmin({
                             <span className="border-hairline text-ink-2 ml-1.5 rounded-md border px-1.5 py-px text-xs font-medium">{tx("admin.membersadmin.chu")}</span>
                           ) : null}
                         </button>
-                        <span className="text-ink-2 block text-xs">{m.email}</span>
+                        {m.erased ? null : <span className="text-ink-2 block text-xs">{m.email}</span>}
                         {emp[m.userId]?.title ? <span className="text-ink-2 block text-xs lg:hidden">{emp[m.userId]!.title}</span> : null}
                       </span>
                     </span>
@@ -274,6 +245,8 @@ export function MembersAdmin({
                       <PersonChip userId={emp[m.userId]!.managerId!} dense className="text-sm" />
                     ) : m.isOwner ? (
                       <span className="text-ink-2 text-xs">{tx("admin.membersadmin.top")}</span>
+                    ) : m.erased ? (
+                      <span className="text-ink-2">—</span>
                     ) : (
                       <button type="button" className="text-warn text-xs font-medium underline" onClick={() => setModal({ kind: "profile", m })}>
                         {tx("admin.membersadmin.noManager")}
@@ -293,20 +266,23 @@ export function MembersAdmin({
                   <td className="max-sm:hidden">
                     <span className="text-ink-2 inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
                       <span className={cx("size-1.5 rounded-full", m.status === "active" ? "bg-ok" : m.status === "invited" ? "bg-warn" : "bg-ink-2/40")} aria-hidden="true" />
-                      {m.status === "invited"
-                        ? tx("admin.membersadmin.da_moi")
-                        : m.status === "active"
-                          ? tx("admin.membersadmin.dang_hoat_dong")
-                          : tx("admin.membersadmin.vo_hieu")}
+                      {m.erased
+                        ? tx("admin.offboarding.erase.status")
+                        : m.status === "invited"
+                          ? tx("admin.membersadmin.da_moi")
+                          : m.status === "active"
+                            ? tx("admin.membersadmin.dang_hoat_dong")
+                            : tx("admin.membersadmin.vo_hieu")}
                     </span>
                   </td>
                   <td>
                     <Menu
                       label={tx("admin.membersadmin.thao_tac_cho", { p0: m.displayName })}
                       items={[
-                        ...(rolesOrNull ? [{ label: tx("admin.membersadmin.doi_vai_tro"), onSelect: () => setModal({ kind: "roles", m }) }] : []),
-                        { label: tx("admin.membersadmin.ho_so_nhan_vien_2"), onSelect: () => setModal({ kind: "profile", m }) },
-                        ...(hasTime ? [{ label: tx("admin.membersadmin.cap_ngay_phep_2"), onSelect: () => setModal({ kind: "leave", m }) }] : []),
+                        // An erased member has no roles, profile or leave left to manage: only their history.
+                        ...(rolesOrNull && !m.erased ? [{ label: tx("admin.membersadmin.doi_vai_tro"), onSelect: () => setModal({ kind: "roles", m }) }] : []),
+                        ...(m.erased ? [] : [{ label: tx("admin.membersadmin.ho_so_nhan_vien_2"), onSelect: () => setModal({ kind: "profile", m }) }]),
+                        ...(hasTime && !m.erased ? [{ label: tx("admin.membersadmin.cap_ngay_phep_2"), onSelect: () => setModal({ kind: "leave", m }) }] : []),
                         // Everything done to this member (roles, sign-ins, resets…) on the audit trail.
                         ...(canAudit
                           ? [
@@ -359,7 +335,7 @@ export function MembersAdmin({
                         ...(m.status === "active" && !m.isOwner && m.userId !== dir.me
                           ? [{ label: tx("admin.membersadmin.vo_hieu_hoa_nghi"), danger: true, onSelect: () => setModal({ kind: "disable", m }) }]
                           : []),
-                        ...(m.status === "disabled"
+                        ...(m.status === "disabled" && !m.erased
                           ? [
                               { label: tx("admin.membersadmin.ban_giao_cong_viec_2"), onSelect: () => setModal({ kind: "handover", m }) },
                               {
@@ -370,6 +346,9 @@ export function MembersAdmin({
                                     .catch((e) => fail(e, tx("admin.membersadmin.chua_kich_hoat_lai"))),
                               },
                             ]
+                          : []),
+                        ...(m.status === "disabled" && !m.erased && !m.isOwner
+                          ? [{ label: tx("admin.offboarding.erase.menu"), danger: true, onSelect: () => setModal({ kind: "erase", m }) }]
                           : []),
                         ...(m.status === "invited"
                           ? [
@@ -429,22 +408,17 @@ export function MembersAdmin({
           </table>
           {shown.length === 0 ? <p className="text-ink-2 m-0 px-4 py-6 text-center text-sm">{tx("admin.membersadmin.r2.none")}</p> : null}
         </div>
-        {list.length > PAGE ? (
-          <nav className="text-ink-2 mt-3 flex items-center justify-end gap-2 text-sm" aria-label={tx("admin.membersadmin.r2.pages")}>
-            <span className="tabular-nums">{tx("admin.membersadmin.r2.range", { from: at * PAGE + 1, to: Math.min(list.length, at * PAGE + PAGE), total: list.length })}</span>
-            <button type="button" className={cx(btn, "min-h-8 px-2")} disabled={at === 0} onClick={() => setPage(at - 1)} aria-label={tx("admin.membersadmin.r2.prev")}>
-              <ChevronLeftIcon className="size-4" />
-            </button>
-            <button type="button" className={cx(btn, "min-h-8 px-2")} disabled={at >= pages - 1} onClick={() => setPage(at + 1)} aria-label={tx("admin.membersadmin.r2.next")}>
-              <ChevronRightIcon className="size-4" />
-            </button>
-          </nav>
+        {data.failed ? <LoadFailed className="mt-3" onRetry={data.retry} /> : null}
+        {shown.length > 0 && (data.hasMore || data.total > shown.length) ? (
+          <p className="text-ink-2 m-0 mt-3 text-right text-sm tabular-nums" role="status">
+            {tx("admin.membersadmin.r2.range", { from: 1, to: shown.length, total: data.total })}
+          </p>
         ) : null}
+        <MoreRows hasMore={data.hasMore} state={data.moreState} onMore={data.loadMore} />
         {modal?.kind === "bulk" ? (
           <BulkInviteModal
             roles={roles}
             departments={departments}
-            members={members}
             onClose={() => {
               setModal(null);
               router.refresh();
@@ -455,7 +429,6 @@ export function MembersAdmin({
           <InviteModal
             roles={roles}
             departments={departments}
-            members={members}
             onClose={() => setModal(null)}
             onDone={done}
             onFail={fail}
@@ -468,7 +441,7 @@ export function MembersAdmin({
         ) : null}
         {modal?.kind === "roles" ? <RolesModal m={modal.m} roles={roles} onClose={() => setModal(null)} onDone={done} onFail={fail} /> : null}
         {modal?.kind === "profile" ? (
-          <ProfileModal m={modal.m} emp={emp[modal.m.userId]} members={members} departments={departments} onClose={() => setModal(null)} onDone={done} onFail={fail} />
+          <ProfileModal m={modal.m} emp={emp[modal.m.userId]} departments={departments} onClose={() => setModal(null)} onDone={done} onFail={fail} />
         ) : null}
         {modal?.kind === "leave" ? <LeaveModal m={modal.m} onClose={() => setModal(null)} onDone={done} onFail={fail} /> : null}
         {modal?.kind === "resetpw" ? (
@@ -497,7 +470,10 @@ export function MembersAdmin({
         ) : null}
         {handover ? <HandoverModal h={handover} onClose={() => setHandover(null)} /> : null}
         {modal?.kind === "disable" || modal?.kind === "handover" ? (
-          <DisableModal m={modal.m} members={members} handoverOnly={modal.kind === "handover"} onClose={() => setModal(null)} onDone={done} onFail={fail} />
+          <OffboardModal m={modal.m} members={members} handoverOnly={modal.kind === "handover"} onClose={() => setModal(null)} onDone={done} onFail={fail} />
+        ) : null}
+        {modal?.kind === "erase" ? (
+          <EraseModal m={modal.m} onClose={() => setModal(null)} onDone={done} onFail={fail} onHandover={() => setModal({ kind: "handover", m: modal.m })} />
         ) : null}
       </>
     </>
@@ -506,15 +482,10 @@ export function MembersAdmin({
 
 type Cb = { onClose: () => void; onDone: (t: string) => void; onFail: (e: unknown, f: string) => void };
 
-function InviteModal({
-  roles,
-  departments,
-  members,
-  onClose,
-  onDone,
-  onFail,
-  onLink,
-}: { roles: Role[]; departments: { id: string; name: string }[]; members: Member[]; onLink: (h: Handover) => void } & Cb) {
+/** A person as a picker row: found by e-mail too, with their photo. */
+const personOption = (x: Person) => ({ value: x.userId, label: x.displayName, ...(x.email ? { keywords: x.email } : {}), icon: <Avatar id={x.userId} size="xs" /> });
+
+function InviteModal({ roles, departments, onClose, onDone, onFail, onLink }: { roles: Role[]; departments: { id: string; name: string }[]; onLink: (h: Handover) => void } & Cb) {
   const tx = useT();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -524,6 +495,14 @@ function InviteModal({
   const [dept, setDept] = useState("");
   const [manager, setManager] = useState("");
   const [busy, setBusy] = useState(false);
+  // Managers come from the directory (searched on the server as the admin types in a large workspace): opening this
+  // dialog reads nobody. Only people who have joined can manage someone.
+  const managers = usePeopleOptions({
+    selected: [manager],
+    lead: [{ value: "", label: "—" }],
+    include: (x) => !x.erased && (x.status === undefined || x.status === "active"),
+    option: personOption,
+  }).picker;
   const send = async () => {
     setBusy(true);
     try {
@@ -579,15 +558,7 @@ function InviteModal({
             onChange={setDept}
             options={[{ value: "", label: "—" }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
           />
-          <PickerField
-            label={tx("admin.membersadmin.quan_ly_truc_tiep")}
-            value={manager}
-            onChange={setManager}
-            options={[
-              { value: "", label: "—" },
-              ...members.filter((x) => x.status === "active").map((x) => ({ value: x.userId, label: x.displayName, keywords: x.email, icon: <Avatar id={x.userId} size="xs" /> })),
-            ]}
-          />
+          <PickerField label={tx("admin.membersadmin.quan_ly_truc_tiep")} value={manager} onChange={setManager} {...managers} />
         </div>
       </div>
     </Modal>
@@ -744,13 +715,21 @@ function RolesModal({ m, roles, onClose, onDone, onFail }: { m: Member; roles: R
   );
 }
 
-function ProfileModal({ m, emp, members, departments, onClose, onDone, onFail }: { m: Member; emp?: Emp; members: Member[]; departments: { id: string; name: string }[] } & Cb) {
+function ProfileModal({ m, emp, departments, onClose, onDone, onFail }: { m: Member; emp?: Emp; departments: { id: string; name: string }[] } & Cb) {
   const tx = useT();
   const [title, setTitle] = useState(emp?.title ?? "");
   const [dept, setDept] = useState(departments.find((d) => d.name === emp?.department)?.id ?? "");
   const [manager, setManager] = useState(emp?.managerId ?? "");
   const [location, setLocation] = useState("");
   const [hire, setHire] = useState("");
+  // Anyone but the person themself, from the directory's server search; the current manager stays listed even when
+  // they are beyond the first page of names.
+  const managers = usePeopleOptions({
+    selected: [manager],
+    lead: [{ value: "", label: "—" }],
+    include: (x) => x.userId !== m.userId && !x.erased,
+    option: personOption,
+  }).picker;
   // The list only carries title, department and manager: load the rest so saving does not blank the work location
   // and hire date that were already set.
   useEffect(() => {
@@ -806,16 +785,7 @@ function ProfileModal({ m, emp, members, departments, onClose, onDone, onFail }:
           onChange={setDept}
           options={[{ value: "", label: "—" }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
         />
-        <PickerField
-          label={tx("admin.membersadmin.quan_ly_truc_tiep")}
-          hint={tx("admin.membersadmin.quan_ly_duyet_don")}
-          value={manager}
-          onChange={setManager}
-          options={[
-            { value: "", label: "—" },
-            ...members.filter((x) => x.userId !== m.userId).map((x) => ({ value: x.userId, label: x.displayName, keywords: x.email, icon: <Avatar id={x.userId} size="xs" /> })),
-          ]}
-        />
+        <PickerField label={tx("admin.membersadmin.quan_ly_truc_tiep")} hint={tx("admin.membersadmin.quan_ly_duyet_don")} value={manager} onChange={setManager} {...managers} />
         <div className="grid grid-cols-2 gap-3">
           <Field label={tx("admin.membersadmin.noi_lam_viec")}>
             <input className={input} value={location} onChange={(e) => setLocation(e.target.value)} />
@@ -882,105 +852,7 @@ function LeaveModal({ m, onClose, onDone, onFail }: { m: Member } & Cb) {
   );
 }
 
-interface Held {
-  tasks: number;
-  approvals: number;
-  decisions: number;
-  projects: number;
-  leaveApprovals: number;
-  reports: number;
-}
-
-/** Offboarding: shows what the person still holds and hands it to a colleague before (or after) disabling. */
-function DisableModal({ m, members, handoverOnly, onClose, onDone, onFail }: { m: Member; members: Member[]; handoverOnly: boolean } & Cb) {
-  const tx = useT();
-  const [busy, setBusy] = useState(false);
-  const [held, setHeld] = useState<Held | null>(null);
-  const [to, setTo] = useState("");
-  useEffect(() => {
-    const none = { leaveApprovals: 0, reports: 0 };
-    void Promise.all([api<Omit<Held, keyof typeof none>>(`work/handover/${m.userId}`), api<typeof none>(`employee/handover/${m.userId}`).catch(() => none)])
-      .then(([w, e]) => setHeld({ ...w, ...e }))
-      .catch(() => setHeld(null));
-  }, [m.userId]);
-  const total = held ? held.tasks + held.approvals + held.decisions + held.projects + held.leaveApprovals + held.reports : 0;
-  const parts = held
-    ? [
-        held.tasks ? tx("admin.membersadmin.viec_dang_mo", { p0: held.tasks }) : "",
-        held.projects ? tx("admin.membersadmin.du_an_phu_trach", { p0: held.projects }) : "",
-        held.approvals ? tx("admin.membersadmin.yeu_cau_cho_duyet", { p0: held.approvals }) : "",
-        held.decisions ? tx("admin.membersadmin.quyet_dinh_cho_chot", { p0: held.decisions }) : "",
-        held.leaveApprovals ? tx("admin.membersadmin.don_nghi_cho_duyet", { p0: held.leaveApprovals }) : "",
-        held.reports ? tx("admin.membersadmin.nhan_vien_bao_cao", { p0: held.reports }) : "",
-      ].filter(Boolean)
-    : [];
-  const submit = async () => {
-    setBusy(true);
-    try {
-      let moved = "";
-      if (to && total) {
-        await api(`work/handover/${m.userId}`, { method: "POST", body: { toUserId: to } });
-        if (held && (held.leaveApprovals || held.reports)) await api(`employee/handover/${m.userId}`, { method: "POST", body: { toUserId: to } });
-        moved = tx("admin.membersadmin.da_ban_giao_cho", { p0: members.find((x) => x.userId === to)?.displayName ?? tx("admin.membersadmin.dong_nghiep") });
-      }
-      if (!handoverOnly) await api(`identity/members/${m.userId}/disable`, { method: "POST" });
-      onDone(
-        handoverOnly ? tx("admin.membersadmin.da_ban_giao_cong", { p0: m.displayName, p1: moved }) : tx("admin.membersadmin.da_vo_hieu_hoa", { p0: m.displayName, p1: moved }),
-      );
-    } catch (e) {
-      setBusy(false);
-      onFail(e, handoverOnly ? tx("admin.membersadmin.chua_ban_giao_duoc") : tx("admin.membersadmin.chua_vo_hieu_hoa"));
-    }
-  };
-  return (
-    <Modal
-      title={handoverOnly ? tx("admin.membersadmin.ban_giao_cong_viec", { p0: m.displayName }) : tx("admin.membersadmin.vo_hieu_hoa", { p0: m.displayName })}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className={btn} onClick={onClose}>
-            {tx("admin.membersadmin.huy")}
-          </button>
-          <button type="button" className={handoverOnly ? btnPrimary : btnDanger} disabled={busy || (handoverOnly && (!to || !total))} onClick={() => void submit()}>
-            {handoverOnly ? tx("admin.membersadmin.ban_giao") : tx("admin.membersadmin.vo_hieu_hoa_2")}
-          </button>
-        </>
-      }
-    >
-      <div className="grid gap-4 text-sm">
-        {handoverOnly ? null : (
-          <ul className="m-0 grid list-disc gap-1.5 pl-5">
-            <li>{tx("admin.membersadmin.khong_vao_duoc_workspace", { p0: m.displayName })}</li>
-            <li>{tx("admin.membersadmin.tin_nhan_viec_tai")}</li>
-            <li>{tx("admin.membersadmin.ban_co_the_kich")}</li>
-          </ul>
-        )}
-        <div className="border-hairline rounded-md border p-3">
-          <p className="m-0 font-medium">{tx("admin.membersadmin.cong_viec_dang_giu")}</p>
-          <p className="text-ink-2 m-0 mt-0.5">
-            {held === null ? tx("admin.membersadmin.dang_kiem_tra") : total ? parts.join(" · ") : tx("admin.membersadmin.khong_con_viec_phe")}
-          </p>
-          {total ? (
-            <PickerField
-              label={tx("admin.membersadmin.ban_giao_cho")}
-              hint={tx("admin.membersadmin.moi_thu_o_tren")}
-              value={to}
-              onChange={setTo}
-              options={[
-                { value: "", label: handoverOnly ? tx("admin.membersadmin.chon_nguoi_nhan") : tx("admin.membersadmin.khong_ban_giao_luc") },
-                ...members
-                  .filter((x) => x.userId !== m.userId && x.status === "active")
-                  .map((x) => ({ value: x.userId, label: x.displayName, keywords: x.email, icon: <Avatar id={x.userId} size="xs" /> })),
-              ]}
-            />
-          ) : null}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function BulkInviteModal({ roles, departments, members, onClose }: { roles: Role[]; departments: { id: string; name: string }[]; members: Member[]; onClose: () => void }) {
+function BulkInviteModal({ roles, departments, onClose }: { roles: Role[]; departments: { id: string; name: string }[]; onClose: () => void }) {
   const tx = useT();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -988,8 +860,45 @@ function BulkInviteModal({ roles, departments, members, onClose }: { roles: Role
   const [error, setError] = useState("");
   const errorText = BULK_ERRORS(tx);
   // Checked before sending: each row shows its problems, and only the rows without any are invited.
-  const checked = checkBulk(parseBulk(text), { roles: roles.map((r) => r.name), departments, people: members });
-  const good = checked.filter((r) => !r.errors.length);
+  // "Already a member" and "who is this manager" are asked of the server for the e-mails and names in the list only
+  // (a moment after the last keystroke): the dialog never loads every account. Until the answer for the text on
+  // screen is in, nothing can be sent.
+  const parsed = useMemo(() => parseBulk(text), [text]);
+  const keys = useMemo(
+    () =>
+      [
+        ...new Set(
+          parsed
+            .flatMap((r) => [r.email, r.manager ?? ""])
+            .map((k) => k.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ].sort(),
+    [parsed],
+  );
+  const keyText = keys.join("\n");
+  const [known, setKnown] = useState<{ for: string; people: BulkContext["people"] } | "failed">({ for: "", people: [] });
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (!keyText) return setKnown({ for: "", people: [] });
+    let live = true;
+    const t = setTimeout(() => {
+      const all = keyText.split("\n");
+      // 1000 keys a request (the server's limit); a very long list is asked in parts.
+      const parts = Array.from({ length: Math.ceil(all.length / 1000) }, (_, i) => all.slice(i * 1000, (i + 1) * 1000));
+      Promise.all(parts.map((part) => api<{ members: BulkContext["people"] }>("identity/members/lookup", { method: "POST", body: { keys: part } }))).then(
+        (rs) => live && setKnown({ for: keyText, people: rs.flatMap((r) => r.members) }),
+        () => live && setKnown("failed"),
+      );
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [keyText, again]);
+  const looked = known !== "failed" && known.for === keyText;
+  const checked = checkBulk(parsed, { roles: roles.map((r) => r.name), departments, people: known !== "failed" ? known.people : [] });
+  const good = looked ? checked.filter((r) => !r.errors.length) : [];
   const load = async (f: File | undefined) => {
     if (f) setText(await f.text());
   };
@@ -1084,8 +993,19 @@ function BulkInviteModal({ roles, departments, members, onClose }: { roles: Role
               <input type="file" accept=".csv,text/csv,text/plain" className="sr-only" onChange={(e) => void load(e.target.files?.[0])} />
             </label>
             <span className="text-ink-2">
-              {checked.length ? tx("admin.membersadmin.bulkReady", { ok: good.length, bad: checked.length - good.length }) : tx("admin.membersadmin.chua_co_ai")}
+              {!checked.length
+                ? tx("admin.membersadmin.chua_co_ai")
+                : known === "failed"
+                  ? tx("admin.membersadmin.bulkCheckFailed")
+                  : looked
+                    ? tx("admin.membersadmin.bulkReady", { ok: good.length, bad: checked.length - good.length })
+                    : tx("admin.offboarding.checking")}
             </span>
+            {known === "failed" ? (
+              <button type="button" className={btn} onClick={() => setAgain((n) => n + 1)}>
+                {tx("common.retry")}
+              </button>
+            ) : null}
           </div>
           {checked.length ? (
             <div className="border-hairline max-h-64 overflow-auto rounded-lg border">

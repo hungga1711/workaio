@@ -9,6 +9,9 @@ import { buildTemplate, templateName, TEMPLATES } from "../whiteboard-templates.
 import { boardDetail, boardLinks, boardTextFor, createBoard, deleteBoard, getBoard, listBoards, saveScene, tasksFromStickies, updateBoard } from "../whiteboards.js";
 import { createFolder, deleteFolder, getAccess, listFolders, setAccess, updateFolder } from "../whiteboard-folders.js";
 import { ROLES, SUBJECTS } from "../whiteboard-access.js";
+import { addBoardComment, deleteBoardComment, editBoardComment, listBoardComments, resolveBoardComment } from "../whiteboard-comments.js";
+import { adoptBoardImages } from "../files.js";
+import { noNul } from "../documents.js";
 
 import { WorkControllerBase } from "./base.controller.js";
 import { guard } from "./common.js";
@@ -16,6 +19,8 @@ import { guard } from "./common.js";
 const visibility = z.enum(["workspace", "project", "private"]);
 const elementId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const folderId = z.string().max(40);
+/** A scene coordinate: boards are endless, numbers are not. */
+const coord = z.number().finite().min(-1e9).max(1e9);
 const grants = z.array(z.object({ subjectType: z.enum(SUBJECTS), subjectId: z.string().max(40).default(""), role: z.enum(ROLES) })).max(200);
 const accessBody = z.object({ inherit: z.boolean(), grants });
 const locale = (req: Request): "vi" | "en" => (req.headers["x-locale"] === "vi" ? "vi" : "en");
@@ -209,6 +214,62 @@ export class WhiteboardsController extends WorkControllerBase {
         return { links: await boardLinks(c, p, b.id) };
       }),
     );
+  }
+
+  /**
+   * Images of elements pasted from another board: the board's own copy, or one copied from a board the caller can
+   * open. `missing` are the ids the browser must upload itself (files.ts adoptBoardImages).
+   */
+  @Post("whiteboards/:ref/images")
+  @HttpCode(200)
+  async images(@Req() req: Request, @Param("ref") ref: string, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    const b = parse(z.object({ ids: z.array(elementId).min(1).max(50) }), body);
+    return guard(() => withTransaction(this.pool, (c) => adoptBoardImages(c, this.storage, p, ref, b.ids)));
+  }
+
+  // ---- comments: threads pinned to a point or an element (whiteboard-comments.ts) ----
+
+  @Get("whiteboards/:ref/comments")
+  async comments(@Req() req: Request, @Param("ref") ref: string) {
+    const p = requirePrincipal(req);
+    return guard(() => withTransaction(this.pool, async (c) => ({ comments: await listBoardComments(c, p, ref) })));
+  }
+
+  @Post("whiteboards/:ref/comments")
+  async addComment(@Req() req: Request, @Param("ref") ref: string, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    const b = parse(
+      z.object({
+        body: z.string().trim().min(1).max(10000),
+        parentId: z.string().max(40).nullable().optional(),
+        pin: z.object({ elementId: elementId.nullable().optional(), x: coord, y: coord, dx: coord.optional(), dy: coord.optional() }).optional(),
+      }),
+      noNul(body),
+    );
+    return guard(() => withTransaction(this.pool, (c) => addBoardComment(c, p, ref, b)));
+  }
+
+  @Post("whiteboards/:ref/comments/:commentId/resolve")
+  @HttpCode(200)
+  async resolveComment(@Req() req: Request, @Param("ref") ref: string, @Param("commentId") commentId: string, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    const b = parse(z.object({ resolved: z.boolean().default(true) }), body ?? {});
+    return guard(() => withTransaction(this.pool, (c) => resolveBoardComment(c, p, ref, commentId, b.resolved)));
+  }
+
+  /** The author changes their comment's text (the answer carries `editedAt`). */
+  @Patch("whiteboards/:ref/comments/:commentId")
+  async editComment(@Req() req: Request, @Param("ref") ref: string, @Param("commentId") commentId: string, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    const b = parse(z.object({ body: z.string().trim().min(1).max(10000) }), noNul(body));
+    return guard(() => withTransaction(this.pool, (c) => editBoardComment(c, p, ref, commentId, b.body)));
+  }
+
+  @Delete("whiteboards/:ref/comments/:commentId")
+  async deleteComment(@Req() req: Request, @Param("ref") ref: string, @Param("commentId") commentId: string) {
+    const p = requirePrincipal(req);
+    return guard(() => withTransaction(this.pool, (c) => deleteBoardComment(c, p, ref, commentId)));
   }
 
   // ---- for other modules (the gateway never forwards internal/*) ----

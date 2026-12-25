@@ -5,6 +5,7 @@
 //   node tooling/scripts/test-db.mjs --reset   drop and recreate it first
 //   node tooling/scripts/test-db.mjs --serve   empty it, then run the server on it (:4100 public, :4101 modules)
 // PG_ADMIN_URL: a superuser on the local Postgres (default the infra/local one); TEST_DATABASE: the database name;
+// TEST_DATABASE_HOST: another Postgres than localhost:5432 (host:port, with the same roles; give PG_ADMIN_URL on it too);
 // TEST_PORT / TEST_INTERNAL_PORT: other ports (give the suites the same TEST_INTERNAL_PORT).
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -19,7 +20,8 @@ const MODULES = ["identity", "platform", "chat", "work", "home", "employee", "ai
 const SERVER_TABLES = new Set(["identity.auth_keys"]);
 
 export const TEST_DATABASE = process.env.TEST_DATABASE ?? "workaio_test";
-const url = (role, password) => `postgres://${role}:${password}@localhost:5432/${TEST_DATABASE}`;
+const HOST = process.env.TEST_DATABASE_HOST ?? "localhost:5432";
+const url = (role, password) => `postgres://${role}:${password}@${HOST}/${TEST_DATABASE}`;
 
 // A superuser on the test database itself (owner of the schemas it creates; empties every module's tables).
 const adminUrl = () => (process.env.PG_ADMIN_URL ? process.env.PG_ADMIN_URL.replace(/\/[^/?]*(\?|$)/, `/${TEST_DATABASE}$1`) : url("postgres", "postgres"));

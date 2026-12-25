@@ -40,10 +40,14 @@ async function call(method: string, path: string, body?: unknown, as: Principal 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
-  const pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
+  const pool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");

@@ -1,4 +1,4 @@
-import { dayKey, DEFAULT_TIME_ZONE, startOfDay } from "@workaio/shared";
+import { dayKey, DEFAULT_TIME_ZONE, DEFAULT_WORK_WEEK, lastWorkingWeekday, nextWorkingDay, startOfDay, type WorkWeek } from "@workaio/shared";
 
 /**
  * Pure helpers for the built-in extractive model (providers.ts LocalProvider): language detection, reading Markdown
@@ -26,14 +26,12 @@ export function detectLang(text: string): Lang | null {
 
 /**
  * The language to answer in: the question's own language when it shows one, else what the caller asked for in the
- * system prompt ("Reply in Vietnamese"), else English (the product default; also for Chinese and Spanish, which this
- * model does not write).
+ * system prompt ("Reply in Vietnamese"), else English (the product default).
  */
 export function replyLang(system: string, question: string): Lang {
   const asked = detectLang(question);
   if (asked) return asked;
   if (/\b(write|reply|answer) in vietnamese\b/i.test(system)) return "vi";
-  // English, and Chinese or Spanish (this model writes neither: English reads for both), else the product's default.
   return "en";
 }
 
@@ -162,9 +160,10 @@ const keyOf = (y: number, m: number, d: number) => {
  * The day a request names, as "YYYY-MM-DD" in the workspace zone: today, tomorrow, in 3 days, next week, (this|next)
  * Friday, end of the week/month, 6/11, 6/11/2026, 2026-11-06, 6 November, Nov 6th; Vietnamese hôm nay, ngày mai,
  * 3 ngày nữa, tuần sau, thứ sáu (tuần sau), 20/11. Day/month order is the British and Vietnamese one.
- * `null` when no date is named; "none" when the request clears the due date.
+ * `null` when no date is named; "none" when the request clears the due date. `workWeek` (ISO weekdays) says which
+ * day "the end of the week" is and where "next week" starts.
  */
-export function parseDay(text: string, now: Date, tz: string = DEFAULT_TIME_ZONE): string | "none" | null {
+export function parseDay(text: string, now: Date, tz: string = DEFAULT_TIME_ZONE, workWeek: WorkWeek = DEFAULT_WORK_WEEK): string | "none" | null {
   const f = fold(text);
   const today = dayKey(now, tz);
   if (/\b(no|remove( the)?|clear( the)?|without( a)?) (due ?date|deadline)\b|bo han|xoa han/.test(f)) return "none";
@@ -205,7 +204,8 @@ export function parseDay(text: string, now: Date, tz: string = DEFAULT_TIME_ZONE
   }
   const wdNow = weekday(today);
   const nextMonday = addDays(today, (8 - wdNow) % 7 || 7);
-  if (/\bend of (the |this )?week\b|\bcuoi tuan\b/.test(f)) return addDays(today, (5 - wdNow + 7) % 7);
+  // The week's work ends on the company's last working day (Friday for Monday–Friday), today when that is today.
+  if (/\bend of (the |this )?week\b|\bcuoi tuan\b/.test(f)) return addDays(today, ((lastWorkingWeekday(workWeek) % 7) - wdNow + 7) % 7);
   if (/\bend of (the |this )?month\b|\bcuoi thang\b/.test(f)) {
     const [y, m] = today.split("-").map(Number) as [number, number];
     return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
@@ -219,7 +219,8 @@ export function parseDay(text: string, now: Date, tz: string = DEFAULT_TIME_ZONE
     if (nextWeek) return addDays(nextMonday, (target + 6) % 7);
     return addDays(today, (target - wdNow + 7) % 7 || 7);
   }
-  if (/\bnext week\b|\btuan sau\b|\btuan toi\b/.test(f)) return nextMonday;
+  // Next week's first working day: Monday, unless the company does not work Mondays.
+  if (/\bnext week\b|\btuan sau\b|\btuan toi\b/.test(f)) return nextWorkingDay(nextMonday, workWeek);
   if (/\bnext month\b|\bthang sau\b/.test(f)) {
     const [y, m] = today.split("-").map(Number) as [number, number];
     return keyOf(y, m, 1);
@@ -267,7 +268,7 @@ export interface TaskPatch {
  * A task change asked for in plain words ("due next Friday, high priority, assign to Maya") as field changes.
  * English and Vietnamese; anything it does not recognise is left alone (the person sees the proposal first).
  */
-export function parseTaskRequest(request: string, opts: { now: Date; timeZone?: string; roster?: RosterEntry[] }): TaskPatch {
+export function parseTaskRequest(request: string, opts: { now: Date; timeZone?: string; roster?: RosterEntry[]; workWeek?: WorkWeek }): TaskPatch {
   const tz = opts.timeZone ?? DEFAULT_TIME_ZONE;
   const patch: TaskPatch = {};
 
@@ -282,7 +283,7 @@ export function parseTaskRequest(request: string, opts: { now: Date; timeZone?: 
   }
   const r = fold(rest);
 
-  const day = parseDay(rest, opts.now, tz);
+  const day = parseDay(rest, opts.now, tz, opts.workWeek);
   if (day === "none") patch.dueAt = null;
   else if (day) patch.dueAt = dueAtOf(day, tz);
 

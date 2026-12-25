@@ -112,6 +112,16 @@ export async function assertMember(c: PoolClient, p: Principal, channelId: strin
   return ch;
 }
 
+/**
+ * Taken before a membership is added or removed. The channel row carries the member count, which follows every
+ * insert and delete (003_channel_counters.sql), and posting takes the channel first and member rows after it
+ * (their unread mentions): the same order here keeps a join, a removal and a post that mentions the person from
+ * waiting on each other in a circle.
+ */
+export async function lockChannel(c: PoolClient, channelId: string): Promise<void> {
+  await c.query("SELECT 1 FROM channels WHERE id = $1 FOR NO KEY UPDATE", [channelId]);
+}
+
 export async function memberIds(c: PoolClient, channelId: string): Promise<string[]> {
   return (await c.query<{ user_id: string }>("SELECT user_id FROM channel_members WHERE channel_id = $1", [channelId])).rows.map((r) => r.user_id);
 }

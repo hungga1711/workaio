@@ -59,20 +59,20 @@ beforeAll(async () => {
     ["work", "../../migrations/work"],
     ["chat", "../../migrations/chat"],
   ] as const) {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
+    await migrate(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, fileURLToPath(new URL(dir, import.meta.url)), db);
   }
   // Chat only adds workspace members to conversations; register the test users as known members.
-  const chatDb = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
+  const chatDb = new pg.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}?options=-c%20search_path%3Dchat`);
   await chatDb.connect();
   for (const id of ["minh", "lan"]) await chatDb.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
   await chatDb.end();
-  homePool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 10 });
+  homePool = new pg.Pool({ connectionString: `postgres://workspace_home:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 10 });
   // A workspace set up in Vietnamese: people who never picked a language get its texts (the default is English).
   await homePool.query("INSERT INTO workspace_settings (timezone, version, locale) VALUES ('Asia/Ho_Chi_Minh', 0, 'vi') ON CONFLICT (singleton) DO UPDATE SET locale = 'vi'");
   home = await createHomeApp({ pool: homePool, ai: null, internalSecret: SECRET });
   await home.listen(0);
   urls.home = (await home.getUrl()).replace("[::1]", "127.0.0.1");
-  const workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 10 });
+  const workPool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 10 });
   work = await createWorkApp({
     pool: workPool,
     storage: new S3Storage({
@@ -660,5 +660,54 @@ describe("Home read model (event-driven)", () => {
     expect(monday.text).toContain("1 việc trễ hạn");
     expect(monday.text).toContain("Huy: Báo cáo quý (trễ hạn)");
     expect(monday.text).toContain("Tuần qua bạn đã xong 3 việc · 2 việc đang làm.");
+  });
+
+  it("no list is cut silently: reminders are paged; the inbox and Home's lists say when they show the top only", async () => {
+    const pager = u("pager");
+    const at = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+    for (let i = 1; i <= 7; i++) expect((await call("home", pager, "POST", "/reminders", { at: at(i), title: `Nhắc ${i}`, url: "/app/home" })).status).toBe(201);
+    const pages: { title: string }[][] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await call("home", pager, "GET", `/reminders?limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      expect(r.status).toBe(200);
+      pages.push(r.body.reminders);
+      cursor = r.body.nextCursor;
+    } while (cursor && pages.length < 10);
+    expect(pages.map((p) => p.length)).toEqual([3, 3, 1]);
+    expect(pages.flat().map((r) => r.title)).toEqual([1, 2, 3, 4, 5, 6, 7].map((i) => `Nhắc ${i}`));
+    expect(pages[0]![0]).not.toHaveProperty("k");
+    expect((await call("home", pager, "GET", "/reminders")).body.nextCursor).toBeNull();
+    expect((await call("home", pager, "GET", "/reminders?cursor=nonsense")).status).toBe(400);
+
+    expect((await call("home", pager, "GET", "/notifications")).body).toMatchObject({ truncated: false, limit: 100 });
+    expect((await call("home", pager, "GET", "/home")).body).toMatchObject({ needsYouTruncated: false, todayTruncated: false });
+    expect((await call("home", pager, "GET", "/home/away")).body.truncated).toBe(false);
+    await runWithContext({ actorId: "test", requestId: newId() }, () =>
+      withTransaction(homePool, async (c) => {
+        await c.query(
+          `INSERT INTO notifications (id, user_id, kind, grp, title, body, url, created_at)
+           SELECT 'pg-n-' || i, 'pager', 'task.assigned', 'update', 'Việc ' || i, '', '/app/home', now() - i * interval '1 minute' FROM generate_series(1, 101) i`,
+        );
+        await c.query(
+          `INSERT INTO home_items (user_id, kind, ref_id, title, url, needs_action, due_at)
+           SELECT 'pager', 'task', 'pg-t-' || i, 'Việc ' || i, '/app/home', true, now() + interval '1 minute' FROM generate_series(1, 21) i`,
+        );
+        await c.query(
+          `INSERT INTO activity (key, user_id, kind, title, body, url, actor_id, count, created_at)
+           SELECT 'pg-a-' || i, 'pager', 'task_done', 'Việc ' || i, '', '/app/home', 'someone', 1, now() - i * interval '1 minute' FROM generate_series(1, 41) i`,
+        );
+      }),
+    );
+    const inbox = (await call("home", pager, "GET", "/notifications")).body;
+    expect(inbox.updates).toHaveLength(100);
+    expect(inbox.truncated).toBe(true);
+    const feed = (await call("home", pager, "GET", "/home")).body;
+    expect(feed.needsYou).toHaveLength(20);
+    expect(feed.needsYouTruncated).toBe(true);
+    expect(feed.counts.tasks).toBe(21);
+    const away = (await call("home", pager, "GET", "/home/away")).body;
+    expect(away.items).toHaveLength(40);
+    expect(away.truncated).toBe(true);
   });
 });

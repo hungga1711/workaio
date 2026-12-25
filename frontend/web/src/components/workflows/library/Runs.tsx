@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/client";
@@ -64,6 +65,9 @@ export function Runs({ activity, filter, onFilter }: { activity: WorkflowActivit
           </div>
         )}
       </div>
+      {/* The list is the latest runs (a task's page lists all of its own); the figures above count a bounded window. */}
+      <CutNote cut={activity.runsTruncated} count={runs.length} />
+      <CutNote cut={activity.truncated} kind="figures" />
     </section>
   );
 }
@@ -110,7 +114,7 @@ function RunRow({ r, onStatus }: { r: RecentRun; onStatus: (s: RunStatus) => voi
         )}
       >
         <span className="[grid-area:s]">
-          <RunStatusChip status={r.status} />
+          <RunStatusChip status={r.status} blocked={r.blocked} />
         </span>
         <span className="min-w-0 leading-[1.35] [grid-area:t]">
           <span className="flex min-w-0 items-baseline gap-2">

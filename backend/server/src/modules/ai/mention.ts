@@ -6,9 +6,10 @@ import { withTransaction, type Principal } from "@workaio/shared";
 import { DEPS } from "./ai.controller.js";
 import { RefInput, questionMessage, refsBlock } from "./assistant-input.js";
 import { guardAi } from "./budgets.js";
-import { dataLang, replyIn, replyLocale } from "./locale.js";
+import { replyIn, replyLocale } from "./locale.js";
 import { answerWithTools, chips, savePending, type PendingContext } from "./mcp/chat.js";
 import { toolMode } from "./mcp/loop.js";
+import { safetyNet } from "./safety-net.js";
 import { READ_TOOLS, runAgent, untrusted, type Deps } from "./runtime.js";
 import { followUps, Trace } from "./progress.js";
 import { toolTitle, workspaceTool } from "./workspace-tools.js";
@@ -70,15 +71,18 @@ export class MentionController {
     const b = parse(mentionBody, raw);
     const asked = withoutMention(b.content);
     const loc = replyLocale(asked, req);
+    // One safety net for the whole answer: the question is the ask; the channel, thread or task it read is context.
+    const safety = safetyNet("mention");
     return guardAi(async () => {
       // Where it was asked and what it points at (@task, @page) are read together: both are module reads as the asker.
-      const [where, refsText] = await Promise.all([this.where(p, b, dataLang(loc)), b.refs.length ? refsBlock(this.d, p, b.refs, dataLang(loc)) : Promise.resolve("")]);
+      const [where, refsText] = await Promise.all([this.where(p, b, loc), b.refs.length ? refsBlock(this.d, p, b.refs, loc) : Promise.resolve("")]);
       const context: PendingContext = b.surface === "task" ? { surface: "task", taskId: where.id } : { surface: "channel", channelId: b.channelId };
       // What the answer read, for the notes and next questions shown under it (progress.ts); nothing is streamed here.
       const progress = new Trace(loc, toolTitle);
       const more = (sources: Source[]) => {
         const used = progress.used();
-        const notes = progress.notes();
+        const note = safety.note(loc);
+        const notes = note ? [note, ...progress.notes()] : progress.notes();
         const next = followUps(asked, used, sources, loc, (tool) => !!workspaceTool(tool), b.surface);
         return { ...(notes.length ? { notes } : {}), ...(next.length ? { followUps: next } : {}) };
       };
@@ -88,10 +92,16 @@ export class MentionController {
         feature: "assistant",
         subject: b.surface === "task" ? { type: "task" as const, id: where.id } : { type: "channel" as const, id: b.channelId },
         progress,
+        safety,
       };
       // A model that takes no tools (the built-in one, a small self-hosted one) answers from what a search finds.
       if (toolMode(this.d) === "none") {
-        const run = await runAgent(this.d, p, null, asked, "assistant", READ_TOOLS, { ...(b.surface === "channel" ? { channelId: b.channelId } : {}), language: loc, progress });
+        const run = await runAgent(this.d, p, null, asked, "assistant", READ_TOOLS, {
+          safety,
+          ...(b.surface === "channel" ? { channelId: b.channelId } : {}),
+          language: loc,
+          progress,
+        });
         const posted = b.surface === "task" && run.answer ? await postAiComment(this.d, p.id, where.id, run.answer) : null;
         return {
           answer: run.answer || "…",
@@ -102,6 +112,7 @@ export class MentionController {
           // Charts only where the answer is the asker's alone (a channel); a task comment is posted as text.
           ...(b.surface === "channel" && run.blocks?.length ? { blocks: run.blocks } : {}),
           ...(posted ? { posted } : {}),
+          ...safety.answer(),
         };
       }
       const system = [
@@ -113,7 +124,7 @@ export class MentionController {
       if (!answer) return { answer: "…", model: "", toolCalls: [], sources: [] };
       if (answer.pending) {
         const card = await withTransaction(this.d.pool, (c) => savePending(c, p.id, null, answer.pending!, context));
-        return { answer: "", model: "", toolCalls: chips(answer.uses), sources: answer.sources ?? [], pending: card };
+        return { answer: "", model: "", toolCalls: chips(answer.uses), sources: answer.sources ?? [], pending: card, ...safety.answer() };
       }
       const posted = b.surface === "task" ? await postAiComment(this.d, p.id, where.id, answer.text) : null;
       return {
@@ -124,6 +135,7 @@ export class MentionController {
         ...more(answer.sources ?? []),
         ...(b.surface === "channel" && answer.blocks?.length ? { blocks: answer.blocks } : {}),
         ...(posted ? { posted } : {}),
+        ...safety.answer(),
       };
     });
   }

@@ -16,6 +16,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnPrimary, btnSm, cx } from "@/lib/ui";
+import { worksOn } from "@/lib/work-week";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { ChevronDownIcon, ChevronRightIcon } from "@/components/app/icons";
 import { at, parts as dayKey } from "./calTime";
 import { taskHref } from "@/lib/links";
@@ -26,7 +28,7 @@ const NewTaskDrawer = dynamic(() => import("./NewTaskDrawer").then((m) => m.NewT
 /**
  * Gantt for one project: bars from start to due, drag to move or
  * resize, finish-to-start links drawn as arrows (drag from a bar's end dot to another bar), broken
- * links counted with a one-click fix, today line, weekends and company holidays shaded, zoom, grouping,
+ * links counted with a one-click fix, today line, the company's days off and holidays shaded, zoom, grouping,
  * and the critical path. All date maths is in days of the workspace's time zone so server and browser render the same.
  */
 
@@ -329,6 +331,7 @@ export function GanttView({
   }, [zoom]);
 
   const holidaySet = useMemo(() => new Map(holidays.map((h) => [h.day, h.name])), [holidays]);
+  const week = useWorkWeek();
   const crit = useMemo(() => (critical ? criticalSet(tasks, deps) : new Set<string>()), [critical, tasks, deps]);
   const broken = useMemo(
     () =>
@@ -492,7 +495,7 @@ export function GanttView({
     if (zoom === "day") {
       for (let i = range.start; i <= range.end; i++) {
         const p = parts(i);
-        bottom.push({ left: x(i), w: px, label: String(p.day), weekend: p.wd === 0 || p.wd === 6, today: i === today });
+        bottom.push({ left: x(i), w: px, label: String(p.day), weekend: !worksOn(p.wd, week), today: i === today });
       }
     } else if (zoom === "week") {
       for (let i = range.start; i <= range.end; i += 7) {
@@ -502,20 +505,20 @@ export function GanttView({
     }
     return { top, bottom };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range.start, range.end, px, zoom, today, tx, locale]);
+  }, [range.start, range.end, px, zoom, today, tx, locale, week]);
 
-  // Weekend and holiday stripes (day and week zoom only).
+  // Stripes on the days the company does not work and on its holidays (day and week zoom only).
   const stripes = useMemo(() => {
     if (zoom === "month") return [];
     const out: { left: number; w: number; title?: string }[] = [];
     for (let i = range.start; i <= range.end; i++) {
       const p = parts(i);
       const hol = holidaySet.get(isoDay(i));
-      if (p.wd === 0 || p.wd === 6 || hol) out.push({ left: x(i), w: px, ...(hol ? { title: hol } : {}) });
+      if (!worksOn(p.wd, week) || hol) out.push({ left: x(i), w: px, ...(hol ? { title: hol } : {}) });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range.start, range.end, px, zoom, holidaySet]);
+  }, [range.start, range.end, px, zoom, holidaySet, week]);
 
   const height = HEAD + rows.length * ROW;
   const projectDue = initial.project.dueAt ? zoneDay(initial.project.dueAt) : null;

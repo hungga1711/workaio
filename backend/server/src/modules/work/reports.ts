@@ -63,20 +63,27 @@ export interface DependencyEdge {
   created_at: Date;
 }
 
+/** How many dependency links and blocked tasks the blockers report reads. */
+const MAX_EDGES = 5000;
+const MAX_BLOCKED = 500;
+
 /**
  * Open top-level and subtasks that are blocked: a reason set, or waiting on an open predecessor. Also every
  * dependency edge between open tasks, so the chains can be followed (blockerChains).
  */
-export async function blockedTasks(c: PoolClient): Promise<{ tasks: BlockedRow[]; edges: DependencyEdge[] }> {
-  const edges = (
+export async function blockedTasks(c: PoolClient): Promise<{ tasks: BlockedRow[]; edges: DependencyEdge[]; truncated: boolean }> {
+  // Both reads are bounded (a report over tens of thousands of blocked tasks is not one anybody reads): `truncated`
+  // says when a bound was hit, so the answer never passes for the whole picture.
+  const allEdges = (
     await c.query<DependencyEdge>(
       `SELECT d.predecessor_id AS "from", d.successor_id AS "to", d.created_at
          FROM task_dependencies d JOIN tasks a ON a.id = d.predecessor_id JOIN tasks b ON b.id = d.successor_id
         WHERE a.status IN ('todo','in_progress','review') AND b.status IN ('todo','in_progress','review')
-        LIMIT 5000`,
+        ORDER BY d.created_at DESC LIMIT ${MAX_EDGES + 1}`,
     )
   ).rows;
-  const tasks = (
+  const edges = allEdges.slice(0, MAX_EDGES);
+  const allTasks = (
     await c.query<BlockedRow>(
       `SELECT t.id, t.code, t.title, t.status, t.project_id, t.owner_id, t.assignee_id, t.team_id, t.due_at, t.blocked_reason,
               coalesce((SELECT max(a.at) FROM activity a
@@ -90,10 +97,11 @@ export async function blockedTasks(c: PoolClient): Promise<{ tasks: BlockedRow[]
           -- (20k tasks × 2k waiting ones: 177 ms against 14 ms).
           AND (t.blocked_reason IS NOT NULL OR t.id IN (SELECT unnest($1::text[])))
         ORDER BY since
-        LIMIT 500`,
+        LIMIT ${MAX_BLOCKED + 1}`,
       [[...new Set(edges.map((e) => e.to))]],
     )
   ).rows;
+  const tasks = allTasks.slice(0, MAX_BLOCKED);
   // Everything on a chain, blocked itself or not, so a chain can name its first link.
   const ids = [...new Set(edges.flatMap((e) => [e.from, e.to]))].filter((id) => !tasks.some((t) => t.id === id));
   const more = ids.length
@@ -105,7 +113,7 @@ export async function blockedTasks(c: PoolClient): Promise<{ tasks: BlockedRow[]
         )
       ).rows
     : [];
-  return { tasks: [...tasks, ...more], edges };
+  return { tasks: [...tasks, ...more], edges, truncated: allEdges.length > MAX_EDGES || allTasks.length > MAX_BLOCKED };
 }
 
 export interface Chain {

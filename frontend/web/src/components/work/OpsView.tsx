@@ -31,6 +31,9 @@ import { KindIcon, KindTile } from "./kindIcon";
 import { downloadCsv } from "@/lib/downloadCsv";
 import { CURRENCIES, formatMoney } from "@/lib/money";
 import type { Approval } from "./types";
+import { usePaged, type MoreState, type Paged } from "@/components/ui/usePaged";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { failedIds, mergeSources, REQUESTS_PAGE, type BatchResult } from "./requestPages";
 import { approvalHref } from "@/lib/links";
 
 /** The message for a key built at run time, or `fallback` when there is none (a leave type the company added, say). */
@@ -99,21 +102,99 @@ const UNDO_MS = 10_000;
  * payments, advances, business trips, other) and my team's leave requests wait here together, with the
  * money involved and how long each has waited; requests start from a template so they arrive complete.
  */
+/** One page of a list, as the server render hands it over: its rows, where the next page starts, how many there are in all. */
+export interface RequestPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  total: number;
+}
+/** The two places requests come from, for one view. */
+export interface RequestPages {
+  approvals: RequestPage<Approval>;
+  leave: RequestPage<LeaveItem>;
+}
+
+const stamp = (iso: string) => Date.parse(iso);
+const tie = (a: Item, b: Item) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+const byOldest = (a: Item, b: Item) => stamp(a.createdAt) - stamp(b.createdAt) || tie(a, b);
+const byNewest = (a: Item, b: Item) => stamp(b.createdAt) - stamp(a.createdAt) || tie(b, a);
+const byDecided = (a: Item, b: Item) => stamp(b.decidedAt ?? b.createdAt) - stamp(a.decidedAt ?? a.createdAt) || tie(b, a);
+
+/**
+ * One source of one view, a page at a time. The server render is its first page; a refresh (after a decision, a new
+ * request) starts over from the fresh first page, unless the reader has already fetched further: then the rows on
+ * screen stay, and only requests that are new since (`newestFirst` lists) are put on top.
+ */
+function useSource<Raw>(page: RequestPage<Raw>, toItem: (raw: Raw) => Item, path: string, newestFirst: boolean): Paged<Item> {
+  const deep = useRef(false);
+  const first = () => ({ items: page.items.map(toItem), nextCursor: page.nextCursor });
+  const paged = usePaged<Item>({
+    initial: first(),
+    fetchPage: (cursor) => {
+      deep.current = true;
+      return api<{ approvals?: Raw[]; requests?: Raw[]; nextCursor?: string | null }>(`${path}&limit=${REQUESTS_PAGE}&cursor=${encodeURIComponent(cursor)}`).then((r) => ({
+        items: (r.approvals ?? r.requests ?? []).map(toItem),
+        nextCursor: r.nextCursor ?? null,
+      }));
+    },
+    keyOf: (x) => x.key,
+  });
+  const { reset, setItems } = paged;
+  useEffect(() => {
+    const fresh = first();
+    if (!deep.current) return reset(fresh);
+    if (!newestFirst) return;
+    setItems((have) => {
+      const keys = new Set(have.map((x) => x.key));
+      const added = fresh.items.filter((x) => !keys.has(x.key));
+      return added.length ? [...added, ...have] : have;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the server sends a new first page
+  }, [page]);
+  return paged;
+}
+
+/** Every row of a source, for the export: the screen holds only the pages read so far. */
+async function allOf<Raw>(path: string, toItem: (raw: Raw) => Item): Promise<Item[]> {
+  const out: Item[] = [];
+  let cursor: string | null = null;
+  // 50 pages of 200: an export of ten thousand requests per source, and an end to the loop whatever the server says.
+  for (let i = 0; i < 50; i++) {
+    const r: { approvals?: Raw[]; requests?: Raw[]; nextCursor?: string | null } = await api(`${path}&limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    out.push(...(r.approvals ?? r.requests ?? []).map(toItem));
+    cursor = r.nextCursor ?? null;
+    if (!cursor) break;
+  }
+  return out;
+}
+
+/**
+ * Work › Vận hành: every request that needs someone's decision, in one queue. Approvals (purchases,
+ * payments, advances, business trips, other) and my team's leave requests wait here together, with the
+ * money involved and how long each has waited; requests start from a template so they arrive complete.
+ *
+ * Each view reads its two sources a page at a time (`requestPages.ts`); the numbers in the header and on the tab
+ * are the server's totals for the whole queue, not a count of the rows read so far.
+ */
 export function OpsView({
-  incoming,
-  outgoing,
-  leaveIn,
-  leaveMine,
+  inbox,
+  done: decidedPages,
+  mine: sentPages,
+  pendingAmounts = [],
   managerId,
   openNew,
   templates = [],
   canManageTemplates = false,
   defaultCurrency = "VND",
 }: {
-  incoming: Approval[];
-  outgoing: Approval[];
-  leaveIn: LeaveItem[];
-  leaveMine: LeaveItem[];
+  /** Waiting for my decision, longest-waiting first. */
+  inbox: RequestPages;
+  /** What I decided, latest decision first. */
+  done: RequestPages;
+  /** What I sent, newest first. */
+  mine: RequestPages;
+  /** Money asked by everything waiting for me, per currency. */
+  pendingAmounts?: { currency: string; total: number }[];
   managerId: string | null;
   openNew?: boolean;
   templates?: RequestTemplate[];
@@ -169,16 +250,51 @@ export function OpsView({
     href: null,
     startsOn: l.startDate,
   });
-  // Seeded from the server on first render (so the default view is right), refreshed after router.refresh.
-  const build = () => [...incoming.map((a) => fromApproval(a, a.requesterId)), ...leaveIn.map(fromLeave)];
-  const [inbox, setInbox] = useState<Item[]>(build);
-  useEffect(() => setInbox(build()), [incoming, leaveIn]); // eslint-disable-line react-hooks/exhaustive-deps
-  const mine = [...outgoing.map((a) => fromApproval(a, a.approverId)), ...leaveMine.map((l) => ({ ...fromLeave(l), personId: l.approverId ?? l.userId }))].sort(
-    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
-  );
-  const pending = inbox.filter((x) => x.status === "pending").sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  const done = inbox.filter((x) => x.status !== "pending").sort((a, b) => Date.parse(b.decidedAt ?? b.createdAt) - Date.parse(a.decidedAt ?? a.createdAt));
-  const [view, setView] = useState<View>(pending.length || !mine.length ? "inbox" : "mine");
+  const incoming = (a: Approval) => fromApproval(a, a.requesterId);
+  const outgoing = (a: Approval) => fromApproval(a, a.approverId);
+  const leaveSent = (l: LeaveItem): Item => ({ ...fromLeave(l), personId: l.approverId ?? l.userId });
+  const PATHS = {
+    inbox: ["work/approvals?status=pending", "employee/leave?role=approver&status=pending"],
+    done: ["work/approvals?status=decided", "employee/leave?role=approver&status=decided"],
+    mine: ["work/approvals?role=requester", "employee/leave?role=requester"],
+  } as const;
+  const sources: Record<View, [Paged<Item>, Paged<Item>]> = {
+    inbox: [useSource(inbox.approvals, incoming, PATHS.inbox[0], false), useSource(inbox.leave, fromLeave, PATHS.inbox[1], false)],
+    done: [useSource(decidedPages.approvals, incoming, PATHS.done[0], true), useSource(decidedPages.leave, fromLeave, PATHS.done[1], true)],
+    mine: [useSource(sentPages.approvals, outgoing, PATHS.mine[0], true), useSource(sentPages.leave, leaveSent, PATHS.mine[1], true)],
+  };
+  const merged = (v: View, order: (a: Item, b: Item) => number) => mergeSources(sources[v], order).rows;
+
+  // Decisions made on this screen, by row key: `was` is the row as it waited, `now` as it reads once decided.
+  // `sent` once the server has it; `counted` once the server's totals (a refresh) no longer include it.
+  const [decided, setDecided] = useState<Map<string, { was: Item; now: Item; sent: boolean; counted: boolean }>>(new Map());
+  const forget = (keys: string[]) =>
+    setDecided((d) => {
+      const next = new Map(d);
+      for (const k of keys) next.delete(k);
+      return next;
+    });
+  const markSent = (keys: string[]) =>
+    setDecided((d) => {
+      const next = new Map(d);
+      for (const k of keys) {
+        const e = next.get(k);
+        if (e) next.set(k, { ...e, sent: true });
+      }
+      return next;
+    });
+  useEffect(() => {
+    setDecided((d) => ([...d.values()].some((e) => e.sent && !e.counted) ? new Map([...d].map(([k, e]) => [k, e.sent ? { ...e, counted: true } : e])) : d));
+  }, [inbox]);
+
+  const pending = merged("inbox", byOldest).filter((x) => !decided.has(x.key));
+  const mine = merged("mine", byNewest);
+  const done = [...[...decided.values()].map((e) => e.now).sort(byDecided), ...merged("done", byDecided).filter((x) => !decided.has(x.key))];
+  // The whole queue's numbers, less what was just decided here and the server has not counted out yet.
+  const uncounted = [...decided.values()].filter((e) => !e.counted).map((e) => e.was);
+  const pendingTotal = Math.max(pending.length, inbox.approvals.total + inbox.leave.total - uncounted.length);
+  const sentTotal = sentPages.approvals.total + sentPages.leave.total;
+  const [view, setView] = useState<View>(pendingTotal || !sentTotal ? "inbox" : "mine");
   // A #view in the URL (a shared link, or Back after switching tabs) picks the view.
   useEffect(() => {
     const fromHash = () => {
@@ -196,11 +312,23 @@ export function OpsView({
   const [creating, setCreating] = useState(!!openNew);
   const toast = useToast();
   const base = view === "inbox" ? pending : view === "mine" ? mine : done;
-  const list = base.filter((x) => (!kind || x.kind === kind) && (!q || `${x.code ?? ""} ${x.title} ${x.details} ${dir.name(x.personId)}`.toLowerCase().includes(q.toLowerCase())));
+  const matches = (x: Item) => (!kind || x.kind === kind) && (!q || `${x.code ?? ""} ${x.title} ${x.details} ${dir.name(x.personId)}`.toLowerCase().includes(q.toLowerCase()));
+  const list = base.filter(matches);
+  // More of this view on the server: the footer under the rows fetches both sources' next pages.
+  const more: { hasMore: boolean; state: MoreState; load: () => void } = {
+    hasMore: sources[view].some((s) => s.hasMore),
+    state: sources[view].some((s) => s.state === "loading") ? "loading" : sources[view].some((s) => s.state === "failed") ? "failed" : "idle",
+    load: () => sources[view].forEach((s) => s.loadMore()),
+  };
   const locale = useLocale();
   const money = (n: number, currency: string | null) => formatMoney(n, currency ?? "VND", locale).full;
   // One total per currency: mixing them in one number would mislead.
-  const totals = [...pending.reduce((m, x) => (x.amount ? m.set(x.currency ?? "VND", (m.get(x.currency ?? "VND") ?? 0) + x.amount) : m), new Map<string, number>())];
+  const totals = [
+    ...uncounted.reduce(
+      (m, x) => (x.amount ? m.set(x.currency ?? "VND", (m.get(x.currency ?? "VND") ?? 0) - x.amount) : m),
+      new Map(pendingAmounts.map((a) => [a.currency, a.total])),
+    ),
+  ].filter(([, n]) => n > 0);
   const oldest = pending.length ? waited(pending[0]!.createdAt) : 0;
 
   // A decision waits UNDO_MS before it is sent, with "Undo" on its toast (a mis-tap on Approve is common on a long
@@ -212,9 +340,10 @@ export function OpsView({
         method: "POST",
         body: x.source === "approval" ? { decision, comment: note ?? null } : { decision, ...(note ? { note } : {}) },
       });
+      markSent([x.key]);
       router.refresh(); // the count in the tab bar
     } catch {
-      setInbox((l) => l.map((y) => (y.key === x.key ? x : y)));
+      forget([x.key]);
       setError(t("ops.decideFailed", { title: x.title }));
     }
   };
@@ -229,11 +358,19 @@ export function OpsView({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- flush once, on leaving the page
   }, []);
-  const decide = (x: Item, decision: "approved" | "rejected", quiet = false, note?: string) => {
+  const settle = (xs: Item[], decision: "approved" | "rejected") => {
+    const at = new Date().toISOString();
+    setDecided((d) => {
+      const next = new Map(d);
+      for (const x of xs) next.set(x.key, { was: x, now: { ...x, status: decision, decidedAt: at }, sent: false, counted: false });
+      return next;
+    });
+    const gone = new Set(xs.map((x) => x.key));
+    setSel((s) => new Set([...s].filter((k) => !gone.has(k))));
+  };
+  const decide = (x: Item, decision: "approved" | "rejected", note?: string) => {
     setError(null);
-    setInbox((l) => l.map((y) => (y.key === x.key ? { ...y, status: decision, decidedAt: new Date().toISOString() } : y)));
-    setSel((s) => new Set([...s].filter((k) => k !== x.key)));
-    if (quiet) return void commit(x, decision, note);
+    settle([x], decision);
     const timer = setTimeout(() => {
       waiting.current.delete(x.key);
       void commit(x, decision, note);
@@ -245,18 +382,64 @@ export function OpsView({
       undo: () => {
         clearTimeout(timer);
         waiting.current.delete(x.key);
-        setInbox((l) => l.map((y) => (y.key === x.key ? x : y)));
+        forget([x.key]);
       },
     });
+  };
+  // "Approve selected": the whole selection in one request per source (approvals, leave) and one refresh. What
+  // the server refuses (someone else decided it, no leave balance left) comes back into the queue, and says so.
+  const [approving, setApproving] = useState(false);
+  const approveSelected = async () => {
+    const xs = pending.filter((x) => sel.has(x.key));
+    if (!xs.length || approving) return;
+    setError(null);
+    setApproving(true);
+    settle(xs, "approved");
+    const send = async (source: Item["source"], path: string, body: Record<string, unknown>) => {
+      const ids = xs.filter((x) => x.source === source).map((x) => x.id);
+      if (!ids.length) return [];
+      const r = await api<{ results: BatchResult[] }>(path, { method: "POST", body: { ...body, ids } }).catch(() => undefined);
+      return failedIds(ids, r?.results).map((id) => `${source === "approval" ? "a" : "l"}:${id}`);
+    };
+    const failed = (
+      await Promise.all([
+        send("approval", "work/approvals/decisions", { decision: "approved", comment: null }),
+        send("leave", "employee/leave/decisions", { decision: "approved" }),
+      ])
+    ).flat();
+    const bad = new Set(failed);
+    markSent(xs.filter((x) => !bad.has(x.key)).map((x) => x.key));
+    if (failed.length) {
+      forget(failed);
+      setError(t("ops.batchFailed", { count: failed.length }));
+    }
+    setApproving(false);
+    router.refresh(); // once, for the tab's count
   };
   // Refusing asks why first (ReasonDialog); the reason travels with the decision.
   const [refusing, setRefusing] = useState<Item | null>(null);
   const reject = (x: Item) => setRefusing(x);
-  const kinds = (["", ...KINDS] as const).map((k) => ({ k, n: base.filter((x) => !k || x.kind === k).length })).filter(({ k, n }) => !k || n > 0);
-  const exportCsv = () =>
+  // Counted over the rows read so far: shown next to each kind only when that is the whole view.
+  const kinds = (["", ...KINDS] as const).map((k) => ({ k, n: base.filter((x) => !k || x.kind === k).length })).filter(({ k, n }) => !k || n > 0 || more.hasMore);
+  // The export is the whole view (every page, read from the server), narrowed like the screen; if a page cannot be
+  // read, what is on screen.
+  const exportCsv = async () => {
+    const [toA, toL] = view === "mine" ? [outgoing, leaveSent] : [incoming, fromLeave];
+    const order = view === "inbox" ? byOldest : view === "mine" ? byNewest : byDecided;
+    const rows = more.hasMore
+      ? await Promise.all([allOf(PATHS[view][0], toA), allOf(PATHS[view][1], toL)]).then(
+          ([a, l]) =>
+            [...a, ...l]
+              .map((x) => decided.get(x.key)?.now ?? x)
+              .filter((x) => view !== "inbox" || x.status === "pending")
+              .sort(order)
+              .filter(matches),
+          () => list,
+        )
+      : list;
     downloadCsv(`${t("ops.csvFile")}-${view}-${new Date().toISOString().slice(0, 10)}.csv`, [
       [t("ops.csvCode"), t("ops.csvType"), t("ops.csvTitle"), t("ops.csvPerson"), t("ops.csvSent"), t("ops.amount"), t("ops.currency"), t("ops.csvStatus"), t("ops.csvDetails")],
-      ...list.map((x) => [
+      ...rows.map((x) => [
         x.code ?? "",
         t(`ops.kind_${x.kind}`),
         x.title,
@@ -268,14 +451,15 @@ export function OpsView({
         x.details,
       ]),
     ]);
+  };
   // The queue at a glance (Home's strip): how many wait, how much money they ask for, how long the oldest has waited.
   const summary =
-    view === "inbox" && pending.length ? (
+    view === "inbox" && pendingTotal ? (
       <StatStrip
         label={t("ops.statLabel")}
         className="mb-4"
         items={[
-          { label: t("ops.statWaiting"), value: pending.length, icon: <ApprovalIcon />, tone: "violet" },
+          { label: t("ops.statWaiting"), value: pendingTotal, icon: <ApprovalIcon />, tone: "violet" },
           ...(totals.length
             ? [
                 {
@@ -311,7 +495,7 @@ export function OpsView({
           onChange={(v) => setKind(v as Kind | "")}
           options={kinds.map(({ k, n }) => ({
             value: k,
-            label: k ? `${t(`ops.kind_${k}`)} · ${n}` : t("ops.all"),
+            label: k ? (more.hasMore ? t(`ops.kind_${k}`) : `${t(`ops.kind_${k}`)} · ${n}`) : t("ops.all"),
             icon: k ? <KindIcon kind={k} /> : undefined,
           }))}
         />
@@ -328,7 +512,7 @@ export function OpsView({
               <Menu
                 label={t("ops.more")}
                 items={[
-                  ...(list.length ? [{ label: t("ops.export"), icon: <DownloadIcon />, onSelect: exportCsv }] : []),
+                  ...(list.length ? [{ label: t("ops.export"), icon: <DownloadIcon />, onSelect: () => void exportCsv() }] : []),
                   ...(canManageTemplates ? [{ label: t("ops.templates"), icon: <SettingsIcon />, onSelect: () => setManaging(true) }] : []),
                 ]}
                 trigger={
@@ -354,7 +538,7 @@ export function OpsView({
               setSel(new Set());
             }}
             tabs={[
-              { key: "inbox", label: t("ops.inbox"), href: "/app/work/ops#inbox", count: pending.length },
+              { key: "inbox", label: t("ops.inbox"), href: "/app/work/ops#inbox", count: pendingTotal },
               { key: "mine", label: t("ops.mineTab"), href: "/app/work/ops#mine" },
               { key: "done", label: t("ops.done"), href: "/app/work/ops#done" },
             ]}
@@ -374,7 +558,7 @@ export function OpsView({
       {view === "inbox" && sel.size ? (
         <div className="bg-ink text-surface shadow-lift mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-sm">
           <span className="font-medium">{t("ops.selected", { count: sel.size })}</span>
-          <button type="button" className={cx(btn, btnSm, "ml-auto")} onClick={() => pending.filter((x) => sel.has(x.key)).forEach((x) => decide(x, "approved", true))}>
+          <button type="button" className={cx(btn, btnSm, "ml-auto")} disabled={approving} onClick={() => void approveSelected()}>
             {t("ops.approveSelected")}
           </button>
           <button type="button" className={cx(btnGhost, btnSm, "text-surface hover:bg-surface/10")} onClick={() => setSel(new Set())}>
@@ -382,7 +566,7 @@ export function OpsView({
           </button>
         </div>
       ) : null}
-      {list.length === 0 ? (
+      {list.length === 0 && !more.hasMore ? (
         <SlimEmpty
           icon={view === "inbox" ? undefined : <ApprovalIcon />}
           tone={view === "inbox" ? "green" : "violet"}
@@ -390,7 +574,7 @@ export function OpsView({
         >
           {view === "mine" ? t("ops.emptyMineHint") : undefined}
         </SlimEmpty>
-      ) : (
+      ) : list.length === 0 ? null : (
         <ul
           aria-label={view === "inbox" ? t("ops.inbox") : view === "mine" ? t("ops.mine") : t("ops.done")}
           className="divide-divider-soft bg-surface shadow-card m-0 list-none divide-y overflow-hidden rounded-xl p-0"
@@ -509,6 +693,7 @@ export function OpsView({
           </AnimatePresence>
         </ul>
       )}
+      <MoreRows hasMore={more.hasMore} state={more.state} onMore={more.load} />
       {managing ? <TemplatesModal templates={templates} onClose={() => setManaging(false)} /> : null}
       {refusing ? (
         <ReasonDialog
@@ -516,7 +701,7 @@ export function OpsView({
           subject={`${refusing.code ? `${refusing.code} · ` : ""}${refusing.title} · ${dir.name(refusing.personId)}`}
           onClose={() => setRefusing(null)}
           onConfirm={(reason) => {
-            decide(refusing, "rejected", false, reason);
+            decide(refusing, "rejected", reason);
             setRefusing(null);
           }}
         />

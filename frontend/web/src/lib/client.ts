@@ -8,7 +8,7 @@ import { connection } from "./connection";
  * which the proxy, gateway, modules and any resulting events all carry;
  * failed calls expose it as error.requestId for support reports.
  */
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const requestId = crypto.randomUUID();
   // Writes show the top progress bar (reads are often background refreshes and stay quiet).
   const write = (init.method ?? "GET") !== "GET";
@@ -17,6 +17,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     method: init.method ?? "GET",
     headers: { "content-type": "application/json", "x-wos-csrf": "1", "x-request-id": requestId },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    // A search-as-you-type read is dropped when the next keystroke replaces it.
+    ...(init.signal ? { signal: init.signal } : {}),
   }).finally(() => {
     if (write) progress.done();
   });

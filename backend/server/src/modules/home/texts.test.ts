@@ -2,17 +2,14 @@ import { describe, expect, it } from "vitest";
 import { dueAt, msg, renderMsg, texts } from "./texts.js";
 
 describe("generated text per locale", () => {
-  it("falls back to English for unknown locales; Chinese and Spanish have their own texts", () => {
+  it("falls back to English for unknown locales", () => {
     expect(texts(undefined).dayTitle).toBe(texts("en").dayTitle);
     expect(texts("fr").mentioned).toBe("You were mentioned");
-    expect(texts("zh").mentioned).toBe("你被提及");
-    expect(texts("es").taskAssigned("Plan")).toBe("Asignada a ti: Plan");
   });
   it("writes a stored due time in the reader's language and zone; older rows keep their text", () => {
     const when = dueAt("2026-11-12T17:00:00Z", "Europe/London");
     expect(texts("en").dueSoon(when, "Launch")).toMatch(/^Due soon \(Nov 12, 0?5:00\sPM\): Launch$/);
-    expect(texts("zh").dueSoon(when, "Launch")).toContain("11月12日");
-    expect(texts("es").overdue(when, "Launch")).toMatch(/^Vencida desde 12 nov/);
+    expect(texts("vi").overdue(when, "Launch")).toMatch(/^Đã quá hạn \(17:00 12 thg 11\)/);
     expect(texts("en").dueSoon("29/10, 17:00", "Old")).toBe("Due soon (29/10, 17:00): Old");
   });
   it("renders a stored message in whichever language reads it", () => {

@@ -126,9 +126,9 @@ beforeAll(async () => {
     ["home", "../../migrations/home"],
     ["work", "../../migrations/work"],
   ] as const)
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
-  homePool = new pg.Pool({ connectionString: "postgres://workspace_home:app_pw@localhost:5432/workaio_test", max: 5 });
-  workPool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 });
+    await migrate(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, fileURLToPath(new URL(dir, import.meta.url)), db);
+  homePool = new pg.Pool({ connectionString: `postgres://workspace_home:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 });
+  workPool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 });
   const storage = new S3Storage({
     endpoint: "http://localhost:8333",
     region: "auto",

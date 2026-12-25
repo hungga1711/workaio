@@ -14,7 +14,10 @@ export type SetupError = "already_set_up" | "rate_limited" | "invalid" | "unavai
 export interface SetupState {
   error: SetupError | null;
   detail?: string;
-  /** weak_password: which rule failed (an i18n key under signIn.resetPasswordActions, the activation page's wording). */
+  /**
+   * weak_password: which rule failed (an i18n key under signIn.resetPasswordActions, the activation page's wording), or
+   * `common` / `breached` (auth.refused).
+   */
   passwordError?: string;
   requestId?: string;
   fields: Record<string, string>;
@@ -69,7 +72,14 @@ export async function setup(_prev: SetupState, form: FormData): Promise<SetupSta
   if (res.status === 400) {
     const body = (await res.json().catch(() => null)) as { error?: string; message?: string; reason?: string } | null;
     if (body?.error === "weak_password") {
-      const reason = body.reason === "too_long" ? "pw_too_long" : body.reason === "letters_and_digits" ? "pw_letters_digits" : "pw_too_short";
+      const reason =
+        body.reason === "common" || body.reason === "breached"
+          ? body.reason
+          : body.reason === "too_long"
+            ? "pw_too_long"
+            : body.reason === "letters_and_digits"
+              ? "pw_letters_digits"
+              : "pw_too_short";
       return { error: "weak_password", passwordError: reason, fields };
     }
     return { error: "invalid", detail: body?.message ?? body?.error, fields };

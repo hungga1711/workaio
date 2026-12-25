@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { encodeKeyCursor } from "@workaio/service-kit";
 import { newId, type Principal } from "@workaio/shared";
 import { activity, allowedAny, emit, requireAny } from "./common.js";
 import { announce, canEditDoc, canReadDoc, canReadSpace, createDoc, DOC_SELECT, getDoc, type DocRow } from "./documents.js";
@@ -37,7 +38,7 @@ const spaceDto = (s: SpaceRow, pages?: number) => ({
   ...(pages === undefined ? {} : { pages }),
 });
 
-const pageDto = (d: DocRow) => ({
+export const pageDto = (d: DocRow) => ({
   id: d.id,
   code: d.code,
   title: d.title,
@@ -239,10 +240,51 @@ export async function docsHome(c: PoolClient, p: Principal) {
   return { starred: readable(starred.rows), recent: readable(recent.rows).slice(0, 12), updated: readable(updated.rows).slice(0, 20), spaces: await listSpaces(c, p) };
 }
 
-export async function docsByLabel(c: PoolClient, p: Principal, label: string) {
-  return (await c.query<DocRow>(`${DOC_SELECT} WHERE $1 = ANY(d.labels) ORDER BY d.updated_at DESC LIMIT 200`, [label.toLowerCase()])).rows
-    .filter((d) => canReadDoc(p, d))
-    .map(pageDto);
+/** Rows read in one go while filling a page with what the reader may open, and how far such a look goes. */
+const SCAN_BATCH = 200;
+const SCAN_MAX = 5000;
+
+/**
+ * One page of pages, most recently updated first: every page (`label` and `q` null), those carrying a label, or
+ * those whose title holds `q`. Only what the reader may open: rows are read in batches until the page is full, so a
+ * page is not short because of what was dropped. `after` is the `(updated, id)` of the last row sent; `nextCursor`
+ * is null on the last page (after SCAN_MAX rows without filling the page it goes out as it is, with a cursor).
+ */
+export async function docsPage(
+  c: PoolClient,
+  p: Principal,
+  filter: { label?: string | null; q?: string | null },
+  size: number,
+  after: [string | null, string | null],
+): Promise<{ rows: DocRow[]; nextCursor: string | null }> {
+  const rows: (DocRow & { k: string })[] = [];
+  let [at, id] = after;
+  let scanned = 0;
+  const like = filter.q ? `%${filter.q.replace(/[\\%_]/g, "\\$&")}%` : null;
+  for (;;) {
+    const batch = (
+      await c.query<DocRow & { k: string }>(
+        `SELECT x.*, x.updated_at::text AS k FROM (${DOC_SELECT}) x
+          WHERE ($1::text IS NULL OR $1 = ANY(x.labels)) AND ($2::text IS NULL OR x.title ILIKE $2)
+            AND ($3::timestamptz IS NULL OR (x.updated_at, x.id) < ($3::timestamptz, $4))
+          ORDER BY x.updated_at DESC, x.id DESC LIMIT $5`,
+        [filter.label?.toLowerCase() ?? null, like, at, id, SCAN_BATCH],
+      )
+    ).rows;
+    scanned += batch.length;
+    for (const d of batch) {
+      if (!canReadDoc(p, d)) continue;
+      rows.push(d);
+      if (rows.length > size) break;
+    }
+    const last = batch.at(-1);
+    if (rows.length > size || batch.length < SCAN_BATCH || !last) break;
+    if (scanned >= SCAN_MAX) return { rows, nextCursor: encodeKeyCursor(last.k, last.id) };
+    [at, id] = [last.k, last.id];
+  }
+  const page = rows.slice(0, size);
+  const last = page.at(-1);
+  return { rows: page, nextCursor: rows.length > size && last ? encodeKeyCursor(last.k, last.id) : null };
 }
 
 // ---- comments (page comments, and inline ones quoting a passage) ----

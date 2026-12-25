@@ -1,6 +1,6 @@
 # The assistant in the workspace: retrieval, tools, @AI
 
-Built 2026-11-12. One assistant, three places: Hỏi đáp (`/app/ai/ask`), `@AI` in a chat channel, `@AI` in a task's
+One assistant, three places: Hỏi đáp (`/app/ai/ask`), `@AI` in a chat channel, `@AI` in a task's
 comments. It answers from the workspace's own data, read with the asker's access, and can change tasks, the calendar,
 pages and workflows after the person says yes on a card. Without an AI connection none of it shows (non-negotiable 1);
 with a model that takes no tools (the built-in one, small self-hosted ones) it still answers from a search, read-only.
@@ -13,7 +13,7 @@ web app `frontend/web/src/components/ai/*`, `components/chat/Conversation.tsx`, 
 
 ## Retrieval
 
-Postgres full-text search over **passages** (ADR 0013 stands: no vector store). Everything a company keeps is indexed
+Postgres full-text search over **passages** (no vector store, [why](decisions.md#search-in-postgres)). Everything a company keeps is indexed
 as overlapping passages of about a thousand characters (`PASSAGE_TARGET`), each with its parent's permissions: pages in full, tasks with
 their comments, meetings (agenda, minutes), calendar events, files whose text can be read (PDF, Word, Excel,
 PowerPoint, text), requests, chat messages, projects, people. The model writes the search queries itself
@@ -45,7 +45,7 @@ Rules that hold for every tool (`tools.ts executeTool`):
 3. Where no card can be shown (a regenerated answer, a workflow's AI step) the write tools are not offered.
 4. Names are resolved, never guessed: "Minh" with two Minhs comes back to the model as "ask which one". A module's
    refusal (not the organizer, the page changed meanwhile) comes back with its reason.
-5. Every call is in `ai_audit`; refusals also reach the audit trail (ADR 0025).
+5. Every call is in `ai_audit`; refusals also reach the audit trail ([audit-log.md](audit-log.md)).
 
 Outside tools (MCP) join the same loop; a name clash keeps the workspace's own tool.
 

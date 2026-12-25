@@ -18,7 +18,7 @@ takes the text field the person is typing in as the composer (a textarea, a rich
 a send-looking button next to it as the send button; Enter in the composer always counts. The safety net (warn, redact,
 block) runs on all of them the same way.
 
-How each entry was checked on 2026-11-11 (a page that opens without signing in was read in a headless browser; the
+How each entry is checked (a page that opens without signing in was read in a headless browser; the
 others sit behind a sign-in or a bot check and keep selectors from the sites' known markup):
 
 | Site | Hosts | Checked on the live page |
@@ -31,6 +31,7 @@ others sit behind a sign-in or a bot check and keep selectors from the sites' kn
 | Perplexity | www.perplexity.ai, perplexity.ai | Yes: the composer (a rich-text editor) |
 | DeepSeek | chat.deepseek.com | No (sign-in) |
 | Grok | grok.com | No (bot check) |
+| Grok inside X | x.com/i/grok (optional, best effort, see below) | No (sign-in): the selectors are from X's known markup and unverified |
 | Meta AI | www.meta.ai, meta.ai | Yes: the composer (a one-line input) and the Send button |
 | Poe | poe.com | No (sign-in) |
 | Qwen | chat.qwen.ai | Yes: the composer (`textarea.message-input-textarea`) |
@@ -44,7 +45,7 @@ others sit behind a sign-in or a bot check and keep selectors from the sites' kn
 "Checked" means the element was found on the page; sending a real prompt on a real account was not part of it.
 
 The notice, the options page, the safety-net panel and the feedback chip follow the browser's language
-(`_locales/en`, `vi`, `zh_CN`, `es`; English is the default).
+(`_locales/en` and `vi`; English is the default).
 
 - Install for everyone: Chrome/Edge enterprise policy `ExtensionInstallForcelist` (Google Admin console,
   Intune; see [enterprise-install.md](../../docs/extension/enterprise-install.md)), or load `frontend/browser-extension` unpacked for a pilot. `pnpm --filter @workaio/web ext:zip` builds
@@ -105,9 +106,60 @@ The answer is `{ accepted, captureResponses, sensitiveMode, keywords }`. A `403`
 Insights off: the extension drops what it queued, shows "not recording" and asks again later. A `link` event
 (`{ kind: "link", conversation, code, decline }`) is the answer to "Link this chat to T-157?".
 
+## Grok inside X (optional)
+
+x.com is a social network with a chat in one corner of it, so it is not among the extension's hosts. The entry in
+`sites.js` is marked `optional`, and nothing happens until the person ticks "Also record Grok inside X" on the
+options page:
+
+- `options.js` asks the browser for `https://x.com/i/grok*` (`optional_host_permissions`). Chrome keeps host
+  permissions per host, so what is granted, and what the prompt says, is x.com.
+- `background.js` (`syncOptionalSites`) registers `sites.js` + `content.js` with `chrome.scripting` for
+  `https://x.com/i/grok*` while the option is on and the permission is held; it runs on browser start, on install or
+  update, when the option changes and on `chrome.permissions.onRemoved`, and unregisters otherwise. Unticking the box
+  or pressing Disconnect removes the permission.
+- X changes page without reloading. `content.js` asks `active()` (option on and the address under `/i/grok`) at every
+  key press, click and send and when the address changes (Navigation API); when it is false the notice and any chip
+  are removed and nothing is read or sent. A prompt sent on Grok just before leaving is filed under the Grok address.
+  For a tab that opened elsewhere on X and then went to Grok, the worker injects the script on `chrome.tabs.onUpdated`
+  (the browser reports the address only for granted hosts).
+- `exclude` in the entry keeps X's message drawer, post box and search from ever being the composer.
+
+### Best effort, and what happens when X changes its page
+
+**Grok inside X is supported on a best-effort basis.** X needs a sign-in, so the selectors in `sites.js` were written
+from X's known markup and have never been checked on the live page; X also changes its markup without notice. The
+entry is marked `bestEffort`, and `content.js` does not take its selectors on trust there:
+
+- **The message box is not found** (nothing matches `input` outside the excluded areas for six seconds): the notice
+  turns orange and says "could not find the message box on this page". Nothing sent on that page is recorded or
+  checked, and the notice no longer says it is. It goes back to normal by itself when a box appears.
+- **The send button is not recognised**: a message is checked for sensitive data at **any** button next to the
+  message box, not only one that matches `send` or looks like "send". Under `block` the click is stopped, under
+  `redact` the masked text is put in the box for the person to send, under `warn` they are asked first. Enter in the
+  message box never depended on a selector.
+- **A message leaves some other way** (a control that is not a button, or one away from the box): the script sees
+  the box emptied without a send having passed through it, records the prompt afterwards, and the notice turns orange
+  with "a message here was sent without being checked". If that message held sensitive data it could not be stopped:
+  the person is told at once and the company gets a `warn` safety event (never a block or a redaction that did not
+  happen). This is the one way sensitive text can still get through on Grok inside X; the page says so when it does.
+
+What is not covered: text pasted and sent through X's other composers (they are excluded on purpose), and answers
+(`answer` is narrow; if it stops matching, answers are simply not read).
+
+**Reporting a break.** If the notice on `x.com/i/grok` is orange, or prompts sent there do not show up in Workaio ›
+Me › AI, tell your Workaio admin and open an issue at <https://github.com/hungga1711/workaio/issues> (the link in
+the orange notice goes there) with: the browser and its version, the extension's version, what the notice says, and
+whether you sent with Enter or with the button. No prompt text is needed. Until it is fixed, untick "Also record
+Grok inside X" to give the x.com permission back, or use grok.com, which is checked like the other sites.
+
 ## Test
 
 `pnpm --filter @workaio/web test:ext` loads this folder unpacked in headless Chromium against stand-in chat pages
 served at every host in the registry and a fake events endpoint (`frontend/web/e2e-extension/`): a prompt is recorded
 on Enter and on the send button on every host, block mode stops a card number on every site, and a capture made while
-a batch is being sent is not lost.
+a batch is being sent is not lost. `grok-x.spec.ts` covers Grok inside X on a stand-in single-page x.com: off by
+default, the options toggle (the browser's permission prompt is stubbed, headless Chromium cannot answer it), a send
+on `/i/grok`, and nothing on other X pages before or after an in-page navigation. Its last group gives the stand-in
+shapes the selectors do not match (no message box, a send button with an unknown label, a send control away from the
+box) and checks the three behaviours above. None of this proves X's real markup.

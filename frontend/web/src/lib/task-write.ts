@@ -3,7 +3,7 @@ import type { T } from "@/lib/i18n/core";
 /**
  * "AI viết giúp" on a task, the parts that need no model: the description template (Mẫu mô tả, for everyone, AI or
  * not) and how a proposal is merged. The AI side is components/work/TaskWritePanel.tsx; the API is
- * POST /api/ai/tasks/write (docs/architecture/task-ai-write.md).
+ * POST /api/ai/tasks/write (docs/architecture/task-ai-chat.md).
  */
 
 export const WRITE_MODES = ["draft", "improve", "shorter", "longer", "criteria", "checklist", "custom"] as const;

@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { objectKey, type ObjectStorage } from "@workaio/service-kit";
+import { decodeKeyCursor, encodeKeyCursor, objectKey, type ObjectStorage } from "@workaio/service-kit";
 import { newId, recordAudit, uploadRefusal, type Principal } from "@workaio/shared";
 import { activity, allowedAny } from "./common.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
@@ -107,57 +107,158 @@ async function starredSet(c: PoolClient, p: Principal) {
   return new Set((await c.query<{ item_id: string }>("SELECT item_id FROM drive_stars WHERE user_id = $1", [p.id])).rows.map((r) => r.item_id));
 }
 
+/** Rows of a folder (or of My Drive's top level) sent per request, and the most one request may ask for. */
+export const DRIVE_PAGE = 100;
+export const DRIVE_PAGE_MAX = 200;
+
+/** Rows read in one go while looking for a page's worth the reader may open, and how far such a search goes. */
+const SCAN_BATCH = 100;
+const SCAN_MAX = 5000;
+
 /**
- * A folder's contents (or My Drive, shared with me, recent, starred, trash), folders first, with the path
- * to it and the workspace's storage use.
+ * One page of a listing, folders first, then by name as Vietnamese sorts it, then id. `where` selects the listing
+ * over `params` ($1…); `trashed` picks the bin instead of live items. The cursor is the last row's
+ * `(kind, name, id)`.
+ *
+ * `keep` drops rows the reader may not open (a search over the whole drive): rows are then read in batches until the
+ * page is full, so a page is never short because of what was dropped. After SCAN_MAX rows without filling it the
+ * page goes out as it is, with a cursor: more may follow, and the next request carries on from there.
  */
-export async function listDrive(c: PoolClient, p: Principal, view: { folder?: string | undefined; section?: string | undefined; q?: string | undefined }) {
+async function folderPage(
+  c: PoolClient,
+  where: string,
+  params: unknown[],
+  cursor: string | undefined,
+  limit: number,
+  opts: { trashed?: boolean; keep?: (rows: DriveRow[]) => Promise<DriveRow[]> } = {},
+): Promise<{ rows: DriveRow[]; nextCursor: string | null }> {
+  const after = cursor ? decodeKeyCursor(cursor, 3) : null;
+  if (after && (typeof after[1] !== "string" || typeof after[2] !== "string" || (after[0] !== "folder" && after[0] !== "file"))) throw new Invalid("bad cursor");
+  const n = params.length;
+  const rows: DriveRow[] = [];
+  let scanned = 0;
+  let lastSeen: DriveRow | undefined;
+  scan: for (const kind of ["folder", "file"] as const) {
+    if (after && after[0] === "file" && kind === "folder") continue;
+    let from = after && after[0] === kind ? [after[1], after[2]] : null;
+    for (;;) {
+      const want = limit + 1 - rows.length;
+      const batch = opts.keep ? Math.max(want, SCAN_BATCH) : want;
+      const r = await c.query<DriveRow>(
+        `SELECT * FROM drive_items WHERE ${where} AND trashed_at IS ${opts.trashed ? "NOT NULL" : "NULL"} AND kind = $${n + 1}
+            ${from ? `AND (name COLLATE "vi-x-icu", id) > ($${n + 3} COLLATE "vi-x-icu", $${n + 4})` : ""}
+          ORDER BY name COLLATE "vi-x-icu", id LIMIT $${n + 2}`,
+        [...params, kind, batch, ...(from ?? [])],
+      );
+      const kept = new Set(opts.keep ? (await opts.keep(r.rows)).map((x) => x.id) : r.rows.map((x) => x.id));
+      for (const row of r.rows) {
+        scanned++;
+        lastSeen = row;
+        if (!kept.has(row.id)) continue;
+        rows.push(row);
+        if (rows.length > limit) break scan;
+      }
+      if (r.rows.length < batch) break;
+      if (scanned >= SCAN_MAX) return { rows, nextCursor: lastSeen ? encodeKeyCursor(lastSeen.kind, lastSeen.name, lastSeen.id) : null };
+      const last = r.rows.at(-1)!;
+      from = [last.name, last.id];
+    }
+  }
+  if (rows.length <= limit) return { rows, nextCursor: null };
+  const page = rows.slice(0, limit);
+  const last = page[limit - 1]!;
+  return { rows: page, nextCursor: encodeKeyCursor(last.kind, last.name, last.id) };
+}
+
+/** Files the "recent" view shows: the latest ones the reader may open. */
+const RECENT_FILES = 50;
+
+/**
+ * A folder's contents (or My Drive, a search, shared with me, recent, starred, the bin), folders first, with the
+ * path to it and the workspace's storage use. Every view but two comes a page at a time (`nextCursor`): "starred"
+ * is whole (a person's own stars), and "recent" is the latest RECENT_FILES files by design, with `truncated` when
+ * there are older ones.
+ */
+export async function listDrive(
+  c: PoolClient,
+  p: Principal,
+  view: { folder?: string | undefined; section?: string | undefined; q?: string | undefined; cursor?: string | undefined; limit?: number | undefined },
+) {
   const stars = await starredSet(c, p);
+  const limit = Math.min(Math.max(view.limit ?? DRIVE_PAGE, 1), DRIVE_PAGE_MAX);
+  let nextCursor: string | null = null;
+  let paged = true;
+  let truncated = false;
   let rows: DriveRow[] = [];
   let path: { id: string; name: string }[] = [];
   let canEdit = true;
   const q = view.q?.trim();
-  if (q) {
-    rows = (await c.query<DriveRow>("SELECT * FROM drive_items WHERE trashed_at IS NULL AND name ILIKE $1 ORDER BY updated_at DESC LIMIT 300", [`%${q}%`])).rows;
-    const readable = await readableSet(
+  const readable = async <R extends DriveRow>(found: R[]): Promise<R[]> => {
+    const ok = await readableSet(
       c,
       p,
-      rows.map((r) => r.id),
+      found.map((r) => r.id),
     );
-    rows = rows.filter((r) => readable.has(r.id));
+    return found.filter((r) => ok.has(r.id));
+  };
+  if (q) {
+    ({ rows, nextCursor } = await folderPage(c, "name ILIKE $1", [`%${q}%`], view.cursor, limit, { keep: readable }));
   } else if (view.folder) {
     const f = await getItem(c, p, view.folder);
     if (f.item.kind !== "folder") throw new Invalid("not a folder");
     canEdit = f.canEdit;
     path = (await chain(c, view.folder)).reverse().map((r) => ({ id: r.id, name: r.name }));
-    rows = (await c.query<DriveRow>("SELECT * FROM drive_items WHERE parent_id = $1 AND trashed_at IS NULL", [view.folder])).rows;
+    ({ rows, nextCursor } = await folderPage(c, "parent_id = $1", [view.folder], view.cursor, limit));
   } else if (view.section === "shared") {
-    rows = (
-      await c.query<DriveRow>(
-        `SELECT * FROM drive_items d WHERE trashed_at IS NULL AND owner_id <> $1 AND ($1 = ANY(shared_with) OR $1 = ANY(editors) OR visibility = 'workspace')
-           AND NOT EXISTS (SELECT 1 FROM drive_items pd WHERE pd.id = d.parent_id AND (pd.visibility = 'workspace' OR $1 = ANY(pd.shared_with) OR $1 = ANY(pd.editors)))
-         ORDER BY updated_at DESC LIMIT 300`,
-        [p.id],
-      )
-    ).rows.filter((r) => r.visibility !== "workspace" || allowedAny(p, "file.read", [{}]));
-  } else if (view.section === "recent") {
-    rows = (await c.query<DriveRow>("SELECT * FROM drive_items WHERE kind = 'file' AND trashed_at IS NULL ORDER BY updated_at DESC LIMIT 200")).rows;
-    const readable = await readableSet(
+    // What was shared with me, or with everyone when I may read the company's files; an item inside a folder that
+    // is itself shared is reached through that folder.
+    ({ rows, nextCursor } = await folderPage(
       c,
-      p,
-      rows.map((r) => r.id),
-    );
-    rows = rows.filter((r) => readable.has(r.id)).slice(0, 50);
+      `owner_id <> $1 AND ($1 = ANY(shared_with) OR $1 = ANY(editors) OR (visibility = 'workspace' AND $2))
+         AND NOT EXISTS (SELECT 1 FROM drive_items pd WHERE pd.id = drive_items.parent_id AND (pd.visibility = 'workspace' OR $1 = ANY(pd.shared_with) OR $1 = ANY(pd.editors)))`,
+      [p.id, allowedAny(p, "file.read", [{}])],
+      view.cursor,
+      limit,
+    ));
+  } else if (view.section === "recent") {
+    paged = false;
+    let before: [string, string] | null = null;
+    let scanned = 0;
+    for (;;) {
+      const batch: (DriveRow & { k: string })[] = (
+        await c.query<DriveRow & { k: string }>(
+          `SELECT *, updated_at::text AS k FROM drive_items WHERE kind = 'file' AND trashed_at IS NULL
+            AND ($1::timestamptz IS NULL OR (updated_at, id) < ($1::timestamptz, $2))
+          ORDER BY updated_at DESC, id DESC LIMIT $3`,
+          [before?.[0] ?? null, before?.[1] ?? null, SCAN_BATCH],
+        )
+      ).rows;
+      rows.push(...(await readable(batch)));
+      scanned += batch.length;
+      const last = batch.at(-1);
+      if (rows.length > RECENT_FILES || batch.length < SCAN_BATCH || !last) break;
+      // Still short after a long look: older files may exist, so say the list is not all of them.
+      if (scanned >= SCAN_MAX) {
+        truncated = true;
+        break;
+      }
+      before = [last.k, last.id];
+    }
+    if (rows.length > RECENT_FILES) {
+      rows = rows.slice(0, RECENT_FILES);
+      truncated = true;
+    }
   } else if (view.section === "starred") {
+    paged = false;
     rows = (await c.query<DriveRow>("SELECT d.* FROM drive_items d JOIN drive_stars s ON s.item_id = d.id AND s.user_id = $1 WHERE d.trashed_at IS NULL", [p.id])).rows;
   } else if (view.section === "trash") {
-    rows = (await c.query<DriveRow>("SELECT * FROM drive_items WHERE owner_id = $1 AND trashed_at IS NOT NULL ORDER BY trashed_at DESC LIMIT 300", [p.id])).rows;
+    ({ rows, nextCursor } = await folderPage(c, "owner_id = $1", [p.id], view.cursor, limit, { trashed: true }));
   } else {
-    rows = (await c.query<DriveRow>("SELECT * FROM drive_items WHERE owner_id = $1 AND parent_id IS NULL AND trashed_at IS NULL", [p.id])).rows;
+    ({ rows, nextCursor } = await folderPage(c, "owner_id = $1 AND parent_id IS NULL", [p.id], view.cursor, limit));
   }
-  rows.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, "vi") : a.kind === "folder" ? -1 : 1));
+  if (!paged) rows.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, "vi") : a.kind === "folder" ? -1 : 1));
   const used = (await c.query<{ n: string }>("SELECT coalesce(sum(size), 0)::bigint AS n FROM drive_items WHERE kind = 'file'")).rows[0]!.n;
-  return { items: rows.map((r) => dto(r, stars.has(r.id))), path, canEdit, usedBytes: Number(used) };
+  return { items: rows.map((r) => dto(r, stars.has(r.id))), path, canEdit, usedBytes: Number(used), nextCursor, truncated };
 }
 
 export async function createFolder(c: PoolClient, p: Principal, name: string, parentId: string | null) {
@@ -224,7 +325,8 @@ export async function finishDriveUpload(c: PoolClient, p: Principal, itemId: str
   await c.query("UPDATE drive_items SET trashed_at = NULL, updated_at = now() WHERE id = $1", [itemId]);
   await activity(c, "drive", itemId, "uploaded", { name: it.name, size: Number(it.size) });
   await reindexUnder(c, itemId);
-  return { ok: true };
+  // The row as its folder now lists it, so the screen can add it without reading the folder again.
+  return { ok: true, item: dto({ ...it, trashed_at: null, updated_at: new Date() }) };
 }
 
 export async function updateItem(

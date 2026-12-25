@@ -65,7 +65,7 @@ beforeAll(async () => {
     ["work", "../../migrations/work"],
     ["ai", "../../migrations/ai"],
   ] as const) {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
+    await migrate(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, fileURLToPath(new URL(dir, import.meta.url)), db);
   }
   const iDeps = identityDeps();
   const idApp = await createIdentityApp(iDeps);
@@ -86,7 +86,7 @@ beforeAll(async () => {
   const empA = await call("identity", ownerA, "POST", "/members/invite", { email: `ai-emp-${run}@example.com`, displayName: "Lan Employee", password: "Passw0rd!dev" });
   employeeA = await identity.request("POST", "/internal/resolve", { userId: empA.body.userId });
   // Members chat knows about: normally from identity.member.joined events, which no consumer runs here.
-  const chatOwner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
+  const chatOwner = new pg.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}?options=-c%20search_path%3Dchat`);
   await chatOwner.connect();
   for (const u of [ownerA.id, employeeA.id]) await chatOwner.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [u]);
   await chatOwner.end();
@@ -96,7 +96,7 @@ beforeAll(async () => {
   chatClose = () => chat.app.close();
   hostInProcess("chat", chat.app);
   const employee = await createEmployeeApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 }),
     internalSecret: SECRET,
   });
   await employee.listen(0);
@@ -105,7 +105,7 @@ beforeAll(async () => {
   url.employee = await urlOf(employee);
 
   const work = await createWorkApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 }),
     storage: new S3Storage({
       endpoint: "http://localhost:8333",
       region: "auto",
@@ -496,7 +496,11 @@ describe("AI features", () => {
   });
 
   it("answers leave questions from real leave data the asker may see (who is out, my balance)", async () => {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
+    await migrate(
+      `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+      fileURLToPath(new URL("../../migrations/employee", import.meta.url)),
+      "employee",
+    );
     const seen: string[] = [];
     scripted.reset((req, turn) => {
       if (turn > 0) seen.push(JSON.stringify(req.messages));

@@ -5,6 +5,7 @@ import { logger } from "@workaio/service-kit";
 import { MUTE_GROUPS } from "./digest.js";
 import { isMsg, msg, renderMsg, textsFor, type Msg, type Texts } from "./texts.js";
 import { groupKeyOf } from "./notifications.js";
+import { eraseMember } from "./erasure.js";
 
 /**
  * Builds the Home read model from domain events:
@@ -319,6 +320,26 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
         });
       }
       return;
+    case "work.run.finished.v1": {
+      // A notice about this run being stopped by a rule is over once the run ends again (run again and done, or
+      // failed for another reason; stopped once more, a new notice follows below).
+      const ref = `blocked:${p.runId}`;
+      await settleActionNotes(c, ref);
+      // The data safety net refused what an AI step would send (work/workflows.ts): nobody was watching, so whoever
+      // started the run and the assignee are told what was stopped and why, with the run to open.
+      if (p.status !== "failed" || !p.blocked) return;
+      for (const userId of new Set<string>((p.recipientIds as string[] | undefined) ?? [])) {
+        await notify(c, e, userId, {
+          grp: "action",
+          kind: "task.agent_blocked",
+          title: msg("agentBlocked", p.code, String(p.blocked.step ?? "")),
+          body: msg("agentBlockedBody", String(p.workflowName ?? ""), (p.blocked.kinds as string[] | undefined) ?? []),
+          url: `/app/chat/ask/${p.runId}`,
+          refId: ref,
+        });
+      }
+      return;
+    }
     case "work.run.decided.v1":
       // Approved, sent back or stopped, by anyone: it no longer waits for the others, and a push not sent yet is dropped.
       await settleActionNotes(c, p.waitId);
@@ -471,7 +492,8 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
         });
         // A recurring series is announced once, by its first meeting; the rest only land in Today and the calendar.
         const laterInSeries = typeof p.seriesIndex === "number" && p.seriesIndex > 0 && !p.rescheduled;
-        if (userId !== p.organizerId && !laterInSeries)
+        // A hand-over (offboarding) changes the organiser only: nobody is invited again.
+        if (userId !== p.organizerId && !laterInSeries && !p.handedOver)
           await notify(c, e, userId, {
             grp: "update",
             kind: p.rescheduled ? "meeting.updated" : "meeting.invited",
@@ -640,6 +662,43 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
       }
       return;
     }
+    case "work.whiteboard.commented.v1": {
+      // The board's owner and the thread's people get one unread line per board for a burst of comments; people
+      // @mentioned get an action item (the title withheld, as on a task: they may not be able to open the board).
+      const url = `/app/work/whiteboards/${p.whiteboardId}?comment=${p.threadId}`;
+      const mentioned = new Set<string>((p.mentions as string[] | undefined) ?? []);
+      for (const userId of new Set((p.notify as string[] | undefined) ?? [])) {
+        if (userId === p.authorId || mentioned.has(userId)) continue;
+        const recent = await c.query(
+          "SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'whiteboard.commented' AND ref_id = $2 AND read_at IS NULL AND created_at > now() - interval '10 minutes'",
+          [userId, p.whiteboardId],
+        );
+        if (recent.rowCount) continue;
+        await notify(c, e, userId, { grp: "update", kind: "whiteboard.commented", title: msg("wbCommented", p.title), url, refId: p.whiteboardId, params: { title: p.title } });
+      }
+      for (const userId of mentioned) {
+        if (userId === p.authorId) continue;
+        await notify(c, e, userId, { grp: "action", kind: "whiteboard.mention", title: msg("wbMention", p.code), url, refId: p.commentId, params: { code: p.code } });
+      }
+      return;
+    }
+    case "work.whiteboard.comment_changed.v1":
+      // A deleted comment takes the "you were mentioned" it raised with it.
+      if (p.change === "deleted") await c.query("DELETE FROM notifications WHERE kind = 'whiteboard.mention' AND ref_id = $1", [p.commentId]);
+      // An edit that brings someone into the comment tells them, as a mention in a new comment does.
+      if (p.change === "edited" && p.code)
+        for (const userId of new Set((p.mentions as string[] | undefined) ?? [])) {
+          if (userId === p.authorId) continue;
+          await notify(c, e, userId, {
+            grp: "action",
+            kind: "whiteboard.mention",
+            title: msg("wbMention", p.code),
+            url: `/app/work/whiteboards/${p.whiteboardId}?comment=${p.threadId ?? p.commentId}`,
+            refId: p.commentId,
+            params: { code: p.code },
+          });
+        }
+      return;
     case "ai.agent.run.completed.v1":
       await record(c, e, p.askerId, {
         key: `agent:${e.eventId}`,
@@ -655,6 +714,33 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
         // The language stays empty here: texts follow the workspace's until the person picks one in the app.
         await c.query(`INSERT INTO user_prefs (user_id, email) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email`, [p.userId, p.email]);
       }
+      return;
+    case "identity.member.signed_in_new_device.v1":
+      // Security notices cannot be muted (no mute group lists the kind); refId dedups a replayed event.
+      if (await told(c, p.userId, "security.new_device", e.eventId)) return;
+      await notify(c, e, p.userId, {
+        grp: "update",
+        kind: "security.new_device",
+        title: msg("newDevice", p.browser ?? null, p.os ?? null),
+        body: msg("newDeviceBody", p.ip ?? null, !!p.localNetwork),
+        url: "/app/me?tab=security",
+        refId: e.eventId,
+      });
+      return;
+    case "identity.member.erased.v1":
+      await eraseMember(c, p.userId);
+      return;
+    case "identity.member.passkey_added.v1":
+      // A passkey signs in without the password: the person hears about every one added, their own included.
+      if (await told(c, p.userId, "security.passkey_added", p.passkeyId)) return;
+      await notify(c, e, p.userId, {
+        grp: "update",
+        kind: "security.passkey_added",
+        title: msg("passkeyAdded", p.name),
+        body: msg("passkeyAddedBody"),
+        url: "/app/me?tab=security",
+        refId: p.passkeyId,
+      });
       return;
     case "work.event.cancelled.v1":
       await c.query("UPDATE home_items SET resolved_at = now() WHERE kind = 'meeting' AND ref_id = $1", [p.eventId]);
@@ -675,6 +761,7 @@ export const HOME_TOPICS = [
   "workspace.employee.leave",
   "workspace.work.decision",
   "workspace.work.document",
+  "workspace.work.whiteboard",
   "workspace.ai.agent",
   "workspace.identity.member",
   "workspace.ai.activity",

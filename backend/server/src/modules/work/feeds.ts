@@ -67,7 +67,11 @@ const FEED_TEXT = {
   en: { open: "Open in workspace (agenda, minutes, video room)" },
 } as const;
 
-/** The person's meetings from a month ago to six months ahead (not the ones they declined). */
+/**
+ * The person's meetings from a month ago to six months ahead (not the ones they declined). All of them: a calendar
+ * app shows what the feed holds and nothing else, so the feed is never cut. The set is one person's seven months,
+ * read through event_attendees_user_idx.
+ */
 export async function feedIcs(c: PoolClient, userId: string, appUrl: string): Promise<string> {
   const rows = (
     await c.query<{ id: string; title: string; starts_at: Date; ends_at: Date; location: string | null; updated_at: Date | null; agenda: string | null }>(
@@ -75,7 +79,7 @@ export async function feedIcs(c: PoolClient, userId: string, appUrl: string): Pr
          FROM calendar_events e JOIN event_attendees a ON a.event_id = e.id
         WHERE a.user_id = $1 AND a.response IS DISTINCT FROM 'declined'
           AND e.starts_at > now() - interval '30 days' AND e.starts_at < now() + interval '180 days'
-        ORDER BY e.starts_at LIMIT 1000`,
+        ORDER BY e.starts_at, e.id`,
       [userId],
     )
   ).rows;

@@ -5,7 +5,8 @@ import { useDraft, useLeaveWarning } from "@/lib/draft";
 import { REACTION_SET, ReactionArt } from "./ReactionArt";
 import { transferFiles } from "@/lib/transfer-files";
 import { useEffect, useRef, useState } from "react";
-import { Avatar } from "@/lib/people";
+import { Avatar, useDirectory } from "@/lib/people";
+import { usePeopleSearch } from "@/lib/people-search";
 import { btnPrimary, btnSm, cx, menuItem, popover } from "@/lib/ui";
 import { useT } from "@/lib/i18n/client";
 import { api } from "@/lib/client";
@@ -65,6 +66,7 @@ export function Composer({
   label: labelProp,
   placeholder,
   candidates,
+  searchPeople,
   onSubmit,
   onTyping,
   autoFocus,
@@ -81,6 +83,11 @@ export function Composer({
   label?: string;
   placeholder: string;
   candidates: MentionCandidate[];
+  /**
+   * Anyone in the workspace can be mentioned here (a thread, a comment), not only `candidates`: in a workspace larger
+   * than the directory's first page, "@name" also asks the server.
+   */
+  searchPeople?: boolean;
   onSubmit: (body: string, attachments: Attachment[]) => void;
   onTyping?: () => void;
   autoFocus?: boolean;
@@ -219,10 +226,16 @@ export function Composer({
     return () => window.removeEventListener(COMPOSE_EVENT, on);
   }, [id]);
 
-  const matches =
-    query === null
-      ? []
-      : candidates.filter((c) => c.name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(query.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""))).slice(0, 6);
+  const me = useDirectory().me;
+  const searched = usePeopleSearch(query ?? "", { enabled: !!searchPeople && !!query });
+  const local =
+    query === null ? [] : candidates.filter((c) => c.name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(query.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")));
+  const matches = [
+    ...local,
+    ...(query
+      ? searched.people.filter((p) => p.userId !== me && !candidates.some((c) => c.id === p.userId)).map((p): MentionCandidate => ({ id: p.userId, name: p.displayName }))
+      : []),
+  ].slice(0, 6);
   const [taskQuery, setTaskQuery] = useState<string | null>(null);
   const tasks = useTaskSuggestions(taskQuery);
   const listLength = matches.length || tasks.length;

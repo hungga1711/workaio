@@ -43,7 +43,11 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
+  await migrate(
+    process.env.OWNER_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/identity", import.meta.url)),
+    "identity",
+  );
   app = await createIdentityApp(deps);
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");

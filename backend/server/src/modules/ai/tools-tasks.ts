@@ -524,7 +524,7 @@ const WRITE: Write[] = [
         });
         const manager = await person(ctx, input.manager ?? "me");
         const start = new Date(input.startDate).getTime();
-        const loc: Loc = ctx.loc ?? (en(ctx) ? "en" : "vi");
+        const loc: Loc = en(ctx) ? "en" : "vi";
         const name = hire?.displayName ?? input.newHire;
         const parent = await work<{ id: string; code: string; title: string }>(ctx, "POST", "/tasks", {
           title: L(loc, { en: `Onboarding: ${name}`, vi: `Onboarding: ${name}` }),

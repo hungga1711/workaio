@@ -215,8 +215,6 @@ describe("weekly report", () => {
     const first = reportEmail(report, "en", "https://wx.example", true);
     expect(first.subject).toBe("Your company's first AI report");
     expect(first.text).toContain("7 days after setup");
-    expect(reportEmail(report, "es", "https://wx.example").text).toContain("Tres cosas");
-    expect(reportEmail(report, "zh", "https://wx.example").text).toContain("打开报告");
     // 40 conversations is enough to show numbers; a quiet week says there is too little to compare.
     expect(first.text).not.toContain("Not enough data yet");
     const quiet = reportEmail({ ...report, totals: { ...report.totals, conversations: 3 } }, "en", "https://wx.example");
@@ -236,8 +234,8 @@ describe("weekly report", () => {
   });
 
   it("emails in the person's language, else the workspace's, else English", () => {
-    expect(mailLang("es", "vi")).toBe("es");
-    expect(mailLang(undefined, "zh")).toBe("zh");
+    expect(mailLang("vi", "en")).toBe("vi");
+    expect(mailLang(undefined, "vi")).toBe("vi");
     expect(mailLang("fr", null)).toBe("en");
   });
 });

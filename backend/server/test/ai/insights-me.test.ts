@@ -57,7 +57,7 @@ beforeAll(async () => {
     ["employee", "../../migrations/employee"],
     ["ai", "../../migrations/ai"],
   ] as const) {
-    await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL(dir, import.meta.url)), db);
+    await migrate(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, fileURLToPath(new URL(dir, import.meta.url)), db);
   }
   const iDeps = identityDeps();
   const idApp = await createIdentityApp(iDeps);
@@ -77,14 +77,14 @@ beforeAll(async () => {
   staff = await identity.request("POST", "/internal/resolve", { userId: emp.body.userId });
 
   const employee = await createEmployeeApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 3 }),
+    pool: new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 3 }),
     internalSecret: SECRET,
   });
   await employee.listen(0);
   apps.push(employee);
   url.employee = await urlOf(employee);
   const work = await createWorkApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 3 }),
+    pool: new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 3 }),
     storage: new S3Storage({
       endpoint: "http://localhost:8333",
       region: "auto",
@@ -235,5 +235,33 @@ describe("AI Insights for the person", () => {
     expect(await tx(async (c) => (await c.query("SELECT 1 FROM ai_conversations WHERE user_id = $1", [staff.id])).rowCount)).toBe(0);
     const me = (await call("ai", staff, "GET", "/oversight/me")).body.insights;
     expect(me.erasure[0]).toMatchObject({ id: req1.id, status: "done" });
+  });
+
+  it("the admin's AI lists say when they show a part: every open erasure request, the latest handled ones, the latest imports", async () => {
+    await tx(async (c) => {
+      await c.query("DELETE FROM ai_erasure_requests");
+      await c.query(
+        "INSERT INTO ai_erasure_requests (id, user_id, status, requested_at) SELECT 'open-' || i, 'u' || i, 'open', now() - i * interval '1 hour' FROM generate_series(1, 60) i",
+      );
+      await c.query(
+        "INSERT INTO ai_erasure_requests (id, user_id, status, requested_at, handled_at) SELECT 'done-' || i, 'v' || i, 'done', now() - i * interval '1 day', now() FROM generate_series(1, 51) i",
+      );
+      await c.query("INSERT INTO ai_imports (id, imported_by, format, at) SELECT 'imp-' || i, $1, 'csv', now() - i * interval '1 hour' FROM generate_series(1, 21) i", [owner.id]);
+    });
+    const erasure = (await call("ai", owner, "GET", "/oversight/erasure-requests")).body;
+    // No open request is hidden behind a row count; the handled ones are the latest 50, and the answer says so.
+    expect(erasure.requests.filter((r: { status: string }) => r.status === "open")).toHaveLength(60);
+    expect(erasure.requests.filter((r: { status: string }) => r.status === "done")).toHaveLength(50);
+    expect(erasure.requests.slice(0, 60).every((r: { status: string }) => r.status === "open")).toBe(true);
+    expect(erasure.truncated).toBe(true);
+    const imports = (await call("ai", owner, "GET", "/insights/imports")).body;
+    expect(imports.imports).toHaveLength(20);
+    expect(imports.truncated).toBe(true);
+    await tx((c) => c.query("DELETE FROM ai_imports WHERE id = 'imp-21'"));
+    expect((await call("ai", owner, "GET", "/insights/imports")).body).toMatchObject({ truncated: false });
+    const mine = (await call("ai", owner, "GET", "/oversight/me")).body;
+    expect(mine.insights.conversationsTruncated).toBe(false);
+    const library = (await call("ai", owner, "GET", "/insights/library")).body;
+    expect(library.truncated).toBe(false);
   });
 });

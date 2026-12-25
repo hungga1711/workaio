@@ -133,8 +133,15 @@ export const RUN_TONE: Record<RunStatus, string> = {
   cancelled: "bg-hover text-ink-2",
 };
 
-export function RunStatusChip({ status }: { status: RunStatus }) {
+/** `blocked`: a failed run that a rule stopped (the data safety net) reads as that, not as an error. */
+export function RunStatusChip({ status, blocked }: { status: RunStatus; blocked?: { by: string } | null | undefined }) {
   const t = useT();
+  if (status === "failed" && blocked?.by === "safety")
+    return (
+      <span className="bg-warn-wash text-warn inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium">
+        {t("workflows.status.blocked_safety")}
+      </span>
+    );
   return (
     <span className={cx("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium", RUN_TONE[status])}>
       {status === "running" ? <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" /> : null}

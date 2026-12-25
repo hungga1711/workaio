@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -62,6 +63,9 @@ interface Inbox {
   groups?: Group[];
   badge: number;
   fetchedAt: string;
+  /** The inbox is the latest `limit` notices: true when there are older ones. */
+  truncated?: boolean;
+  limit?: number;
 }
 /**
  * One row: identical notifications of a day (same kind, title and text) are said once, with how many there were; a
@@ -81,6 +85,8 @@ const CACHE_KEY = "wos_inbox_cache";
 const ICON: Record<string, (p: { className?: string }) => React.ReactNode> = {
   mention: AtIcon,
   "task.mention": AtIcon,
+  "whiteboard.mention": AtIcon,
+  "whiteboard.commented": ChatIcon,
   "task.assigned": CheckCircleIcon,
   "task.completed": CheckCircleIcon,
   "task.commented": ChatIcon,
@@ -89,6 +95,8 @@ const ICON: Record<string, (p: { className?: string }) => React.ReactNode> = {
   "task.agent_ask": BotIcon,
   // An agent's result waiting for this person's approval (same conversation).
   "task.agent_approval": ApprovalIcon,
+  // A workflow's AI step the company's data safety rule stopped (opens the run).
+  "task.agent_blocked": BotIcon,
   reminder: ClockIcon,
   "doc.updated": FileIcon,
   "doc.commented": ChatIcon,
@@ -106,6 +114,9 @@ const ICON: Record<string, (p: { className?: string }) => React.ReactNode> = {
   "decision.decided": FlagIcon,
   "announcement.published": MegaphoneIcon,
   "ai.flagged": ShieldIcon,
+  // A sign-in from a device the account had not used before (opens Me › Security).
+  "security.new_device": ShieldIcon,
+  "security.passkey_added": ShieldIcon,
   "ai.policy": ShieldIcon,
   "ai.extension": BotIcon,
   "ai.quota": BotIcon,
@@ -281,6 +292,8 @@ export default function NotificationPanel({ onClose, onBadge }: { onClose: () =>
         return g.actorIds.length ? t("inbox.group.docCommented", { who: who(g.actorIds), title }) : t("inbox.group.docComments", { count, title });
       case "task.mention":
         return t("inbox.group.taskMentions", { count, code });
+      case "whiteboard.commented":
+        return g.actorIds.length ? t("inbox.group.wbCommented", { who: who(g.actorIds), title }) : t("inbox.group.wbComments", { count, title });
       case "mention":
         return g.params.channel ? t("inbox.group.mentions", { count, channel: String(g.params.channel) }) : t("inbox.group.mentionsDm", { count });
       default:
@@ -532,6 +545,7 @@ export default function NotificationPanel({ onClose, onBadge }: { onClose: () =>
                     </section>
                   ))
                 )}
+                <CutNote cut={data.truncated} count={data.limit ?? 100} className="px-5 py-3" />
               </>
             ) : null}
           </div>

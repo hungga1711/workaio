@@ -27,6 +27,11 @@ scripts/               build-time checks (bundle budget)
 - **Client components:** `api<T>("<module>/<path>", { method, body })` from `src/lib/client.ts`
   (same-origin `/api/proxy`, CSRF header, request id). Refresh server data with `router.refresh()`.
 - Start independent requests together (`Promise.all`); never waterfall a page.
+- A task saved in the peek does not refresh the page behind it: it calls `taskChanged()` (`components/work/taskChanges.ts`)
+  and the list or board underneath patches that row (`useTaskChanged`); the page is read again once, when the peek closes.
+- Working days come from the company's work week, never from "Saturday and Sunday": `lib/work-week.ts`
+  (`isWorkingDay`, `nextWorkingDay`, `workWeekLabel`) with `useWorkWeek()` (client) or `workWeek()` (server,
+  `lib/work-week-server.ts`).
 
 ## UI rules
 
@@ -35,9 +40,8 @@ scripts/               build-time checks (bundle budget)
 - Shared primitives: `src/lib/ui.ts` (`btn`, `btnPrimary`, `input`, `list`, `row`…), `src/components/ui/*`
   (`Modal`, `Drawer`, `Field`, `PageHead`, `Empty`).
 - Text: `useT()` (client) / `await getT()` (server) with keys in `src/lib/i18n/messages/en.ts` (the source catalog;
-  its keys are the type) and translations in `vi.ts`, `zh.ts`, `es.ts` (partial: a missing key reads in English;
-  `catalogs.test.ts` rejects keys English lacks and changed `{placeholders}`). Plurals use `_one`/`_other` (Spanish may
-  add `_many`). Dates, numbers and money via `useFormat()` / `formatMoney` with the locale, never a hard-coded Intl tag.
+  its keys are the type) and the Vietnamese translation in `vi.ts` (partial: a missing key reads in English;
+  `catalogs.test.ts` rejects keys English lacks and changed `{placeholders}`). Plurals use `_one`/`_other`. Dates, numbers and money via `useFormat()` / `formatMoney` with the locale, never a hard-coded Intl tag.
 - Accessibility: real buttons/links, labels on inputs, `aria-*` on custom controls; e2e `a11y.spec.ts` runs axe.
 - Four things that broke other screens, each caught by `node tooling/live-demo/check.mjs` (run it after a UI change):
   - A `grid` holding a line that must not wrap (`truncate`, a title) needs `grid-cols-[minmax(0,1fr)]`: its default

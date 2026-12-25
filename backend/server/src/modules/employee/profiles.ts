@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { asKnown, type EventEnvelope } from "@workaio/contracts";
 import { projectWorkspaceTimeZone } from "@workaio/shared";
+import { eraseMember } from "./erasure.js";
 
 // The platform topic carries the workspace's time zone (workspace_settings), handled here too.
 export const PROFILE_TOPICS = ["workspace.identity.member", "workspace.platform.workspace"];
@@ -16,6 +17,10 @@ export async function ensureProfile(event: EventEnvelope, c: PoolClient): Promis
   const e = asKnown(event);
   if (e?.eventType === "identity.member.disabled.v1" || e?.eventType === "identity.member.enabled.v1") {
     await c.query("UPDATE employees SET active = $2 WHERE user_id = $1", [e.payload.userId, e.eventType === "identity.member.enabled.v1"]);
+    return;
+  }
+  if (e?.eventType === "identity.member.erased.v1") {
+    await eraseMember(c, e.payload.userId);
     return;
   }
   // The person changed their full name in Của tôi › Hồ sơ: the profile's copy follows.

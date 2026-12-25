@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -91,10 +92,18 @@ const sticky = (id: string, text: string, version = 1, x = 0, y = 0) => [
 const scene = (elements: unknown[]) => ({ elements, appState: { viewBackgroundColor: "#ffffff" }, files: {} });
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  // The suite's own installation when one is named (TEST_DATABASE, vitest.config.ts), else the shared test one.
+  await migrate(
+    process.env.MIGRATE_DATABASE_URL ?? `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   await resetTestDatabase();
   await storage.ensureBucket();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 10 });
+  pool = new pg.Pool({
+    connectionString: process.env.WORK_DATABASE_URL ?? `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    max: 10,
+  });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
@@ -323,6 +332,201 @@ describe("whiteboards", () => {
     expect(saved.status).toBe(200);
     expect((await call(minh, "GET", `/whiteboards/${b.id}`)).body.scene.files).toEqual({ f1: { id: "f1", mimeType: "image/png", fileId: up.body.fileId } });
   });
+  it("brings the images of pasted elements along: the board's own copy, or a copy from a board the caller can open", async () => {
+    const upload = async (who: Principal, boardId: string, bytes: Uint8Array<ArrayBuffer>) => {
+      const up = await call(who, "POST", "/files/uploads", { name: "a.png", contentType: "image/png", size: bytes.length, attachTo: { type: "whiteboard", id: boardId } });
+      expect((await fetch(up.body.uploadUrl, { method: "PUT", headers: { "content-type": "image/png" }, body: bytes })).ok).toBe(true);
+      expect((await call(who, "POST", `/files/${up.body.fileId}/confirm`)).status).toBe(201);
+      return up.body.fileId as string;
+    };
+    const withImage = async (who: Principal, boardId: string, imageId: string, fileId: string) =>
+      call(who, "PUT", `/whiteboards/${boardId}/scene`, {
+        baseVersion: 1,
+        scene: { elements: [el(`img-${imageId}`, 1, { type: "image", fileId: imageId })], files: { [imageId]: { id: imageId, mimeType: "image/png", fileId } } },
+      });
+    const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+    const secretBytes = new Uint8Array([9, 9, 9, 9]);
+    // The editor names an image by the SHA-1 of its bytes; the server checks that against what it stored.
+    const sha1 = (b: Uint8Array) => createHash("sha1").update(b).digest("hex");
+    const hashA = sha1(bytes);
+    const hashSecret = sha1(secretBytes);
+    // The source: Minh's board, open to everyone, with one image; a private board of his with another.
+    const src = (await call(minh, "POST", "/whiteboards", { title: "Nguồn" })).body;
+    const srcFile = await upload(minh, src.id, bytes);
+    expect((await withImage(minh, src.id, hashA, srcFile)).status).toBe(200);
+    const secret = (await call(minh, "POST", "/whiteboards", { title: "Kín", visibility: "private" })).body;
+    const secretFile = await upload(minh, secret.id, secretBytes);
+    expect((await withImage(minh, secret.id, hashSecret, secretFile)).status).toBe(200);
+
+    // Lan pastes onto her own private board: hashA is copied from the board she can open, hashSecret and an unknown
+    // id are not found anywhere she can read.
+    const dst = (await call(lan, "POST", "/whiteboards", { title: "Đích", visibility: "private" })).body;
+    const got = await call(lan, "POST", `/whiteboards/${dst.id}/images`, { ids: [hashA, hashSecret, "nowhere"] });
+    expect(got.status).toBe(200);
+    expect(got.body.missing.sort()).toEqual([hashSecret, "nowhere"]);
+    expect(got.body.files).toHaveLength(1);
+    const copy = got.body.files[0] as { id: string; mimeType: string; fileId: string };
+    expect(copy).toMatchObject({ id: hashA, mimeType: "image/png" });
+    expect(copy.fileId).not.toBe(srcFile);
+    // The copy belongs to Lan's board: she reads it, Minh (who cannot open her board) does not; the bytes are the same.
+    const dl = await call(lan, "GET", `/files/${copy.fileId}/download`);
+    expect(dl.status).toBe(200);
+    expect(new Uint8Array(await (await fetch(dl.body.url)).arrayBuffer())).toEqual(bytes);
+    expect((await call(minh, "GET", `/files/${copy.fileId}/download`)).status).toBe(404);
+    const row = await db(async (c) => (await c.query("SELECT attached_type, attached_id, owner_id, status, size::int AS size FROM files WHERE id = $1", [copy.fileId])).rows[0]);
+    expect(row).toEqual({ attached_type: "whiteboard", attached_id: dst.id, owner_id: "lan", status: "active", size: bytes.length });
+
+    // Once the scene names it, asking again hands back the same file: nothing is stored twice.
+    expect((await withImage(lan, dst.id, hashA, copy.fileId)).status).toBe(200);
+    const again = await call(lan, "POST", `/whiteboards/${dst.id}/images`, { ids: [hashA] });
+    expect(again.body).toEqual({ files: [{ id: hashA, mimeType: "image/png", fileId: copy.fileId }], missing: [] });
+    expect(await db(async (c) => (await c.query("SELECT count(*)::int AS n FROM files WHERE attached_id = $1 AND status = 'active'", [dst.id])).rows[0].n)).toBe(1);
+
+    // A scene that names a file of a board its author cannot open gives nothing away: only files attached to the
+    // very board whose scene names them are copied.
+    const trap = (await call(huy, "POST", "/whiteboards", { title: "Bẫy" })).body;
+    expect((await withImage(huy, trap.id, "hashStolen", secretFile)).status).toBe(200);
+    const mine = (await call(huy, "POST", "/whiteboards", { title: "Của Huy" })).body;
+    expect((await call(huy, "POST", `/whiteboards/${mine.id}/images`, { ids: ["hashStolen", hashSecret] })).body).toEqual({ files: [], missing: ["hashStolen", hashSecret] });
+
+    // A board that files other bytes under a picture's id hands nobody a wrong picture: the id must be the hash of
+    // what is stored, so the forged entry is not copied, nothing is attached to the target and no copy is left behind.
+    const forged = (await call(huy, "POST", "/whiteboards", { title: "Giả" })).body;
+    const wanted = sha1(new Uint8Array([1, 1, 2, 3, 5, 8]));
+    expect((await withImage(huy, forged.id, wanted, await upload(huy, forged.id, new Uint8Array([6, 6, 6])))).status).toBe(200);
+    const clean = (await call(lan, "POST", "/whiteboards", { title: "Sạch", visibility: "private" })).body;
+    expect((await call(lan, "POST", `/whiteboards/${clean.id}/images`, { ids: [wanted] })).body).toEqual({ files: [], missing: [wanted] });
+    expect(await db(async (c) => (await c.query("SELECT count(*)::int AS n FROM files WHERE attached_id = $1", [clean.id])).rows[0].n)).toBe(0);
+
+    // Only editors of the target board; a board the caller cannot open is not found.
+    expect((await call(reader, "POST", `/whiteboards/${src.id}/images`, { ids: [hashA] })).status).toBe(403);
+    expect((await call(huy, "POST", `/whiteboards/${dst.id}/images`, { ids: [hashA] })).status).toBe(404);
+    expect((await call(lan, "POST", `/whiteboards/${dst.id}/images`, { ids: [] })).status).toBe(400);
+  });
+
+  it("lets a comment's author change its text: marked edited, announced to the board, new mentions only", async () => {
+    const b = (await call(minh, "POST", "/whiteboards", { title: "Sửa góp ý" })).body;
+    const first = (await call(lan, "POST", `/whiteboards/${b.id}/comments`, { body: "Chỗ này sai <@huy>", pin: { x: 10, y: 20 } })).body;
+    expect(first.editedAt).toBeNull();
+    const reply = (await call(huy, "POST", `/whiteboards/${b.id}/comments`, { body: "Sai ở đâu?", parentId: first.id })).body;
+
+    // Only the author: not the board's owner (who may delete it), not another commenter; and never an empty text.
+    expect((await call(minh, "PATCH", `/whiteboards/${b.id}/comments/${first.id}`, { body: "Sửa hộ" })).status).toBe(403);
+    expect((await call(huy, "PATCH", `/whiteboards/${b.id}/comments/${first.id}`, { body: "Sửa hộ" })).status).toBe(403);
+    expect((await call(lan, "PATCH", `/whiteboards/${b.id}/comments/${first.id}`, { body: "   " })).status).toBe(400);
+    expect((await call(lan, "PATCH", `/whiteboards/${b.id}/comments/nope`, { body: "x" })).status).toBe(404);
+    // A comment of another board is not found through this one.
+    const other = (await call(minh, "POST", "/whiteboards", { title: "Bảng khác" })).body;
+    expect((await call(lan, "PATCH", `/whiteboards/${other.id}/comments/${first.id}`, { body: "x" })).status).toBe(404);
+
+    // The same text is not an edit: no mark, no event.
+    const same = await call(lan, "PATCH", `/whiteboards/${b.id}/comments/${first.id}`, { body: "Chỗ này sai <@huy>" });
+    expect(same.status).toBe(200);
+    expect(same.body.editedAt).toBeNull();
+    expect(await events("work.whiteboard.comment_changed.v1", b.id)).toHaveLength(0);
+
+    const edited = await call(lan, "PATCH", `/whiteboards/${b.id}/comments/${first.id}`, { body: "Chỗ này sai ở bước 2 <@huy> <@reader>" });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ id: first.id, body: "Chỗ này sai ở bước 2 <@huy> <@reader>", pin: { x: 10, y: 20 }, parentId: null });
+    expect(edited.body.editedAt).toBeTruthy();
+    // A reply too; the thread keeps its place and its order.
+    expect((await call(huy, "PATCH", `/whiteboards/${b.id}/comments/${reply.id}`, { body: "Sai ở bước nào?" })).body).toMatchObject({ parentId: first.id, pin: null });
+    const list = (await call(minh, "GET", `/whiteboards/${b.id}/comments`)).body.comments as { id: string; body: string; editedAt: string | null }[];
+    expect(list.map((c) => [c.id, c.body, !!c.editedAt])).toEqual([
+      [first.id, "Chỗ này sai ở bước 2 <@huy> <@reader>", true],
+      [reply.id, "Sai ở bước nào?", true],
+    ]);
+
+    // Announced so the people with the board open read the comments again; only who is newly mentioned is named.
+    const evs = await events("work.whiteboard.comment_changed.v1", b.id);
+    for (const e of evs) expect(checkEvent(e)).toEqual(e.payload);
+    expect(evs.map((e) => e.payload)).toEqual([
+      { whiteboardId: b.id, commentId: first.id, change: "edited", threadId: first.id, code: b.code, authorId: "lan", mentions: ["reader"] },
+      { whiteboardId: b.id, commentId: reply.id, change: "edited", threadId: first.id, code: b.code, authorId: "huy", mentions: [] },
+    ]);
+
+    // Someone who can no longer open the board cannot edit what they wrote there.
+    const priv = (await call(minh, "POST", "/whiteboards", { title: "Kín đáo", visibility: "private" })).body;
+    expect((await call(lan, "PATCH", `/whiteboards/${priv.id}/comments/${first.id}`, { body: "x" })).status).toBe(404);
+  });
+
+  it("keeps comment threads pinned on a board: replies, resolve and reopen, mentions, and who may do what", async () => {
+    const b = (await call(minh, "POST", "/whiteboards", { title: "Góp ý" })).body;
+    expect((await call(minh, "PUT", `/whiteboards/${b.id}/scene`, { baseVersion: 1, scene: scene([el("box", 1, { x: 100, y: 200 })]) })).status).toBe(200);
+
+    // A new thread needs a pin; a viewer may comment (that is how a viewer answers).
+    expect((await call(lan, "POST", `/whiteboards/${b.id}/comments`, { body: "Thiếu ghim" })).status).toBe(400);
+    const onBox = await call(reader, "POST", `/whiteboards/${b.id}/comments`, { body: "Ô này nghĩa là gì? <@lan>", pin: { elementId: "box", x: 104, y: 206, dx: 4, dy: 6 } });
+    expect(onBox.status).toBe(201);
+    expect(onBox.body).toMatchObject({ parentId: null, authorId: "reader", pin: { elementId: "box", x: 104, y: 206, dx: 4, dy: 6 }, resolvedAt: null });
+    const free = (await call(lan, "POST", `/whiteboards/${b.id}/comments`, { body: "Ghi chú ở chỗ trống", pin: { x: -50, y: 70, dx: 9, dy: 9 } })).body;
+    // A pin on the empty canvas has no offset to keep.
+    expect(free.pin).toEqual({ elementId: null, x: -50, y: 70, dx: 0, dy: 0 });
+    const reply = await call(huy, "POST", `/whiteboards/${b.id}/comments`, { body: "Là bước duyệt", parentId: onBox.body.id });
+    expect(reply.status).toBe(201);
+    expect(reply.body).toMatchObject({ parentId: onBox.body.id, pin: null });
+    // A reply hangs under a thread, never under another reply or another board's comment.
+    expect((await call(huy, "POST", `/whiteboards/${b.id}/comments`, { body: "x", parentId: reply.body.id })).status).toBe(404);
+    const other = (await call(minh, "POST", "/whiteboards", { title: "Khác" })).body;
+    expect((await call(huy, "POST", `/whiteboards/${other.id}/comments`, { body: "x", parentId: onBox.body.id })).status).toBe(404);
+
+    const list = (await call(minh, "GET", `/whiteboards/${b.id}/comments`)).body.comments as { id: string }[];
+    expect(list.map((c) => c.id)).toEqual([onBox.body.id, free.id, reply.body.id]);
+
+    // The events: the owner and the thread's people are told, the author never; mentions travel apart.
+    const evs = await events("work.whiteboard.commented.v1", b.id);
+    for (const e of evs) expect(checkEvent(e)).toEqual(e.payload);
+    expect(evs.map((e) => e.payload)).toEqual([
+      { whiteboardId: b.id, commentId: onBox.body.id, threadId: onBox.body.id, code: b.code, title: "Góp ý", authorId: "reader", notify: ["minh"], mentions: ["lan"] },
+      { whiteboardId: b.id, commentId: free.id, threadId: free.id, code: b.code, title: "Góp ý", authorId: "lan", notify: ["minh"], mentions: [] },
+      { whiteboardId: b.id, commentId: reply.body.id, threadId: onBox.body.id, code: b.code, title: "Góp ý", authorId: "huy", notify: ["minh", "reader"], mentions: [] },
+    ]);
+
+    // Resolving: the thread's author or an editor of the board; a viewer who did not write it may not. Replies cannot be resolved.
+    expect((await call(reader, "POST", `/whiteboards/${b.id}/comments/${free.id}/resolve`, { resolved: true })).status).toBe(403);
+    expect((await call(huy, "POST", `/whiteboards/${b.id}/comments/${reply.body.id}/resolve`, { resolved: true })).status).toBe(400);
+    expect((await call(reader, "POST", `/whiteboards/${b.id}/comments/${onBox.body.id}/resolve`, { resolved: true })).body).toEqual({ resolved: true });
+    const resolved = ((await call(minh, "GET", `/whiteboards/${b.id}/comments`)).body.comments as { id: string; resolvedAt: string | null; resolvedBy: string | null }[])[0]!;
+    expect(resolved.resolvedAt).toBeTruthy();
+    expect(resolved.resolvedBy).toBe("reader");
+    expect((await call(huy, "POST", `/whiteboards/${b.id}/comments/${onBox.body.id}/resolve`, { resolved: false })).body).toEqual({ resolved: false });
+    // Asking for the state it already has changes nothing and announces nothing.
+    expect((await call(huy, "POST", `/whiteboards/${b.id}/comments/${onBox.body.id}/resolve`, { resolved: false })).status).toBe(200);
+
+    // The pin follows its element: after a save that moved the box, the stored point is the box's corner + offset;
+    // once the box is deleted (a tombstone with its last place), the pin stays where the box last was.
+    const pinOf = async (id: string) => ((await call(minh, "GET", `/whiteboards/${b.id}/comments`)).body.comments as { id: string; pin: unknown }[]).find((c) => c.id === id)!.pin;
+    expect((await call(minh, "PUT", `/whiteboards/${b.id}/scene`, { baseVersion: 2, scene: scene([el("box", 2, { x: 500, y: 800 })]) })).status).toBe(200);
+    expect(await pinOf(onBox.body.id)).toEqual({ elementId: "box", x: 504, y: 806, dx: 4, dy: 6 });
+    expect(await pinOf(free.id)).toEqual({ elementId: null, x: -50, y: 70, dx: 0, dy: 0 });
+    expect((await call(minh, "PUT", `/whiteboards/${b.id}/scene`, { baseVersion: 3, scene: scene([el("box", 3, { x: 640, y: 820, isDeleted: true })]) })).status).toBe(200);
+    expect(await pinOf(onBox.body.id)).toEqual({ elementId: "box", x: 644, y: 826, dx: 4, dy: 6 });
+
+    // Deleting: a comment's author, or a manager of the board; a thread takes its replies with it.
+    expect((await call(lan, "DELETE", `/whiteboards/${b.id}/comments/${reply.body.id}`)).status).toBe(403);
+    expect((await call(huy, "DELETE", `/whiteboards/${b.id}/comments/${reply.body.id}`)).status).toBe(200);
+    const again = (await call(huy, "POST", `/whiteboards/${b.id}/comments`, { body: "Trả lời lại", parentId: onBox.body.id })).body;
+    expect((await call(minh, "DELETE", `/whiteboards/${b.id}/comments/${onBox.body.id}`)).status).toBe(200);
+    expect(((await call(minh, "GET", `/whiteboards/${b.id}/comments`)).body.comments as { id: string }[]).map((c) => c.id)).toEqual([free.id]);
+    const changes = (await events("work.whiteboard.comment_changed.v1", b.id)).map((e) => {
+      expect(checkEvent(e)).toEqual(e.payload);
+      return `${(e.payload as { change: string }).change}:${(e.payload as { commentId: string }).commentId}`;
+    });
+    expect(changes.slice(0, 3)).toEqual([`resolved:${onBox.body.id}`, `reopened:${onBox.body.id}`, `deleted:${reply.body.id}`]);
+    expect(changes.slice(3).sort()).toEqual([`deleted:${onBox.body.id}`, `deleted:${again.id}`].sort());
+
+    // Comments are the board's: someone who cannot open it sees none and writes none.
+    const priv = (await call(minh, "POST", "/whiteboards", { title: "Riêng", visibility: "private" })).body;
+    const mine = (await call(minh, "POST", `/whiteboards/${priv.id}/comments`, { body: "Chỉ mình tôi", pin: { x: 0, y: 0 } })).body;
+    expect((await call(lan, "GET", `/whiteboards/${priv.id}/comments`)).status).toBe(404);
+    expect((await call(lan, "POST", `/whiteboards/${priv.id}/comments`, { body: "x", pin: { x: 0, y: 0 } })).status).toBe(404);
+    expect((await call(lan, "POST", `/whiteboards/${priv.id}/comments/${mine.id}/resolve`, {})).status).toBe(404);
+    expect((await call(lan, "DELETE", `/whiteboards/${priv.id}/comments/${mine.id}`)).status).toBe(404);
+    // Deleting the board's row takes its comments with it.
+    await db((c) => c.query("DELETE FROM whiteboards WHERE id = $1", [priv.id]));
+    expect(await db(async (c) => (await c.query("SELECT count(*)::int AS n FROM whiteboard_comments WHERE whiteboard_id = $1", [priv.id])).rows[0].n)).toBe(0);
+  });
+
   it("organises boards in folders whose access boards inherit, override, and keep when the folder is deleted", async () => {
     const sara: Principal = { ...mk("sara", EMPLOYEE), departmentId: "D-SALES" };
     const access = async (p: Principal, id: string) => (await call(p, "GET", `/internal/whiteboards/${id}/access`)).body;

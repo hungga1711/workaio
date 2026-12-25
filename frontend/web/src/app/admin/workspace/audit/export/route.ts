@@ -1,3 +1,4 @@
+import { allMembers } from "@/lib/all-members";
 import { gw, GatewayError } from "@/lib/gateway";
 import { getT } from "@/lib/i18n/server";
 import { actionLabel, filterFromParams, trailQuery, type TrailEntry, type TrailPage } from "@/components/admin/audit";
@@ -24,8 +25,7 @@ export async function GET(req: Request) {
       out.push(...page.entries);
       cursor = page.next;
     } while (cursor && out.length < MAX_ROWS);
-    const m = await gw<{ members: { userId: string; displayName: string; email: string }[] }>("/api/identity/members").catch(() => ({ members: [] }));
-    const people = new Map(m.members.map((x) => [x.userId, x]));
+    const people = new Map((await allMembers().catch(() => [])).map((x) => [x.userId, x]));
     const who = (e: TrailEntry) => {
       const p = e.actorType === "user" ? people.get(e.actorId) : undefined;
       return p ? `${p.displayName} <${p.email}>` : e.actorId;

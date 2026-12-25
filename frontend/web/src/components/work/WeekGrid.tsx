@@ -5,6 +5,8 @@ import { useLocale, useT, useFormat } from "@/lib/i18n/client";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/lib/ui";
+import { isWorkingDay } from "@/lib/work-week";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { addDays, at, calendarZone, isAllDay, parts } from "./calTime";
 import type { CalEvent } from "./types";
 import { toneOf } from "./calTone";
@@ -41,6 +43,9 @@ export function WeekGrid({
   const DAYNUM = dateFormat(tag, { timeZone: calendarZone(), ...dayMonthOptions(tag) });
   const { time } = useFormat();
   const tx = useT();
+  const week = useWorkWeek();
+  /** A day the company does not work (a "YYYY-MM-DD" day key): muted. */
+  const dayOff = (k: string) => !isWorkingDay(k, week);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const scroller = useRef<HTMLDivElement>(null);
   // The hour grid scrolls by itself, so it must end where the panel ends: a fixed calc() guessed the height above it
@@ -154,12 +159,12 @@ export function WeekGrid({
           <div className="border-hairline grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b">
             <span />
             {days.map((k) => (
-              <div key={k} className={cx("border-hairline border-l px-2 py-1.5 text-center", weekend(k) && "bg-hover/40")}>
+              <div key={k} data-day={k} data-day-off={dayOff(k) || undefined} className={cx("border-hairline border-l px-2 py-1.5 text-center", dayOff(k) && "bg-hover/40")}>
                 <p className="text-ink-2 text-xs capitalize">{WEEKDAY.format(at(k, 12 * 60))}</p>
                 <p
                   className={cx(
                     "mx-auto mt-0.5 inline-grid h-7 min-w-7 place-items-center rounded-full px-2 text-sm font-semibold tabular-nums",
-                    k === today.key ? "bg-accent text-on-brand" : weekend(k) ? "text-ink-2" : "text-ink",
+                    k === today.key ? "bg-accent text-on-brand" : dayOff(k) ? "text-ink-2" : "text-ink",
                   )}
                 >
                   {DAYNUM.format(at(k, 12 * 60))}
@@ -171,7 +176,7 @@ export function WeekGrid({
             <div className="border-hairline grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b">
               <span className="text-ink-2 self-center pr-2 text-right text-xs">{tx("work.weekgrid.allDay")}</span>
               {days.map((k) => (
-                <div key={k} className={cx("border-hairline grid content-start gap-1 border-l p-1", weekend(k) && "bg-hover/40")}>
+                <div key={k} className={cx("border-hairline grid content-start gap-1 border-l p-1", dayOff(k) && "bg-hover/40")}>
                   {allDay
                     .filter((e) => covers(e, k))
                     .map((e) => (
@@ -227,7 +232,7 @@ export function WeekGrid({
                   return (
                     <div
                       key={k}
-                      className={cx("border-hairline hover:bg-hover/30 relative cursor-cell border-l", weekend(k) && "bg-hover/40")}
+                      className={cx("border-hairline hover:bg-hover/30 relative cursor-cell border-l", dayOff(k) && "bg-hover/40")}
                       onClick={(ev) => slot(ev, k)}
                       role="group"
                       aria-label={tx("work.weekgrid.ngay", { p0: DAYNUM.format(at(k, 12 * 60)) })}
@@ -366,9 +371,3 @@ function EventBlock({
     </div>
   );
 }
-
-/** Saturday or Sunday (a "YYYY-MM-DD" day key): muted, as most companies here work Monday to Friday. */
-const weekend = (k: string) => {
-  const d = new Date(`${k}T12:00:00Z`).getUTCDay();
-  return d === 0 || d === 6;
-};

@@ -35,7 +35,11 @@ async function call(p: Principal, path: string) {
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/chat", import.meta.url)),
+    "chat",
+  );
   const created = await createChatApp(deps);
   app = created.app;
   base = `http://127.0.0.1:${await created.listen(0)}`;

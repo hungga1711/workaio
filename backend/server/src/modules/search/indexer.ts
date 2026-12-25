@@ -206,6 +206,9 @@ export function toAction(e: EventEnvelope): Action | null {
           url: `/app/me/people?u=${s(p.userId)}`,
         },
       };
+    // An erased member is no longer findable by name or email (docs/compliance.md "Erasing a former member").
+    case "identity.member.erased.v1":
+      return { op: "delete", type: "person", id: s(p.userId) };
     case "chat.message.deleted.v1":
       return { op: "delete", type: "message", id: s(p.messageId) };
     case "work.task.created.v1":

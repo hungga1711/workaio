@@ -13,7 +13,7 @@ test("admins see sign-ins and failures; a user signs out everywhere", async ({ b
   await other.waitForTimeout(5500);
   await other.goto(`/login?email=${encodeURIComponent(EMAIL)}`);
   await other.getByLabel("Mật khẩu").fill("sai-mat-khau-9");
-  await other.getByRole("button", { name: "Đăng nhập" }).click();
+  await other.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(other.getByText("Email hoặc mật khẩu chưa đúng.")).toBeVisible();
 
   await page.goto("/admin/workspace/security");

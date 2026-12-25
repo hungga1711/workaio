@@ -6,6 +6,7 @@ import { useState } from "react";
 import { SectionHead } from "./AdminBits";
 import { AuditRows, type ActorNames } from "./AuditRows";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Figure, Tile } from "@/components/ui/Bento";
 import { CloseIcon, DownloadIcon, ListIcon, SearchIcon, ShieldIcon, UsersIcon } from "@/components/app/icons";
@@ -157,7 +158,6 @@ function Filters({ filter, go }: { filter: TrailFilter; go: (patch: Partial<Trai
   const [q, setQ] = useState(filter.q ?? "");
   const [from, setFrom] = useState(filter.from ?? "");
   const [to, setTo] = useState(filter.to ?? "");
-  const people = [...dir.people].sort((a, b) => a.displayName.localeCompare(b.displayName));
   const actorValue = filter.actorType === "user" || !filter.actorType ? (filter.actor ?? "") : "";
 
   const chips: { key: string; label: string; clear: Partial<TrailFilter> }[] = [];
@@ -188,12 +188,12 @@ function Filters({ filter, go }: { filter: TrailFilter; go: (patch: Partial<Trai
           onChange={(v) => go({ range: v as TrailFilter["range"] })}
           options={TRAIL_RANGES.map((r) => ({ value: r, label: tx(`admin.trail.range_${r}` as MessageKey) }))}
         />
-        <Picker
+        <PersonPicker
           variant="button"
           label={tx("admin.trail.actor")}
           value={actorValue}
           onChange={(v) => go(v ? { actor: v, actorType: "user" } : { actor: undefined, actorType: undefined })}
-          options={[{ value: "", label: tx("admin.trail.anyone") }, ...people.map((p) => ({ value: p.userId, label: p.displayName, ...(p.email ? { keywords: p.email } : {}) }))]}
+          lead={[{ value: "", label: tx("admin.trail.anyone") }]}
         />
         <Picker
           variant="button"

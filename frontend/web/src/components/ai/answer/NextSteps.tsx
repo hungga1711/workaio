@@ -9,7 +9,7 @@ import { nextSteps } from "./types";
 
 /**
  * What to do after an answer, in one row: first the next steps that follow from the tools it used (a
- * screen to open, or a request put in the box), then the questions worth asking next (FollowUps' list, chosen by the
+ * screen to open, or a request put in the box), then the questions worth asking next (chosen by the
  * server). The same intent shows once, four at most. A tap only fills the box; nothing is sent by itself.
  *
  * `prefix` is put before what fills the box: "@AI " in a chat channel, so the text asks the AI there.

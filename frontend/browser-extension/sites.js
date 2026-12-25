@@ -5,7 +5,16 @@
 //
 //   id      the source name the workspace stores (several hosts may share one: both Copilots are "copilot")
 //   hosts   exact host names
-//   path    only pages under this path (a site that is more than its chat, e.g. huggingface.co/chat)
+//   path    only pages under this path (a site that is more than its chat, e.g. huggingface.co/chat); content.js
+//           checks it again at every send, so a page that moves elsewhere without reloading is left alone
+//   optional  a site that is off until the person turns it on on the options page: its host is not in the manifest's
+//           host_permissions, and the value is the storage flag that is set while it is on (see background.js)
+//   bestEffort  the selectors below were never checked on the live page (it needs a sign-in). content.js then does
+//           not take them on trust: it says so on the page when it cannot find the message box, checks a message
+//           with sensitive data at any button next to the message box (not only one that looks like "send"), and
+//           notices a message that left without passing through it
+//   conversationParam  the query parameter that names the conversation, when the path alone does not
+//   exclude text fields and buttons inside these elements are never the composer or the send button
 //   input   the composer, when the focused field is not it
 //   send    the send button
 //   answer  an answer's element (the last one on the page is read once it stops changing)
@@ -77,6 +86,23 @@ const WORKSPACE_AI_SITES = [
     input: "textarea, div[contenteditable='true']",
     send: "button[type='submit'], button[aria-label*='Submit']",
     answer: ".response-content-markdown, .message-bubble",
+  },
+  {
+    // Grok inside X. x.com is far more than a chat, so this entry is optional (the person turns it on; the browser
+    // then asks for x.com) and only /i/grok counts: on any other X page content.js does nothing. The selectors are
+    // from X's known markup and were not checked on the live page (it needs a sign-in), hence `bestEffort`; `answer`
+    // is deliberately narrow so that nothing else on the page can be taken for an answer.
+    id: "grok",
+    name: "Grok",
+    hosts: ["x.com"],
+    path: "/i/grok",
+    optional: "xGrokEnabled",
+    bestEffort: true,
+    conversationParam: "conversation",
+    exclude: "[data-testid='DMDrawer'], [data-testid^='dm'], [data-testid^='DM'], [data-testid^='tweetTextarea'], [role='search']",
+    input: "textarea, div[contenteditable='true'], [role='textbox'][contenteditable]",
+    send: "button[aria-label='Grok something'], button[aria-label*='Send'], button[type='submit']",
+    answer: "[data-testid='grok-response'], [data-testid='grokMessage'][data-role='assistant']",
   },
   {
     // The composer is a plain text input (aria-label "Ask Meta AI"), not a textarea.

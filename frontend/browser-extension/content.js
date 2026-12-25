@@ -7,8 +7,15 @@
   window.__workspaceAi = true;
 
   // The registry (sites.js, loaded before this file): one entry per AI site.
-  const site = WORKSPACE_AI_SITES.find((x) => x.hosts.includes(location.hostname) && (!x.path || location.pathname === x.path || location.pathname.startsWith(`${x.path}/`)));
+  const site = WORKSPACE_AI_SITES.find((x) => x.hosts.includes(location.hostname));
   if (!site) return;
+  // A site that is more than its chat (huggingface.co/chat, x.com/i/grok) counts only under its path. Such a site
+  // can move to another page without reloading, so this is asked again at every key press, click and send.
+  const onPath = () => !site.path || location.pathname === site.path || location.pathname.startsWith(`${site.path}/`);
+  // An optional site (Grok inside X) is on only while the person has it turned on on the options page.
+  let optionalOn = !site.optional;
+  /** false = this page is none of our business right now: nothing is read, shown or sent. */
+  const active = () => optionalOn && onPath();
 
   let connected = false;
   let server = null;
@@ -27,12 +34,16 @@
       captureResponses = !!s?.captureResponses;
       mode = ["warn", "redact", "block"].includes(s?.sensitiveMode) ? s.sensitiveMode : "warn";
       keywords = Array.isArray(s?.keywords) ? s.keywords.filter((k) => typeof k === "string") : [];
-      notice();
+      if (!site.optional) return notice();
+      chrome.storage.local.get(site.optional).then((o) => {
+        optionalOn = !!o[site.optional];
+        notice();
+      });
     });
   };
   refresh();
   chrome.storage.onChanged.addListener((c, area) => {
-    if (area === "local" && (c.server || c.token || c.status || c.captureResponses || c.sensitiveMode || c.keywords)) refresh();
+    if (area === "local" && (c.server || c.token || c.status || c.captureResponses || c.sensitiveMode || c.keywords || (site.optional && c[site.optional]))) refresh();
   });
 
   const textOf = (el) => (el ? (el.value ?? el.innerText ?? "").trim() : "");
@@ -251,10 +262,13 @@
   // The field typed in last: pressing the send button moves the focus to the button, and the site's own selector
   // may no longer match after a redesign.
   let lastField = null;
+  // On a site with other text fields on the same page (X: the message drawer, the post box, search), those are
+  // never the composer and their buttons never the send button.
+  const outside = (el) => !site.exclude || !el.closest(site.exclude);
   const composer = () => {
     const a = document.activeElement;
-    if (isField(a)) return a;
-    return document.querySelector(site.input) ?? (lastField?.isConnected ? lastField : null);
+    if (isField(a)) return outside(a) ? a : null;
+    return [...document.querySelectorAll(site.input)].find(outside) ?? (lastField?.isConnected ? lastField : null);
   };
   /**
    * The send button when the site's own selector no longer matches (a redesign, a translated label): a button that
@@ -277,6 +291,7 @@
   // "Send feedback", "Share", "Send invite": buttons that send something other than the prompt.
   const NOT_SEND = /feedback|report|share|invite|phản hồi|反馈/i;
   const sendButton = (target) => {
+    if (!outside(target)) return null;
     const b = target.closest(site.send);
     if (b) return NOT_SEND.test(`${b.getAttribute("aria-label") ?? ""} ${b.getAttribute("title") ?? ""}`) ? null : b;
     return genericSend(target);
@@ -300,8 +315,12 @@
   // A send we started ourselves after the person accepted the redacted text: let it through once.
   let bypass = false;
   let pendingRedactions = null;
-  /** true = go ahead; false = stopped here (the event is cancelled before the site sees it). */
-  const allow = (e, viaKey, pressed) => {
+  /**
+   * true = go ahead; false = stopped here (the event is cancelled before the site sees it). `nearby`: the click was
+   * on a button next to the message box that is not known to be the send button (a best-effort site): the message is
+   * checked all the same, and after "send the redacted text" the person presses the page's own button again.
+   */
+  const allow = (e, viaKey, pressed, nearby = false) => {
     if (!connected) return true;
     if (bypass) {
       bypass = false;
@@ -309,6 +328,8 @@
     }
     const c = composer();
     const text = textOf(c);
+    // Already answered "send anyway" for this very text at a button next to the box: not asked a second time.
+    if (text && warned === text) return true;
     const kinds = sensitive(text);
     if (!kinds.length) return true;
     const names = kinds.map((k) => msg(KINDS[k])).join(", ");
@@ -335,6 +356,8 @@
             run: () => {
               setComposer(c, r.text);
               pendingRedactions = r.counts;
+              // Not known to be the send button: the redacted text is in the box, the person sends it themselves.
+              if (nearby) return;
               bypass = true;
               // Give the site a moment to take the new text (its send button may enable only then).
               setTimeout(() => {
@@ -352,21 +375,92 @@
     const ok = window.confirm(msg("confirmSensitive", names));
     safety("warn", kinds);
     if (!ok) stop(e);
+    // Said yes at a button that may not be the send button: the real send, if another follows, does not ask twice.
+    else if (nearby) warned = text;
     return ok;
   };
-  // ChatGPT /c/<id>, Claude /chat/<id>, Gemini /app/<id>: the page id is the conversation.
-  const conversationKey = () => location.pathname.replace(/\/$/, "") || "/";
+  /** The text the person already said "send anyway" to (best-effort sites), so the send that follows is not asked again. */
+  let warned = "";
+
+  // ---- a site whose selectors were never checked on the live page (sites.js `bestEffort`: Grok inside X)
+  // Three things a wrong selector must not do there: leave the page saying "recorded and checked" when the message
+  // box was never found, let a message with sensitive data out through a send button it did not recognise, and
+  // lose a message that left some other way without a word.
+  //   "ok"        the message box is found and sends pass through this script
+  //   "nobox"     no message box found on the page: nothing here is recorded or checked, and the notice says so
+  //   "unchecked" a message left without passing through this script: recorded afterwards, not checked before
+  let health = "ok";
+  const setHealth = (h) => {
+    if (h === health) return;
+    health = h;
+    notice();
+  };
+  const findComposer = () => (lastField?.isConnected && outside(lastField) ? lastField : null) ?? [...document.querySelectorAll(site.input)].find(outside) ?? null;
+  /** A button-like element next to the message box (the same form, or a shared ancestor a few levels up), not the box itself. */
+  const nearComposer = (target) => {
+    const b = target.closest("button, [role='button'], input[type='submit'], input[type='button']");
+    const c = composer();
+    if (!b || !c || !outside(b) || b === c || c.contains(b) || b.contains(c)) return null;
+    if (c.closest("form")?.contains(b)) return b;
+    let up = c.parentElement;
+    for (let i = 0; i < 6 && up && up !== document.body && up.tagName !== "MAIN"; i++, up = up.parentElement) if (up.contains(b)) return b;
+    return null;
+  };
+  /** When this script last handled a send, and when the person last typed: a box emptied right after either is not news. */
+  let handledAt = 0;
+  let typedAt = 0;
+  let missingSince = 0;
+  const BOX_GRACE_MS = 6000;
+  const watch = () => {
+    if (!site.bestEffort || !connected || !active()) return;
+    const c = findComposer();
+    // The message box: looked for until found (X draws its page late), reported missing after a few seconds without one.
+    if (c) {
+      missingSince = 0;
+      if (health === "nobox") setHealth("ok");
+    } else {
+      missingSince ||= Date.now();
+      if (Date.now() - missingSince >= BOX_GRACE_MS) setHealth("nobox");
+      return;
+    }
+    // A message that was in the box and is gone, though the person did not delete it and no send passed through
+    // here: the page sent it by a control this script did not recognise.
+    if (!pending || textOf(c) || Date.now() - handledAt < 2000 || Date.now() - typedAt < 400) return;
+    const text = pending;
+    const kinds = sensitive(text);
+    // It has left as it was written: recorded as that (never as a block or a redaction that did not happen), and
+    // the person is told now rather than not at all.
+    if (kinds.length) {
+      safety("warn", kinds);
+      panel({ title: msg("uncheckedTitle"), body: msg("uncheckedBody", kinds.map((k) => msg(KINDS[k])).join(", ")), actions: [{ label: msg("blockOk"), primary: true }] });
+    }
+    submit();
+    setHealth("unchecked");
+  };
+  if (site.bestEffort) setInterval(watch, 700);
+  // ChatGPT /c/<id>, Claude /chat/<id>, Gemini /app/<id>: the page id is the conversation. Grok inside X keeps it
+  // in the query (/i/grok?conversation=<id>).
+  const conversationKey = () => {
+    const id = site.conversationParam ? new URLSearchParams(location.search).get(site.conversationParam) : null;
+    return (location.pathname.replace(/\/$/, "") || "/") + (id ? `?${site.conversationParam}=${id}` : "");
+  };
 
   let pending = "";
   const remember = (e) => {
-    if (e?.target instanceof Element && isField(e.target)) lastField = e.target;
+    if (e?.target instanceof Element && isField(e.target) && outside(e.target)) lastField = e.target;
     const t = textOf(composer());
     if (t) pending = t;
+    if (!site.bestEffort || !e) return;
+    typedAt = Date.now();
+    // The person emptied the box themselves (their own key press, not the page clearing it after a send).
+    if (!t && e.isTrusted) pending = "";
   };
   const HINT_FRESH_MS = 2 * 3600_000;
   const submit = () => {
     const prompt = pending || textOf(composer());
     pending = "";
+    handledAt = Date.now();
+    warned = "";
     const redactions = pendingRedactions;
     pendingRedactions = null;
     if (!prompt || !connected) return;
@@ -384,6 +478,9 @@
       gone = true;
       clearTimeout(timer);
       waiting.delete(go);
+      // The page has moved off the site's chat since the send (X: from Grok to the timeline): where it is now is not
+      // ours to report, and nothing more is read from it.
+      if (!active()) early = true;
       const { url, conversation } = early ? sentFrom : { url: pageUrl(), conversation: conversationKey() };
       // The prompt goes at once (a closed tab must not lose it); the answer follows on its own if kept.
       send({ url, conversation, prompt: prompt.slice(0, 20000), response: null, model: "", at, ...(hint ? { hint } : {}), ...(redactions ? { redactions } : {}) });
@@ -413,6 +510,11 @@
     let still = 0;
     let waited = 0;
     const tick = setInterval(() => {
+      // Off the site's chat by now: stop reading the page.
+      if (!active()) {
+        clearInterval(tick);
+        return done("");
+      }
       const nodes = document.querySelectorAll(site.answer);
       const text = nodes.length ? textOf(nodes[nodes.length - 1]) : "";
       waited += 1000;
@@ -429,7 +531,7 @@
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing || !alive()) return;
       const c = composer();
       if (!c || !(c === e.target || c.contains(e.target))) return;
       if (!allow(e, true)) return;
@@ -438,19 +540,33 @@
     },
     true,
   );
-  document.addEventListener("input", remember, true);
+  document.addEventListener("input", (e) => alive() && remember(e), true);
   document.addEventListener(
     "click",
     (e) => {
+      if (!alive()) return;
       const pressed = e.target instanceof Element ? sendButton(e.target) : null;
       if (pressed) {
         if (!allow(e, false, pressed)) return;
         remember();
         submit();
+        return;
       }
+      // A best-effort site: the send button may not be one this script recognises. Any button next to the message
+      // box is then treated as one for the check (not for recording: `watch` sees whether the message really left).
+      if (!site.bestEffort || !(e.target instanceof Element) || !nearComposer(e.target)) return;
+      allow(e, false, null, true);
     },
     true,
   );
+
+  // A page under a path (x.com/i/grok) can move to another page of the same site without reloading, and come back.
+  // The browser says when (the Navigation API; a one-second look at the address where it is missing).
+  if (site.path) {
+    if (window.navigation) window.navigation.addEventListener("currententrychange", () => alive());
+    else setInterval(() => alive(), 1000);
+    window.addEventListener("popstate", () => alive());
+  }
 
   // ---- in-page UI (shadow DOM, so the site's styles neither break it nor see it)
   const STYLE = `
@@ -465,12 +581,15 @@
     .chip button{font-weight:500;font-size:12px;padding:3px 10px;border-radius:999px}
     .chip .x{border:0;background:transparent;color:#5c5c66;padding:3px 6px}
   `;
+  // Everything this script put on the page, so it can all be taken away when the page stops being ours.
+  const mounted = new Set();
   const mount = (css, html) => {
     const host = document.createElement("div");
     host.style.cssText = css;
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${STYLE}</style>${html}`;
     document.documentElement.appendChild(host);
+    mounted.add(host);
     return { host, root };
   };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -584,7 +703,32 @@
   // The notice: a small pill in the corner; it expands to say what is recorded and where to read more. Drawn again
   // in place when the connection or the policy changes, keeping whether it was open.
   let noticeRoot = null;
+  let shown = false;
+  // Where a site that stopped working is reported (the project's issue tracker; the README says what to include).
+  const REPORT_URL = "https://github.com/hungga1711/workaio/issues/new?labels=extension";
+  /** `active()`, and when that has changed since the last look, the page is tidied up (or the notice is put back). */
+  function alive() {
+    const a = active();
+    if (a !== shown) notice();
+    return a;
+  }
   function notice() {
+    shown = active();
+    if (!shown) {
+      // Not our page (any more): no notice, no chips or panels, nothing remembered from it.
+      noticeRoot?.host.remove();
+      noticeRoot = null;
+      for (const host of mounted) host.remove();
+      mounted.clear();
+      pending = "";
+      lastField = null;
+      pendingRedactions = null;
+      bypass = false;
+      warned = "";
+      health = "ok";
+      missingSince = 0;
+      return;
+    }
     const link = typeof server === "string" && /^https?:\/\/[^\s"'<>]+$/.test(server) ? server.replace(/\/$/, "") : null;
     if (!noticeRoot) {
       const host = document.createElement("div");
@@ -596,19 +740,25 @@
     noticeRoot.innerHTML = `
       <style>
         .pill{font:500 12px/1.3 system-ui,sans-serif;color:#1e1b4b;background:#eef0fe;border:1px solid #c7d2fe;border-radius:8px;padding:6px 10px;cursor:pointer;box-shadow:0 4px 12px rgb(11 18 32/.08);max-width:300px}
+        .pill.trouble{color:#7c2d12;background:#fff7ed;border-color:#fdba74}
+        .pill.trouble .dot{background:#ea580c}
+        .pill.trouble .more{color:#9a3412;display:block}
         .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4f46e5;margin-right:6px;vertical-align:middle}
         .more{display:none;margin-top:6px;font-weight:400;color:#3730a3}
         .open .more{display:block}
         a{color:#4338ca}
       </style>
-      <div class="pill" role="status" tabindex="0">
-        <span class="dot"></span>${connected ? msg("noticeOn") : msg("noticeOff")}
+      <div class="pill${connected && health !== "ok" ? " trouble" : ""}" role="status" tabindex="0" data-health="${connected ? health : "off"}">
+        <span class="dot"></span>${connected ? msg(health === "nobox" ? "noticeNoBox" : health === "unchecked" ? "noticeUnchecked" : "noticeOn") : msg("noticeOff")}
         <div class="more">${
-          connected
-            ? `${msg(captureResponses ? "noticeWhatBoth" : "noticeWhatPrompts")}${mode !== "warn" ? ` ${msg(mode === "redact" ? "noticeRedact" : "noticeBlock")}` : ""}${
-                link ? ` <a href="${link}/app/me?tab=ai" target="_blank" rel="noopener">${msg("noticePolicy")}</a>` : ""
-              }`
-            : msg("noticeConnect")
+          connected && health !== "ok"
+            ? // Never "recorded and checked" while that is not what happens here: what is wrong, and where to say so.
+              `${msg(health === "nobox" ? "noticeNoBoxMore" : "noticeUncheckedMore")} ${msg("noticeReport")} <a href="${REPORT_URL}" target="_blank" rel="noopener">${msg("noticeReportLink")}</a>`
+            : connected
+              ? `${msg(captureResponses ? "noticeWhatBoth" : "noticeWhatPrompts")}${mode !== "warn" ? ` ${msg(mode === "redact" ? "noticeRedact" : "noticeBlock")}` : ""}${
+                  link ? ` <a href="${link}/app/me?tab=ai" target="_blank" rel="noopener">${msg("noticePolicy")}</a>` : ""
+                }`
+              : msg("noticeConnect")
         }</div>
       </div>`;
     const pill = noticeRoot.querySelector(".pill");

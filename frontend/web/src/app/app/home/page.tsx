@@ -53,6 +53,9 @@ interface TodayItem {
 }
 interface Home {
   needsYou: NeedsItem[];
+  /** Needs You is the top of the list: true when more waits than it carries. */
+  needsYouTruncated?: boolean;
+  counts?: { approvals?: number };
   today: TodayItem[];
   timezone: string;
   generatedAt: string;
@@ -72,7 +75,9 @@ interface Summary {
   open: (HomeTask & { assigneeId: string | null })[];
   recentlyDone: { id: string; code?: string | null; title: string }[];
   projects: { id: string; name: string }[];
-  stats: { overdue: number; doneToday?: number; doneThisWeek: number; doneLastWeek: number; onTimeRate: number | null; onTimeOf?: number };
+  /** `open` is the first of my open tasks by due date: true when there are more (`stats.open` counts them all). */
+  openTruncated?: boolean;
+  stats: { open?: number; overdue: number; doneToday?: number; doneThisWeek: number; doneLastWeek: number; onTimeRate: number | null; onTimeOf?: number };
 }
 interface Me {
   profile: { managerId: string | null } | null;
@@ -270,7 +275,8 @@ export default async function HomePage() {
       : null;
     // No agents on an installation without AI: nothing waits there, which is not the same as a failed read.
     const pipeline = ws.features?.ai === false ? 0 : asks ? asks.asks.length + (asks.approvals?.length ?? 0) : null;
-    const requests = home ? home.needsYou.filter((i) => i.kind === "approval").length : null;
+    // Counted by the server over everything that waits, not over the rows Needs You carries.
+    const requests = home ? (home.counts?.approvals ?? home.needsYou.filter((i) => i.kind === "approval").length) : null;
     const items = todayItems({
       people,
       waiting: pipeline === null || requests === null ? null : { pipeline, approvals: requests, href: pipeline ? "/app/chat" : "/app/work/ops" },
@@ -315,6 +321,8 @@ export default async function HomePage() {
         tasks={tasks}
         meetings={meetings}
         mentions={mentions}
+        openTotal={summary?.stats.open}
+        mentionsCut={home?.needsYouTruncated}
         tz={tz}
         failed={{ tasks: summary === null, meetings: events === null && home === null, mentions: home === null }}
         side={side}

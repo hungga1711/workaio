@@ -31,9 +31,37 @@ node tooling/scripts/openapi.mjs --check          # what CI runs
   `conflict`, `invalid`, `feature_off`…); `message` is for people: a sentence, or a list of what is wrong with the
   request's fields. Quote `requestId` when asking for help. Updates take `expectedVersion` and answer `409` on a
   concurrent edit.
-- Lists: tasks and people page with `cursor` / `after` and answer `nextCursor`; a channel's messages go back with
-  `before` and answer `nextBefore`; projects take `limit` (200 at most); documents, approvals and a task's runs
-  return the newest (200, 100 and 20); the calendar is read by window (`from`, `to`, 500 events at most).
+- Lists: tasks and people page with `cursor` / `after` and answer `nextCursor`; so do the people lists of attendance
+  and leave (`employee/attendance/report`, `attendance/summary`, `attendance/corrections`, `leave/balances`,
+  `leave/requests`, `leave/out`: `limit`, `cursor`, `nextCursor` null on the last page, `total` for the filter), which
+  never stop at a row count: read until `nextCursor` is null when you need everyone; a channel's messages go back with
+  `before` and answer `nextBefore`; projects take `limit` (200 at most); a task's runs return the newest 20.
+- No list is cut silently. A list is either paged (`limit`, `cursor`, and `nextCursor` in the answer, null on the
+  last page: read until it is null when you need all of it) or a window by design that says `truncated: true` when
+  there was more than it sent.
+  - Paged: `work/tasks` (mine, `scope=owned`, `scope=team`, `projectId=`), `work/docs` (also `label=`, `q=`),
+    `work/decisions`, `work/drive` (a folder, a search `q=`, `section=shared`, `section=trash`),
+    `chat/channels/browse` (channels to join, `archived=1`, `q=`; `GET chat/channels` carries the first page of both
+    as `browsable` / `archived` with `browsableNextCursor`, `archivedNextCursor` and their totals),
+    `chat/channels/{id}/files`, `chat/scheduled`, `home/reminders`, `identity/security/sign-ins`,
+    `identity/security/access-review` (`cursor` for members, `keysCursor` for API keys, `totals` for both),
+    `identity/oauth/grants` (`cursor` for apps, `keysCursor` for personal keys).
+  - Windows with `truncated` (or a named flag): `home/notifications` (the latest 100), `home/home`
+    (`needsYouTruncated`, `todayTruncated`), `home/home/away`, `identity/me/sessions` (`sessionsTruncated`,
+    `historyTruncated`), `identity/me/mcp/activity` (the latest 100), `work/calendar/events` (500 events of the
+    window: narrow `from`/`to`), `work/calendar/busy`, `work/drive?section=recent` (the latest 50),
+    `work/me/summary` (`openTruncated`; `stats.open` counts all), `work/followup/delegated` (the 300 most recently
+    updated; `summary` counts all), `work/followup/team` (`truncated` per person and overall: figures over each
+    person's latest 200 tasks), `work/projects/{id}/timeline` (2,000 tasks), `work/projects/{id}/reviews` (300),
+    `work/reports/blockers`, `work/insights`, `work/workflows/activity` (`truncated` for the figures,
+    `runsTruncated` for the list), `work/attention`, `platform/workspace/webhooks/{id}/deliveries` (the latest 50),
+    and the AI lists (`ai/insights/library`, `ai/insights/imports`, `ai/oversight` `recentTruncated` /
+    `flaggedTruncated`, `ai/oversight/people/{id}` and `ai/oversight/me` `conversationsTruncated`,
+    `ai/oversight/erasure-requests` (every open request, then the latest 50 handled), `ai/agents/{id}/activity`
+    `toolCallsTruncated`, `ai/usage` `deniedTruncated`, `ai/mcp/servers` `callsTruncated`, `ai/tasks/{id}/chat`
+    `chatsTruncated`).
+  - Whole: the calendar feed (ICS) holds every meeting of its seven months; `identity/me/oauth/grants` and the
+    "waiting for you" items of workflows are not cut.
 - Reading one task, project or document takes its code as shown in the app (`GET /api/work/tasks/T-041`, any
   case) as well as its id; a code from another workspace is a `404`. Writes take the id the read returns.
 

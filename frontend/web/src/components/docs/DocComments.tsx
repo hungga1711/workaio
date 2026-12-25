@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
 import { useDirectory } from "@/lib/people";
@@ -11,17 +11,7 @@ import type { Attachment } from "@/components/chat/attachments";
 import { withAttachmentLinks } from "@/components/comments/CommentBody";
 import { CommentComposer } from "@/components/comments/CommentComposer";
 import { CommentThread } from "@/components/comments/CommentThread";
-
-interface Comment {
-  id: string;
-  parentId: string | null;
-  authorId: string;
-  body: string;
-  quote: string | null;
-  resolvedAt: string | null;
-  resolvedBy: string | null;
-  createdAt: string;
-}
+import { THREADS_STEP, threadsOf, visibleThreads, type DocComment as Comment } from "./commentThreads";
 
 /**
  * Page comments: threads of one level, resolve to tidy up, notify the page's people. What is a page's own stays here
@@ -51,17 +41,21 @@ export function DocComments({
   const [list, setList] = useState<Comment[]>([]);
   const [reply, setReply] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
+  // How many threads are drawn, the latest ones (next to the box a new comment is written in); the rest fold above.
+  const [shown, setShown] = useState(THREADS_STEP);
   const load = () =>
     api<{ comments: Comment[] }>(`work/docs/${docId}/comments`)
       .then((r) => setList(r.comments))
       .catch(() => undefined);
   useEffect(() => {
+    setShown(THREADS_STEP);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+  const grouped = useMemo(() => threadsOf(list), [list]);
   useEffect(() => {
-    onQuotes?.(list.filter((c) => !c.parentId && !c.resolvedAt && c.quote).map((c) => c.quote!));
-  }, [list, onQuotes]);
+    onQuotes?.(grouped.quotes);
+  }, [grouped, onQuotes]);
   const post = async (text: string, attachments: Attachment[], parentId: string | null, withQuote: string | null = null) => {
     const body = withAttachmentLinks(text, attachments);
     if (!body) return;
@@ -88,14 +82,14 @@ export function DocComments({
   };
   // Files sent with a comment are stored with the page.
   const upload = (file: File) => uploadWorkFile(file, { type: "document", id: docId });
-  const roots = list.filter((c) => !c.parentId && (showResolved || !c.resolvedAt));
-  const resolvedCount = list.filter((c) => !c.parentId && c.resolvedAt).length;
+  const { threads, earlier, total } = visibleThreads(grouped, showResolved, shown);
+  const resolvedCount = grouped.resolved.length;
   const action = "text-ink-2 hover:text-ink text-sm font-medium";
   return (
     <section aria-labelledby="comments-h" className="border-divider mt-12 border-t pt-6 print:hidden">
       <div className="mb-4 flex items-center gap-3">
         <h2 id="comments-h" className="m-0 flex-1 text-base font-semibold">
-          {t("docs.comments.title", { count: roots.length })}
+          {t("docs.comments.title", { count: total })}
         </h2>
         {resolvedCount ? (
           <button type="button" className="text-ink-2 hover:text-ink text-sm underline" onClick={() => setShowResolved((s) => !s)}>
@@ -103,11 +97,16 @@ export function DocComments({
           </button>
         ) : null}
       </div>
+      {earlier ? (
+        <button type="button" className={cx(action, "mb-3 underline")} onClick={() => setShown((n) => n + THREADS_STEP)}>
+          {t("docs.comments.showEarlier", { count: earlier })}
+        </button>
+      ) : null}
       <ul className="m-0 grid list-none gap-4 p-0">
-        {roots.map((c) => (
+        {threads.map(({ root: c, comments }) => (
           <li key={c.id} className={cx("bg-surface shadow-card rounded-xl px-4 pb-3 pt-1.5", c.resolvedAt && "opacity-60")}>
             <CommentThread
-              comments={[c, ...list.filter((r) => r.parentId === c.id)]}
+              comments={comments}
               onDelete={remove}
               lead={(x) =>
                 x.quote ? (

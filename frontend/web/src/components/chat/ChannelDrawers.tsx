@@ -13,6 +13,9 @@ import { Field } from "@/components/ui/bits";
 import { AttachmentList, type Attachment } from "./attachments";
 
 import { PeoplePicker } from "./NewConversation";
+import { MoreRows } from "@/components/ui/MoreRows";
+import type { MoreState } from "@/components/ui/usePaged";
+import { appendPage } from "@/lib/paged";
 import type { ChannelInfo, Message } from "./Conversation";
 
 /**
@@ -21,18 +24,19 @@ import type { ChannelInfo, Message } from "./Conversation";
  */
 /** Loads a channel list; `refreshKey` changes re-fetch in place (the current items stay visible meanwhile). */
 export function useChannelList<T>(path: string, pick: (r: Record<string, unknown>) => T[], refreshKey: string | number = 0) {
-  const [state, setState] = useState<{ items: T[] | null; error: boolean }>({ items: null, error: false });
+  const [state, setState] = useState<{ items: T[] | null; error: boolean; next: string | null }>({ items: null, error: false, next: null });
   const [attempt, setAttempt] = useState(0);
   const lastPath = useRef(path);
   useEffect(() => {
     let live = true;
     if (lastPath.current !== path) {
       lastPath.current = path;
-      setState({ items: null, error: false });
+      setState({ items: null, error: false, next: null });
     }
     api<Record<string, unknown>>(path)
-      .then((r) => live && setState({ items: pick(r), error: false }))
-      .catch(() => live && setState({ items: null, error: true }));
+      // `next`: the cursor of the page after this one, for the lists that are paged (files).
+      .then((r) => live && setState({ items: pick(r), error: false, next: typeof r.nextCursor === "string" ? r.nextCursor : null }))
+      .catch(() => live && setState({ items: null, error: true, next: null }));
     return () => {
       live = false;
     };
@@ -190,7 +194,26 @@ export function PinsList({ channelId, onOpen, refreshKey }: { channelId: string;
 export function FilesList({ channelId, refreshKey }: { channelId: string; refreshKey?: string | number }) {
   const dir = useDirectory();
   const { t, ago } = useFormat();
-  const { items: files, error, retry } = useChannelList(`chat/channels/${channelId}/files`, filesOf, refreshKey);
+  const { items: first, next, error, retry } = useChannelList(`chat/channels/${channelId}/files`, filesOf, refreshKey);
+  // Older pages, fetched as the reader reaches the end; a new first page (a file just arrived) starts over.
+  const [older, setOlder] = useState<{ of: ChannelFile[] | null; files: ChannelFile[]; cursor: string | null; state: MoreState }>({
+    of: null,
+    files: [],
+    cursor: null,
+    state: "idle",
+  });
+  const mine = older.of === first;
+  const cursor = mine ? older.cursor : next;
+  const files = first ? appendPage(first, mine ? older.files : [], (f) => f.fileId) : first;
+  const more = () => {
+    if (!cursor || !first || (mine && older.state === "loading")) return;
+    const have = mine ? older.files : [];
+    setOlder({ of: first, files: have, cursor, state: "loading" });
+    api<Record<string, unknown>>(`chat/channels/${channelId}/files?cursor=${encodeURIComponent(cursor)}`).then(
+      (r) => setOlder((o) => (o.of === first ? { of: first, files: [...have, ...filesOf(r)], cursor: typeof r.nextCursor === "string" ? r.nextCursor : null, state: "idle" } : o)),
+      () => setOlder((o) => (o.of === first ? { ...o, state: "failed" } : o)),
+    );
+  };
   return (
     <div className="p-4">
       {error ? (
@@ -211,6 +234,7 @@ export function FilesList({ channelId, refreshKey }: { channelId: string; refres
           ))}
         </ul>
       )}
+      <MoreRows hasMore={!!files && cursor !== null} state={mine ? older.state : "idle"} onMore={more} />
     </div>
   );
 }

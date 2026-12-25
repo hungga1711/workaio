@@ -6,6 +6,7 @@ import { Avatar, useDirectory } from "@/lib/people";
 import { cx, input } from "@/lib/ui";
 import { CloseIcon, MeIcon } from "@/components/app/icons";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { DateField } from "@/components/ui/DateField";
 import type { FieldDef } from "./types";
@@ -30,23 +31,17 @@ export function AssigneeSelect({
   const tx = useT();
   const dir = useDirectory();
   const first = new Map(suggested.map((id, i) => [id, i]));
-  const people = dir.people
-    .filter((p) => p.status !== "disabled")
-    .map((p, i) => ({ p, i }))
-    // Me first, then the project's people, then everyone else in the directory's order.
-    .sort((a, b) => rankOf(a.p.userId) - rankOf(b.p.userId) || a.i - b.i)
-    .map((x) => x.p);
-  function rankOf(id: string) {
-    return id === dir.me ? -1 : (first.get(id) ?? suggested.length + 1);
-  }
+  // Me first, then the project's people, then everyone else in the directory's order.
+  const rankOf = (id: string) => (id === dir.me ? -1 : (first.get(id) ?? suggested.length + 1));
   return (
-    <Picker
+    <PersonPicker
+      rank={(p) => rankOf(p.userId)}
       id={id}
       variant={variant}
       label={label ?? tx("work.taskfields.assignee")}
       value={value ?? ""}
       onChange={(v) => onChange(v || null)}
-      options={[
+      lead={[
         {
           value: "",
           label: tx("work.taskfields.chua_giao"),
@@ -56,13 +51,13 @@ export function AssigneeSelect({
             </span>
           ),
         },
-        ...people.map((p) => ({
-          value: p.userId,
-          label: p.displayName + (p.userId === dir.me ? tx("work.taskfields.toi") : ""),
-          icon: <Avatar id={p.userId} size="xs" />,
-          keywords: p.email,
-        })),
       ]}
+      option={(p) => ({
+        value: p.userId,
+        label: p.displayName + (p.userId === dir.me ? tx("work.taskfields.toi") : ""),
+        icon: <Avatar id={p.userId} size="xs" />,
+        ...(p.email ? { keywords: p.email } : {}),
+      })}
     />
   );
 }

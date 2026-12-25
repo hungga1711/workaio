@@ -2,6 +2,7 @@
  * The pure parts of the people tools (tools-people.ts): free meeting slots from busy times and working hours, and the
  * reporting tree from the directory. No I/O, so they are tested on their own.
  */
+import { isWorkingDay } from "@workaio/shared";
 
 export interface Interval {
   start: number;
@@ -71,8 +72,7 @@ export function freeSlots(q: SlotQuery): Interval[] {
   const lo = Math.max(q.from, q.now);
   const last = dayIn(q.to, q.tz);
   for (let day = dayIn(lo, q.tz), guard = 0; day <= last && guard < 62 && out.length < max; day = nextDay(day), guard++) {
-    const iso = new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
-    if (!q.workWeek.includes(iso) || q.closedDays.has(day)) continue;
+    if (!isWorkingDay(day, q.workWeek, q.closedDays)) continue;
     const open = Math.max(zonedInstant(day, q.dayStart, q.tz), lo);
     const close = Math.min(zonedInstant(day, q.dayEnd, q.tz), q.to);
     let cursor = Math.ceil(open / STEP) * STEP;

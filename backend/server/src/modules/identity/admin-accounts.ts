@@ -1,11 +1,25 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  HttpException,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+} from "@nestjs/common";
 import type { Request } from "express";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { withTransaction } from "@workaio/shared";
-import { assertAllowed, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, kv, requirePrincipal } from "@workaio/service-kit";
 import { ACCOUNTS, activationLink, type AccountsDeps } from "./accounts.controller.js";
-import { issueToken, passwordProblem } from "./accounts.js";
+import { issueToken, passwordProblem, passwordRejection } from "./accounts.js";
 import { audit, emit } from "./repo.js";
 
 function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> {
@@ -45,13 +59,15 @@ export class AdminAccountsController {
     const u = await this.d.users.byId(userId);
     if (!u) throw new NotFoundException("account not found");
     const password = b.password ?? temporaryPassword();
-    const problem = passwordProblem(password);
+    // A generated one is random: only what the admin typed is worth asking the breach service about.
+    const problem = b.password ? await passwordRejection(password) : passwordProblem(password);
     if (problem) throw new BadRequestException({ error: "weak_password", ...problem });
-    await this.d.users.setPassword(userId, password, undefined, { mustChange: true });
+    // The person's passkeys go with the old password: the temporary one is the only way in until they add new ones.
+    const { passkeysRemoved } = await this.d.users.setPassword(userId, password, undefined, { mustChange: true });
     await this.d.pool.query("INSERT INTO auth_events (type, user_id, email) VALUES ('RESET_PASSWORD',$1,$2)", [userId, u.email.toLowerCase()]);
-    await withTransaction(this.d.pool, (c) => audit(c, "member.password_reset", "member", userId, { generated: !b.password }));
+    await withTransaction(this.d.pool, (c) => audit(c, "member.password_reset", "member", userId, { generated: !b.password, passkeysRemoved }));
     // Shown once to the admin, who hands it over; the person replaces it at first sign-in.
-    return { password, email: u.email };
+    return { password, email: u.email, passkeysRemoved };
   }
 
   /** Admin: clears two-step sign-in (lost phone and recovery codes); the person sets it up again, or the policy makes them. */
@@ -68,10 +84,13 @@ export class AdminAccountsController {
       userId,
     ]);
     await this.d.pool.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
-    // Sessions that passed the old second step end too: the next sign-in is password only (plus setup if required).
+    // A passkey is a second step too (the device and its lock in one), and the phone that was lost may hold one:
+    // they go with the authenticator. Sessions that passed the old second step end: the next sign-in is password
+    // only (plus setup if required).
+    const passkeysRemoved = await this.d.users.removePasskeys(userId);
     await this.d.users.logoutAll(userId, "mfa_reset");
     await this.d.pool.query("INSERT INTO auth_events (type, user_id, email) VALUES ('MFA_DISABLED',$1,$2)", [userId, u.email.toLowerCase()]);
-    await withTransaction(this.d.pool, (c) => audit(c, "member.mfa_reset", "member", userId, {}));
+    await withTransaction(this.d.pool, (c) => audit(c, "member.mfa_reset", "member", userId, { passkeysRemoved }));
   }
 
   /**
@@ -134,6 +153,34 @@ export class AdminAccountsController {
       }
     });
     return { ownerUserId: b.userId };
+  }
+
+  /**
+   * "Am I the owner?", and with a password "is it really me?": asked before what only the owner may do and nobody
+   * can undo (platform: export everything, delete the workspace). Wrong passwords are counted per owner, five in
+   * fifteen minutes, so a session left open is not a way to guess it.
+   */
+  @Post("workspace/owner/confirm")
+  @HttpCode(200)
+  async confirmOwner(@Req() req: Request, @Body() body: unknown) {
+    const p = requirePrincipal(req);
+    if (p.type !== "user") throw new ForbiddenException({ error: "owner_only", message: "only the workspace owner can do this" });
+    const b = parse(z.object({ password: z.string().min(1).max(200).optional() }), body ?? {});
+    const me = await withTransaction(
+      this.d.pool,
+      async (c) => (await c.query<{ is_owner: boolean; email: string; status: string }>("SELECT is_owner, email, status FROM members WHERE user_id = $1", [p.id])).rows[0],
+    );
+    if (!me?.is_owner || me.status !== "active") throw new ForbiddenException({ error: "owner_only", message: "only the workspace owner can do this" });
+    if (b.password === undefined) return { owner: true, confirmed: false };
+    const key = `ownerconfirm:${p.id}`;
+    if (Number(kv().get(key) ?? 0) >= 5) throw new HttpException({ error: "too_many_attempts", message: "too many wrong passwords; try again in 15 minutes" }, 429);
+    if (!(await this.d.users.verifyPassword(me.email, b.password))) {
+      kv().incr(key, 15 * 60_000);
+      // 403, not 401: the session is fine, the web app must not try to renew it.
+      throw new ForbiddenException({ error: "wrong_password", message: "the password is wrong" });
+    }
+    kv().del(key);
+    return { owner: true, confirmed: true };
   }
 
   private async member(userId: string): Promise<{ status: string; is_owner: boolean; email: string }> {

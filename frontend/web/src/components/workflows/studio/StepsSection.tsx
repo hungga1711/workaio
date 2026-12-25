@@ -1,5 +1,6 @@
 "use client";
 
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { useMemo, useState } from "react";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { STATUS_KEYS } from "@/lib/format";
@@ -305,17 +306,12 @@ function StepCard({
                     options={APPROVERS.map((a) => ({ value: a, label: t(`workflows.studio.approver.${a}`) }))}
                   />
                   {s.approver === "person" ? (
-                    <Picker
+                    <PersonPicker
                       variant="field"
                       label={t("workflows.studio.approver.pick")}
                       placeholder={t("workflows.studio.approver.pick")}
                       value={s.approverId ?? ""}
                       onChange={(v) => onChange({ approverId: v })}
-                      options={[...new Map(dir.people.filter((p) => p.status !== "disabled").map((p) => [p.userId, p])).values()].map((p) => ({
-                        value: p.userId,
-                        label: p.displayName,
-                        keywords: p.email ?? "",
-                      }))}
                     />
                   ) : null}
                 </div>

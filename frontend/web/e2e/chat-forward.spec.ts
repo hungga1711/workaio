@@ -66,7 +66,7 @@ test("forward a message into a DM; the other person reading it shows Đã xem", 
   const lan = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
   await lan.goto(`/login?email=${encodeURIComponent(`fwd-lan-${run}@example.com`)}`);
   await lan.getByLabel("Mật khẩu").fill(PASSWORD);
-  await lan.getByRole("button", { name: "Đăng nhập" }).click();
+  await lan.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await lan.waitForURL(/\/app\//);
   await lan.goto(`/app/chat/${dm.id}`);
   await expect(lan.getByText("Lan sắp xếp xe giúp anh")).toBeVisible();

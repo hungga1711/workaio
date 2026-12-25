@@ -2,8 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { DEFAULT_TIME_ZONE, featureDisabled, getRequestContext, isTimeZone, newId, passwordProblem, runWithContext, withTransaction } from "@workaio/shared";
-import { assertAllowed, parse, requirePrincipal, type ServiceClient } from "@workaio/service-kit";
+import { DEFAULT_TIME_ZONE, featureDisabled, getRequestContext, isTimeZone, newId, passwordRejection, runWithContext, withTransaction } from "@workaio/shared";
+import { assertAllowed, installationResetting, parse, requirePrincipal, type ServiceClient } from "@workaio/service-kit";
 import { WORKSPACE_NAME_MAX, defaultConfig, effectiveFeatures, meetEnabledFromEnv, readWorkspaceConfig, withCodeDefaults, workspaceConfigSchema } from "./config.js";
 import { POOL, IDENTITY, isPlatform, audit, configChanges, emit } from "./common.js";
 import { setupToken, setupTokenMatches, setupTokenRequired } from "./setup-token.js";
@@ -37,7 +37,7 @@ export class PlatformController {
         {
           setUp: true,
           timezone: config.timezone ?? DEFAULT_TIME_ZONE,
-          locale: (["en", "vi", "zh", "es"] as const).find((l) => l === config.locale) ?? "en",
+          locale: (["en", "vi"] as const).find((l) => l === config.locale) ?? "en",
           meet,
           logoUrl: config.branding?.logoUrl ?? null,
         }
@@ -65,7 +65,7 @@ export class PlatformController {
         ownerName: z.string().trim().min(1).max(80),
         password: z.string().min(8).max(128),
         teamType: z.enum(["product", "sales", "ops"]).default("product"),
-        locale: z.enum(["en", "vi", "zh", "es"]).default("en"),
+        locale: z.enum(["en", "vi"]).default("en"),
         timezone: z.string().refine(isTimeZone, "unknown time zone").default(DEFAULT_TIME_ZONE),
         // Where the company works (ISO 3166): holidays, default leave and currency follow it.
         country: z
@@ -80,12 +80,14 @@ export class PlatformController {
       }),
       body,
     );
+    // "Delete the workspace" is still emptying the database: a workspace created now would be emptied with it.
+    if (installationResetting()) throw new ConflictException({ error: "delete_running", message: "the previous workspace is still being deleted; try again in a minute" });
     if (await this.isSetUp()) throw new ConflictException({ error: "already_set_up", message: "this installation already has its workspace" });
     // Whoever reaches /setup first owns the installation: in production that needs the operator's token.
     if (setupTokenRequired() && !setupTokenMatches(b.setupToken, await setupToken()))
       throw new ForbiddenException({ error: "setup_token", message: "the first-run setup token is missing or wrong" });
     // The owner's password follows the same rule as everyone else's (activation and reset already check it).
-    const problem = passwordProblem(b.password);
+    const problem = await passwordRejection(b.password);
     if (problem) throw new BadRequestException({ error: "weak_password", ...problem });
     const { exists } = await this.identity.request<{ exists: boolean }>("POST", "/internal/accounts/lookup", { email: b.ownerEmail });
     if (exists) throw new ConflictException({ error: "email_exists", message: "email already has an account" });
@@ -100,7 +102,7 @@ export class PlatformController {
       ownerName: string;
       password?: string | undefined;
       teamType: string;
-      locale: "en" | "vi" | "zh" | "es";
+      locale: "en" | "vi";
       timezone?: string | undefined;
       country?: string | undefined;
       aiAssistant?: boolean | undefined;

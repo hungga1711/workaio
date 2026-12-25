@@ -51,7 +51,6 @@ const ctxOf = (p: Principal, files: AttachedFile[] = []): ToolContext => ({
   agentId: null,
   services: { work: client, chat: client, employee: client },
   lang: "vi",
-  loc: "vi",
   files,
   storedFile: async () => [],
 });
@@ -59,9 +58,13 @@ const tool = (name: string): Tool => [...READ, ...CONTENT_READ, ...CHAT_READ].fi
 const run = async (name: string, ctx: ToolContext, input: Record<string, unknown>) => tool(name).run(ctx, tool(name).input.parse(input));
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   await resetTestDatabase();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 4 });
+  pool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 4 });
   const storage = new S3Storage({
     endpoint: "http://localhost:8333",
     region: "auto",

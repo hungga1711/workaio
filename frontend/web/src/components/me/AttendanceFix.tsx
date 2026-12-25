@@ -8,6 +8,14 @@ import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/bits";
 import { DateField } from "@/components/ui/DateField";
 import { clockIso, clockTime } from "@/components/admin/attendance";
+import { MoreRows } from "@/components/ui/MoreRows";
+import type { MoreState } from "@/components/ui/usePaged";
+import { appendPage } from "@/lib/paged";
+
+interface Page {
+  corrections: MyCorrection[];
+  nextCursor: string | null;
+}
 
 interface MyCorrection {
   id: string;
@@ -34,13 +42,31 @@ export function AttendanceFix({
 }) {
   const tx = useT();
   const [mine, setMine] = useState<MyCorrection[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [more, setMore] = useState<MoreState>("idle");
   const [open, setOpen] = useState<{ day: string; inT: string; outT: string } | null>(null);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const load = () =>
-    api<{ corrections: MyCorrection[] }>("employee/attendance/corrections")
-      .then((r) => setMine(r.corrections))
+    api<Page>("employee/attendance/corrections?limit=20")
+      .then((r) => {
+        setMine(r.corrections);
+        setNext(r.nextCursor);
+        setMore("idle");
+      })
       .catch(() => undefined);
+  const loadMore = () => {
+    if (!next || more === "loading") return;
+    setMore("loading");
+    api<Page>(`employee/attendance/corrections?limit=20&cursor=${encodeURIComponent(next)}`).then(
+      (r) => {
+        setMine((have) => appendPage(have, r.corrections, (c) => c.id));
+        setNext(r.nextCursor);
+        setMore("idle");
+      },
+      () => setMore("failed"),
+    );
+  };
   useEffect(() => {
     void load();
   }, []);
@@ -102,6 +128,8 @@ export function AttendanceFix({
           ))}
         </ul>
       ) : null}
+      {/* Older requests on the button only: this sits in the middle of the page, not at the end of a scroll. */}
+      <MoreRows hasMore={next !== null} state={more} onMore={loadMore} auto={false} />
       {open ? (
         <Modal
           title={tx("me.attendancefix.tieu_de")}

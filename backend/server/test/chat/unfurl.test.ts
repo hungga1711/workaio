@@ -109,8 +109,12 @@ beforeAll(async () => {
   origin = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
 
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/chat", import.meta.url)), "chat");
-  const owner = new pg.Client("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test?options=-c%20search_path%3Dchat");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/chat", import.meta.url)),
+    "chat",
+  );
+  const owner = new pg.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}?options=-c%20search_path%3Dchat`);
   await owner.connect();
   for (const u of ["minh", "lan", "huy"]) await owner.query("INSERT INTO known_members (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [u]);
   await owner.end();

@@ -258,12 +258,15 @@ export class LibraryController {
       const rows = (
         await c.query<Row>(
           `SELECT l.*, x.status AS proposal_status, x.review_note AS proposal_note
-             FROM (${ME_SQL} SELECT ${COLS} FROM ai_prompt_library, me WHERE ${where.join(" AND ")} ORDER BY pinned DESC, uses DESC, updated_at DESC LIMIT ${limit}) l
+             FROM (${ME_SQL} SELECT ${COLS} FROM ai_prompt_library, me WHERE ${where.join(" AND ")} ORDER BY pinned DESC, uses DESC, updated_at DESC LIMIT ${limit + 1}) l
              LEFT JOIN LATERAL (SELECT s.status, s.review_note FROM ai_prompt_library s WHERE s.source_id = l.id ORDER BY s.created_at DESC LIMIT 1) x ON l.level = 'personal'
             ORDER BY l.pinned DESC, l.uses DESC, l.updated_at DESC`,
           args,
         )
       ).rows;
+      // The most used `limit` of the tab (a search or a topic narrows it): `truncated` says when more match.
+      const truncated = rows.length > limit;
+      if (truncated) rows.length = limit;
       const counts: Record<string, number> = {};
       for (const t of ["company", "mine", "team", "review"] as const)
         counts[t] = (await c.query<{ n: number }>(`${ME_SQL} SELECT count(*)::int AS n FROM ai_prompt_library, me WHERE ${tabWhere(t, manage)}`, base)).rows[0]?.n ?? 0;
@@ -272,6 +275,7 @@ export class LibraryController {
         manage,
         departmentId: p.departmentId,
         prompts: rows.map((r) => this.dto(p, manage, r)),
+        truncated,
         counts,
         total: (await c.query<{ n: number }>(`${ME_SQL} SELECT count(*)::int AS n FROM ai_prompt_library, me WHERE ${VISIBLE_SQL}`, base)).rows[0]?.n ?? 0,
       };

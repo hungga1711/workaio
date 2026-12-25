@@ -34,7 +34,7 @@ export const workspaceConfigSchema = z.object({
     logoUrl: z.union([z.string().url(), z.string().regex(/^\/api\/workspace-logo\?v=\d+$/)]).nullable(),
   }),
   codeFormats: z.object({ task: codeFormat, project: codeFormat, document: codeFormat, employee: codeFormat, request: codeFormat, meeting: codeFormat, whiteboard: codeFormat }),
-  locale: z.enum(["en", "vi", "zh", "es"]),
+  locale: z.enum(["en", "vi"]),
   timezone: z.string().refine(isTimeZone, "unknown time zone"),
   // ISO 4217 code for approval amounts and budgets; older rows have none and read as VND.
   currency: z
@@ -52,10 +52,12 @@ export const workspaceConfigSchema = z.object({
 export type WorkspaceConfig = z.infer<typeof workspaceConfigSchema>;
 
 /**
- * Reading a stored config never fails on the display name: a value written under an older or different limit is
- * shortened rather than turning every page into a 500. Writes still go through workspaceConfigSchema.
+ * Reading a stored config never fails on the display name or the language: a name written under a different limit is
+ * shortened and a language this version does not offer reads as English, rather than turning every page into a 500.
+ * Writes still go through workspaceConfigSchema.
  */
 const storedConfigSchema = workspaceConfigSchema.extend({
+  locale: workspaceConfigSchema.shape.locale.catch("en"),
   branding: workspaceConfigSchema.shape.branding.extend({
     displayName: z
       .string()
@@ -90,7 +92,7 @@ export function meetEnabledFromEnv(): boolean {
 
 export function defaultConfig(
   name: string,
-  locale: "en" | "vi" | "zh" | "es" = "en",
+  locale: "en" | "vi" = "en",
   timezone: string = DEFAULT_TIME_ZONE,
   ai: AiFeatures = { assistant: false, monitoring: false },
   country: string | null = null,

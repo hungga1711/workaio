@@ -12,6 +12,7 @@ import { selectTools, type Surface } from "../tool-select.js";
 import { needsWeb, webNeed, type WebNeed } from "../web-need.js";
 import { auditProviderTool } from "../tools.js";
 import type { ServerToolEvent, WebPage } from "../providers.js";
+import type { SafetyNet } from "../safety-net.js";
 import { mergeTools, prereadSteps, previewOf, WORKSPACE_SERVER, workspaceRules, workspaceTools, type Preview } from "../workspace-tools.js";
 
 /** Added to a feature's system prompt when outside tools are offered. */
@@ -66,6 +67,8 @@ export interface Who {
   agentId: string | null;
   feature: string;
   subject?: Subject | null;
+  /** The request's data safety net (safety-net.ts): every model call of the loop goes through it. */
+  safety: SafetyNet;
   /** The answer's steps and notes (progress.ts): workspace tools report to it themselves, outside tools here. */
   progress?: Trace | undefined;
   /** Files attached to the question, for the workspace's Office tools. */

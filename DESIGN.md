@@ -1,6 +1,6 @@
 ---
 # gstack: design-md-format=spec
-name: workspace
+name: workaio
 description: A dark charcoal sidebar beside a cool grey canvas under white cards with a soft shade, Geist + Inter Tight, slate ink #0F172A and slate primary buttons, one indigo (#4F46E5) accent, red only for late/blocked/destructive, round buttons, a 6/10/14/18px radius scale; logo: a soft blue-to-violet w that is also a cat's mouth, on a white tile.
 colors:
   ground: "#F3F5FA"
@@ -150,9 +150,12 @@ anything here.
 ## Product and mode
 
 Self-hosted, single-workspace work management (tasks, docs, chat, requests, attendance) with an optional AI layer.
-English first; Vietnamese, Chinese and Spanish are full locales. New features may assume a connected AI ([why](docs/architecture/decisions.md#ai-integrated-first)). It is a tool people
+English first; Vietnamese is the other full locale. New features may assume a connected AI ([why](docs/architecture/decisions.md#ai-integrated-first)). It is a tool people
 use all day: dense, calm, fast, and it should look like a finished product, not a grey wireframe: a dark rail, slate
 text and cards with depth, and one colour (indigo) for what needs attention.
+
+The logo is a soft "w" that is also a cat's mouth, with a triangle nose, blue to violet on a white tile
+(`lib/brand-mark.ts`).
 
 ## Colour
 
@@ -183,12 +186,14 @@ Rules:
 - Red is only lateness, blocking or destruction. Green is done. Amber is "at risk" or "waiting". Indigo is the one
   accent; blue (`sky`) is a kind colour (tasks on the agent map), not the accent.
 - Text on a wash uses that wash's `-text` or semantic token; every text pair passes WCAG AA (4.5:1).
-- Status is shown as text, or a tinted pill (`TaskStatusPill`), never as a dot or ring icon next to the word.
+- Status is shown as text, or a tinted pill (`TaskStatusPill`), never as a dot or ring icon next to the word. A
+  task's status is the first row of its Details card.
+- Unread is a count, never a bare dot.
 - The focus ring is a 2px `ink` outline 2px off the element (inset `ink-2` inside rows).
 
 ## Typography
 
-Faces: Geist for the UI (system CJK faces behind it for Chinese), Inter Tight for display titles and big figures, Geist
+Faces: Geist for the UI (system CJK faces behind it for CJK text), Inter Tight for display titles and big figures, Geist
 Mono for codes, keys and ids. All self-hosted with Latin and Vietnamese letters only; every face must draw ắ, ấ, ế, ở…
 itself, since a tone mark borrowed from another font is lost or misplaced.
 
@@ -235,6 +240,14 @@ itself, since a tone mark borrowed from another font is lost or misplaced.
 - **One title per screen:** the top bar names the destination ("Work") or "Destination / Entity". Every page has one
   `h1` (visually hidden where the top bar already shows it; on a task, the task's title). Tabs never repeat the
   destination's name.
+- **Page head:** no eyebrow over a title; small-caps labels appear only inside cards ("Do now"). A tabs row starts
+  20px under the top bar on every page.
+- **Home:** the greeting with the week in one sentence, then the ask bar (only with a company AI), then "Do now"
+  beside today's ring, then a bento of tiles; empty tiles collapse into a quiet strip. Plain white cards: no glow,
+  dot grid or gradient, and red only on the late label.
+- **AI:** on AI › Ask the composer sits under the greeting while the thread is empty. Ask AI on a task is a button by
+  the title that opens a side panel, not a tab beside comments. A run's pipeline is a track of round nodes with the
+  stage's facts in a side column.
 - **Page column:** max 1600px, 28px sides (16px on phones), content 16–20px under the top bar. Detail pages: max
   1120px; reading text: 760px.
 - **Detail pattern:** entities opened from a list open in the peek (a large dialog on desktop, a full sheet on phones)
@@ -258,6 +271,15 @@ Shared building blocks; use them instead of re-spelling utilities.
   Undo or a link), `ReasonDialog` (asks why before a refusal), `LoadFailed`, `ReadFailed`, `EmptyState`, `KpiStrip`,
   `PageHeader`, `Peek`.
 - Never use the browser's `alert`, `confirm` or `prompt`; use `Confirm`/`Modal`.
+- One `Avatar` component draws every person and agent.
+- Choosing people goes through `lib/people-search.ts`: `PersonPicker` (`components/ui`, one person from a dropdown:
+  assignee, owner, approver, a "by person" filter) and `PeoplePicker` (several, in a dialog: members, sharing,
+  invitees). A workspace larger than the directory's first page (300 names) is searched on the server as the person
+  types; the people already chosen stay listed. Never build a person list from `useDirectory().people` alone.
+- Refusing a leave or request asks for a reason; a decision in the request queue can be undone for 10 seconds.
+- Comments send with Enter like chat (Shift+Enter for a new line, ⌘Enter also sends); unsent comments and AI
+  questions are kept per task.
+- Heavy editors, dialogs and tabs load on demand.
 
 ## Motion
 
@@ -267,24 +289,6 @@ changes, 240ms for panels. Motion (`motion/react`, `m.*` under `LazyMotion`) in 
 
 ## Writing
 
-English is the source language (`messages/en.ts`); other locales may lag and fall back to English. Sentence case,
+English is the source language (`messages/en.ts`); Vietnamese may lag and fall back to English. Sentence case,
 plain words, active voice. A button says what it does ("Approve", "Send"); a toast says what happened ("Approved").
 Errors say what went wrong and what to do. No exclamation marks, no emoji in UI copy.
-
-## Decisions still in force
-
-| Date | Decision |
-| --- | --- |
-| 2026-12-22 | Slate replaces the white-and-grey look, which read as unfinished: a dark charcoal sidebar (`tone-nav`), slate primary buttons, one indigo accent, slate text, a cool grey canvas, cards with a soft shade. Supersedes 2026-11-01's palette; Home keeps plain cards (no glow or gradient). |
-| 2026-11-11 | No eyebrow over a title: the short rule with a small-caps line (the date, the section's group) is gone from every page head. Small-caps labels remain only inside cards ("Do now"). A tabs row starts 20px under the top bar on every page. |
-| 2026-11-11 | Home: the greeting with the week in one sentence, then the ask bar (only with a company AI) as the first thing on the page, then "Do now" beside today's ring, then the tiles. Plain white cards: no glow, dot grid or gradient on Home; red only on the late label. On AI › Ask the composer sits under the greeting while the thread is empty. A run's pipeline is a track of round nodes with the stage's facts in a side column. |
-| 2026-11-08 | One design file: this document replaces the earlier stacked "refresh" sections. 12px minimum text, the 6/10/14/18 radius scale, 32px buttons. |
-| 2026-11-08 | Status as text or a tinted pill, no circle icons; the task status is the first row of the task's Details card. |
-| 2026-11-08 | Refusing a leave or request asks for a reason; decisions in the request queue can be undone for 10 seconds. |
-| 2026-11-08 | Comments send with Enter like chat (Shift+Enter for a new line, ⌘Enter also sends); unsent comments and AI questions are kept per task. |
-| 2026-11-06 | Ask AI on a task is a button by the title that opens a side panel, not a tab beside comments. |
-| 2026-11-05 | Home: under the hero, a bento of tiles; empty tiles collapse into a quiet strip. |
-| 2026-11-04 | Logo: the soft "w" cat mouth with a triangle nose, blue to violet on a white tile (`lib/brand-mark.ts`). |
-| 2026-10-16 | One title per screen; `Tabs` for navigation and `Segmented` for filters; one `Avatar`; unread is a count. |
-| 2026-10-13 | Performance: fonts self-hosted as subsets; heavy editors, dialogs and tabs load on demand. |
-| 2026-10-08 | Tailwind CSS v4 with `@theme` tokens. |

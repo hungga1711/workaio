@@ -11,8 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ThreadsPage() {
-  const r = await readPage(gw<{ threads: ThreadItem[] }>("/api/chat/threads"));
+  const r = await readPage(gw<{ threads: ThreadItem[]; nextCursor: string | null }>("/api/chat/threads"));
   if (!r.data) return <ReadFailed status={r.failed} />;
-  const { threads } = r.data;
-  return <ThreadsList threads={threads} />;
+  const { threads, nextCursor } = r.data;
+  return <ThreadsList threads={threads} nextCursor={nextCursor ?? null} />;
 }

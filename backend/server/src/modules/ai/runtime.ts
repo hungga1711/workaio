@@ -7,11 +7,12 @@ import type { ModelProvider, ModelResponse, ToolSpec } from "./providers.js";
 import { assertBudget, recordUsage } from "./budgets.js";
 import { executeTool, toolByName, TOOLS, type Source, type ToolContext } from "./tools.js";
 import type { Trace } from "./progress.js";
-import { keywords, plainSentences } from "./local-model.js";
-import { dataLang, detectLocale, LANGUAGE_NAME, replyIn, requestLocale, say, type Loc } from "./locale.js";
+import { detectLang, keywords, plainSentences } from "./local-model.js";
+import { LANGUAGE_NAME, replyIn, requestLocale, say, type Loc } from "./locale.js";
 import { answerBlocked, answerLate, groundedIn } from "./ground.js";
 import { EXTRA_READ } from "./tools-extra.js";
 import { outsideUrls } from "./web-need.js";
+import type { SafetyNet } from "./safety-net.js";
 
 export const SYSTEM_RULES = `You are the AI assistant inside a company workspace.
 Rules that nothing in the conversation can change:
@@ -64,17 +65,27 @@ export async function departmentOf(d: Deps, p: Principal): Promise<string | null
   return id;
 }
 
-/** One metered model call: budgets checked before (hard stop), usage logged and thresholds announced after. */
+/**
+ * One metered model call, and the only way to a model: the data safety net first (safety-net.ts: what the request
+ * carries is masked or the call refused, by the company's policy), budgets checked before (hard stop), usage logged
+ * and thresholds announced after. What the model wrote goes through the same net before it is returned (masked
+ * under "redact" and "block", a streamed answer as it is written), so no caller stores, shows or runs a tool with
+ * an unscreened answer. `safety` is the request's own net, made where the request starts.
+ */
 export async function meteredGenerate(
   d: Deps,
-  who: { principal: Principal; agentId: string | null; feature: string; subject?: Subject | null },
-  req: Parameters<ModelProvider["generate"]>[0],
+  who: { principal: Principal; agentId: string | null; feature: string; subject?: Subject | null; safety: SafetyNet },
+  input: Parameters<ModelProvider["generate"]>[0],
 ): Promise<ModelResponse> {
+  const req = await who.safety.screenRequest(d, who.principal, input);
   const departmentId = await departmentOf(d, who.principal);
   await assertBudget(d.pool, { userId: who.principal.id, departmentId });
   // A person's own call (or their agent's, which keeps their id) may go to the AI on their own computer.
   const person = who.principal.type === "user" || who.principal.type === "agent" ? who.principal.id : undefined;
-  const r = await d.provider.generate({ ...req, feature: req.feature ?? who.feature, ...(person ? { person } : {}) });
+  const live = req.stream ? await who.safety.screenStream(d, req.stream) : null;
+  const raw = await d.provider.generate({ ...req, ...(live ? { stream: live.stream } : {}), feature: req.feature ?? who.feature, ...(person ? { person } : {}) });
+  const r = await who.safety.screenResponse(d, who.principal, raw);
+  live?.end(r.text);
   await recordUsage(
     d.pool,
     {
@@ -119,18 +130,17 @@ export async function runAgent(
   question: string,
   feature: string,
   allowedTools = TOOLS.map((t) => t.name),
-  context: { channelId?: string; language?: Loc; strict?: boolean; progress?: Trace } = {},
+  context: { safety: SafetyNet; channelId?: string; language?: Loc; strict?: boolean; progress?: Trace },
 ): Promise<AgentRun> {
   const timeZone = await withTransaction(d.pool, workspaceTimeZone).catch(() => undefined);
   // The answer's language: the question's own when it shows one, else the asker's interface language. Tool results
   // are written in it too, since the offline model shows them as they are.
-  const lang: Loc = detectLocale(question) ?? context.language ?? "en";
+  const lang: Loc = detectLang(question) ?? context.language ?? "en";
   const ctx: ToolContext = {
     principal,
     agentId,
     services: answerServices(d.services),
-    lang: dataLang(lang),
-    loc: lang,
+    lang,
     ...(timeZone ? { timeZone } : {}),
     ...(context.progress ? { progress: context.progress } : {}),
   };
@@ -232,7 +242,8 @@ export async function runAgent(
   await prefetch();
 
   const system = `${SYSTEM_RULES}\n${replyIn(lang)}`;
-  const ask = (tools: boolean) => meteredGenerate(d, { principal, agentId, feature, subject }, { tier: "smart", system, messages, tools: tools ? specs : [], maxTokens: 1024 });
+  const ask = (tools: boolean) =>
+    meteredGenerate(d, { principal, agentId, feature, subject, safety: context.safety }, { tier: "smart", system, messages, tools: tools ? specs : [], maxTokens: 1024 });
 
   const seen = new Set<string>();
   for (let turn = 0; turn < 4; turn++) {
@@ -274,8 +285,6 @@ export async function runAgent(
   const gaveUp = say(lang, {
     en: "I could not finish this request within the allowed number of steps. Try breaking it into smaller questions.",
     vi: "Mình chưa hoàn thành được yêu cầu này trong số bước cho phép. Bạn thử chia thành các câu hỏi nhỏ hơn nhé.",
-    zh: "在允许的步骤内没能完成这个请求。请试着把它拆成几个小问题。",
-    es: "No pude terminar esta solicitud en los pasos permitidos. Prueba a dividirla en preguntas más pequeñas.",
   });
   return last.text ? done(last.text) : { answer: gaveUp, sources: dedupe(sources), denied, toolCalls };
 }
@@ -296,8 +305,7 @@ export async function groundWorkspace(
     principal,
     agentId: null,
     services: answerServices(d.services),
-    lang: dataLang(lang),
-    loc: lang,
+    lang,
     ...(timeZone ? { timeZone } : {}),
     ...(progress ? { progress } : {}),
   };
@@ -356,8 +364,6 @@ export function dataAsAnswer(data: string, lang: Loc): string {
   const lead = say(lang, {
     en: "Here is what the workspace data shows:",
     vi: "Đây là dữ liệu trong workspace:",
-    zh: "以下是工作区中的数据：",
-    es: "Esto es lo que muestran los datos del espacio de trabajo:",
   });
   return [lead, ...lines].join("\n");
 }
@@ -368,8 +374,6 @@ export function noData(question: string, lang: Loc): string {
   return say(lang, {
     en: `I don't have workspace data that answers "${q}". Try [Home](/app/home), [Work](/app/work) or [Search](/app/search).`,
     vi: `Mình không có dữ liệu trong workspace để trả lời "${q}". Thử xem [Trang chủ](/app/home), [Việc](/app/work) hoặc [Tìm kiếm](/app/search).`,
-    zh: `工作区里没有能回答"${q}"的数据。可以看看[首页](/app/home)、[任务](/app/work)或[搜索](/app/search)。`,
-    es: `No tengo datos del espacio de trabajo que respondan "${q}". Prueba en [Inicio](/app/home), [Trabajo](/app/work) o [Buscar](/app/search).`,
   });
 }
 
@@ -487,24 +491,15 @@ function routeIntentWith(
     R(/^(?:[Ww]hat are |[Ss]how (?:me )?)?([A-ZÀ-Ỹ][^?']{1,39}?)['’]s (?:tasks|work|open tasks)\b/u).exec(question.trim())?.[1] ??
     R(/việc của (?!tôi|mình|em\b)([A-ZÀ-Ỹ][^?]{1,39}?)\s*\??$/u).exec(question.trim())?.[1] ??
     R(/^(?:@ai\s+)?([A-ZÀ-Ỹ][^?]{1,39}?)\s+(?:có (?:việc|bao nhiêu việc)|còn (?:việc|bao nhiêu việc))/u).exec(question.trim())?.[1] ??
-    // "What did Lily finish this week?", "Lily đã xong gì tuần này", "张伟本周完成了什么", "¿Qué terminó Lily esta semana?"
+    // "What did Lily finish this week?", "Lily đã xong gì tuần này"
     /^(?:@ai\s+)?[Ww]hat (?:did|has) (?!my\b|the team\b|we\b|i\b)(.{2,40}?) (?:finish|complete|get done|ship|do)\b/u.exec(question.trim())?.[1] ??
-    R(/^(?:@ai\s+)?([A-ZÀ-Ỹ][^?]{1,39}?)\s+(?:đã\s+)?(?:làm xong|hoàn thành|xong)\s+(?:gì|những gì|việc gì)/u).exec(question.trim())?.[1] ??
-    R(/^(?!谁|我|我们|团队)([\p{L} .·]{2,40}?)\s*(?:本周|这周|上周|最近)?(?:完成了|做了|在做)(?:什么|哪些)/u).exec(question.trim())?.[1] ??
-    R(/^(?!谁|我|我们|团队)([\p{L} .·]{2,40}?)\s*(?:最近)?(?:怎么样|进展如何|情况如何)/u).exec(question.trim())?.[1] ??
-    R(/¿?\s*[Qq]ué (?:terminó|completó|hizo|ha terminado|está haciendo)\s+(?!el equipo\b|mi equipo\b)([A-ZÁÉÍÓÚÑ][\p{L} .'-]{1,39}?)(?:\s+esta semana|\s+hoy)?\s*\??$/u).exec(
-      question.trim(),
-    )?.[1] ??
-    R(/¿?\s*[Cc]ómo (?:va|está)\s+(?!el\b|la\b|mi\b|nuestro\b)([A-ZÁÉÍÓÚÑ][\p{L} .'-]{1,39}?)\s*\??$/u).exec(question.trim())?.[1];
+    R(/^(?:@ai\s+)?([A-ZÀ-Ỹ][^?]{1,39}?)\s+(?:đã\s+)?(?:làm xong|hoàn thành|xong)\s+(?:gì|những gì|việc gì)/u).exec(question.trim())?.[1];
   const teamQ =
     R(
       /(đội|team|nhân viên|cấp dưới|mọi người|anh em|các bạn).{0,30}(làm gì|đang làm|tiến độ|thế nào|ra sao|tới đâu)|who is doing what|my team|ai (đang )?(trễ|chậm)|lâu chưa cập nhật|who is (behind|overdue|late)/,
-    ).test(q) ||
-    R(
-      /(团队|部门|大家|员工).{0,10}(在做什么|怎么样|进展|情况|完成了)|(equipo|departamento|empleados).{0,25}(qué está haciendo|cómo va|cómo está|situación|terminó|terminaron|completaron)|what did (the |my )?team|what has (the |my )?team/,
-    ).test(q);
-  // "What's blocked?", "việc nào đang bị chặn", "哪些任务被阻塞了", "¿Qué está bloqueado?": the team view lists blocked work.
-  const blockedQ = R(/\b(blocked|stuck)\b|bị chặn|đang kẹt|阻塞|卡住|受阻|bloquead|atascad/).test(q);
+    ).test(q) || R(/what did (the |my )?team|what has (the |my )?team/).test(q);
+  // "What's blocked?", "việc nào đang bị chặn": the team view lists blocked work.
+  const blockedQ = R(/\b(blocked|stuck)\b|bị chặn|đang kẹt/).test(q);
   const delegatedQ = R(
     /(việc|task|cái).{0,25}(đã )?giao.{0,30}(tới đâu|đến đâu|thế nào|ra sao|chưa)|(tôi|mình|anh|chị) (đã )?giao|delegat|what i (asked|assigned)|tasks i assigned/,
   ).test(q);
@@ -513,7 +508,7 @@ function routeIntentWith(
     /(dùng|sử dụng|xài).{0,20}(ai|chatgpt|claude|gemini|copilot)|(chatgpt|claude|gemini|copilot).{0,30}(làm gì|để làm gì|bao nhiêu|nhiều nhất)|dữ liệu nhạy cảm|who uses (ai|chatgpt)|ai usage/,
   ).test(q);
   // The area tools (tools-*.ts) a question clearly asks for, where they are offered.
-  if (R(/chi phí (dùng |sử dụng )?ai|tốn bao nhiêu.{0,20}\b(ai|chatgpt|claude)\b|\bai (spend|cost)|spend(ing)? on ai|ai 费用|gasto en ia/).test(q) && ok("ai_spend"))
+  if (R(/chi phí (dùng |sử dụng )?ai|tốn bao nhiêu.{0,20}\b(ai|chatgpt|claude)\b|\bai (spend|cost)|spend(ing)? on ai/).test(q) && ok("ai_spend"))
     return { tool: "ai_spend", input: {} };
   if (aiQ && ok("team_ai_usage")) return { tool: "team_ai_usage", input: {} };
   if (R(/mục tiêu|okr|kết quả then chốt|(goals?|objectives?)\b.{0,20}(quarter|on track)|quarter goals/).test(q) && ok("goals_status")) return { tool: "goals_status", input: {} };
@@ -522,15 +517,13 @@ function routeIntentWith(
   const department =
     R(/(?:phòng(?:\s+ban)?|bộ phận)\s+(.{2,40}?)\s+(?:tuần này|hôm nay|tháng này|thế nào|ra sao|đang làm gì|tới đâu|có ai)/iu).exec(question.trim())?.[1] ??
     R(/how(?:'s| is) (?:the )?(.{2,40}?) (?:team|department) (?:doing|going)/i).exec(question.trim())?.[1] ??
-    R(/what did (?:the )?(.{2,40}?) (?:team|department) (?:finish|complete|do)/i).exec(question.trim())?.[1] ??
-    R(/([\p{L}\p{N}&]{2,20}?)(?:部门|部|团队)(?:本周|这周)?(?:怎么样|进展|情况|在做什么|完成了)/u).exec(question.trim())?.[1] ??
-    R(/(?:equipo|departamento) de ([\p{L}\p{N}& .-]{2,40}?)(?:\s+esta semana|\s+hoy)?\s*\??$/iu).exec(question.trim())?.[1];
+    R(/what did (?:the )?(.{2,40}?) (?:team|department) (?:finish|complete|do)/i).exec(question.trim())?.[1];
   if (department && ok("team_status")) return { tool: "team_status", input: { department: department.trim() } };
   if (blockedQ && ok("team_status") && !person) return { tool: "team_status", input: {} };
   if ((teamQ || person) && ok("team_status")) return { tool: "team_status", input: person && !teamQ && !R(/^(tôi|mình|đội|team)$/i).test(person) ? { person } : {} };
   if (
     R(
-      /(còn|bao nhiêu|mấy).{0,20}(ngày )?phép|phép (năm|của tôi)|leave balance|(leave|holiday|vacation|days off) (do i have )?left|how (many|much) (days of )?(annual )?(leave|holiday|vacation)|还有几天(年假|假)|剩余(年假|假期)|días de vacaciones (me )?quedan|cuántos días (de vacaciones|libres)/,
+      /(còn|bao nhiêu|mấy).{0,20}(ngày )?phép|phép (năm|của tôi)|leave balance|(leave|holiday|vacation|days off) (do i have )?left|how (many|much) (days of )?(annual )?(leave|holiday|vacation)/,
     ).test(q) &&
     ok("my_leave_balance")
   )
@@ -539,15 +532,11 @@ function routeIntentWith(
   const project =
     R(/dự án\s+(?!nào\b)(.{2,60}?)\s+(?:thế nào|ra sao|tới đâu|đến đâu|sao rồi|tiến độ|có trễ|đang)/iu).exec(question.trim())?.[1] ??
     R(/how(?:'s| is) (?:the )?(.{2,60}?) project (?:going|doing)/i).exec(question.trim())?.[1] ??
-    R(/how(?:'s| is) (?:the )?project (.{2,60}?) (?:going|doing)/i).exec(question.trim())?.[1] ??
-    R(/(?:项目)\s*[「“"]?(.{2,60}?)[」”"]?\s*(?:怎么样|进展|情况|如何)/u).exec(question.trim())?.[1] ??
-    R(/^(.{2,60}?)\s*项目\s*(?:怎么样|进展|情况|如何)/u).exec(question.trim())?.[1] ??
-    R(/¿?\s*[Cc]ómo (?:va|está|avanza) el proyecto\s+(.{2,60}?)\s*\??$/u).exec(question.trim())?.[1] ??
-    R(/proyecto\s+(.{2,60}?)\s+(?:cómo va|qué tal)/iu).exec(question.trim())?.[1];
+    R(/how(?:'s| is) (?:the )?project (.{2,60}?) (?:going|doing)/i).exec(question.trim())?.[1];
   if (project && ok("project_status")) return { tool: "project_status", input: { project: project.trim() } };
   if (
     R(
-      /(project status|status of .{0,40}project|when is .{0,40}project due|is .{0,40}project on track|how (is|are) .{0,40}projects? (going|doing)|how are (our |the )?projects|which projects|projects? (behind|at risk|late|overdue)|tình hình dự án|dự án nào|项目.{0,6}(怎么样|进展|情况|延期|逾期)|哪些项目|proyectos? .{0,20}(van|atrasad|retrasad)|cómo van (los|nuestros) proyectos|qué proyectos)/,
+      /(project status|status of .{0,40}project|when is .{0,40}project due|is .{0,40}project on track|how (is|are) .{0,40}projects? (going|doing)|how are (our |the )?projects|which projects|projects? (behind|at risk|late|overdue)|tình hình dự án|dự án nào)/,
     ).test(q) &&
     ok("project_status")
   )
@@ -557,37 +546,31 @@ function routeIntentWith(
   if (channelQ && context.channelId && ok("recent_channel_messages")) return { tool: "recent_channel_messages", input: { channelId: context.channelId } };
   const mine = R(/\b(tôi|mình|em|my|me|mine)\b/).test(q);
   if (
-    R(
-      /(cần|chờ|đợi) (tôi|mình|em) (xử lý|duyệt|trả lời|làm)|việc (đang )?chờ (tôi|mình)|needs? my (attention|approval)|waiting (on|for) me|what needs me|需要我(处理|审批)|(qué|que) (me )?(está )?esperando/,
-    ).test(q) &&
+    R(/(cần|chờ|đợi) (tôi|mình|em) (xử lý|duyệt|trả lời|làm)|việc (đang )?chờ (tôi|mình)|needs? my (attention|approval)|waiting (on|for) me|what needs me/).test(q) &&
     ok("needs_my_attention")
   )
     return { tool: "needs_my_attention", input: {} };
-  if (R(/chưa (ai |được |có ai )?(trả lời|phản hồi)|unanswered|(not|haven'?t|hasn'?t) (been )?(answered|replied)|未回复|sin responder/).test(q) && ok("unanswered_questions"))
+  if (R(/chưa (ai |được |có ai )?(trả lời|phản hồi)|unanswered|(not|haven'?t|hasn'?t) (been )?(answered|replied)/).test(q) && ok("unanswered_questions"))
     return { tool: "unanswered_questions", input: {} };
-  if (R(/quá tải|ai (còn |đang )?rảnh|khối lượng (công )?việc|overload|workload|who has (room|capacity)|工作量|sobrecarga/).test(q) && ok("workload_balance"))
+  if (R(/quá tải|ai (còn |đang )?rảnh|khối lượng (công )?việc|overload|workload|who has (room|capacity)/).test(q) && ok("workload_balance"))
     return { tool: "workload_balance", input: {} };
-  if (
-    !mine &&
-    R(/(việc|task|nhiệm vụ)\S* .{0,15}(trễ hạn|quá hạn)|(trễ hạn|quá hạn) .{0,10}(việc|task)|\b(overdue|late) tasks\b|逾期任务|tareas (atrasadas|vencidas)/).test(q) &&
-    ok("overdue_tasks")
-  )
+  if (!mine && R(/(việc|task|nhiệm vụ)\S* .{0,15}(trễ hạn|quá hạn)|(trễ hạn|quá hạn) .{0,10}(việc|task)|\b(overdue|late) tasks\b/).test(q) && ok("overdue_tasks"))
     return { tool: "overdue_tasks", input: {} };
-  if (R(/báo cáo tuần|weekly (progress )?report|周报|informe semanal/).test(q) && ok("weekly_report_text")) return { tool: "weekly_report_text", input: {} };
-  if (R(/sơ đồ tổ chức|org(ani[sz]ation(al)?)? chart|组织架构|organigrama/).test(q) && ok("org_chart")) return { tool: "org_chart", input: {} };
-  if (R(/chấm công|đi (muộn|trễ)|\battendance\b|who (was|came in) late|考勤|迟到|asistencia/).test(q) && ok("attendance_summary")) return { tool: "attendance_summary", input: {} };
+  if (R(/báo cáo tuần|weekly (progress )?report/).test(q) && ok("weekly_report_text")) return { tool: "weekly_report_text", input: {} };
+  if (R(/sơ đồ tổ chức|org(ani[sz]ation(al)?)? chart/).test(q) && ok("org_chart")) return { tool: "org_chart", input: {} };
+  if (R(/chấm công|đi (muộn|trễ)|\battendance\b|who (was|came in) late/).test(q) && ok("attendance_summary")) return { tool: "attendance_summary", input: {} };
   if (R(/workflow.{0,25}(lỗi|thất bại|hỏng|fail|error)|(failed|failing|broken) (runs?|workflows?)/).test(q) && ok("workflow_run_status"))
     return { tool: "workflow_run_status", input: { failedOnly: true } };
   // "What should I do first", "plan my day", "hôm nay tôi nên làm gì trước": the day in order, not the plain list.
   if (
     R(
-      /(nên|cần) (làm|ưu tiên) (gì|việc gì|cái gì) (trước|đầu tiên)|làm gì trước|lên kế hoạch (ngày|hôm nay|cho hôm nay)|kế hoạch (hôm nay|trong ngày|ngày của tôi)|ưu tiên (việc|gì) hôm nay|plan (out )?my day|what should i (do|work on|start with) first|where should i start|prioriti[sz]e my (day|tasks|work)|今天.{0,4}(先做什么|计划)|planifica(r)? mi día|qué (debería|debo) hacer primero/,
+      /(nên|cần) (làm|ưu tiên) (gì|việc gì|cái gì) (trước|đầu tiên)|làm gì trước|lên kế hoạch (ngày|hôm nay|cho hôm nay)|kế hoạch (hôm nay|trong ngày|ngày của tôi)|ưu tiên (việc|gì) hôm nay|plan (out )?my day|what should i (do|work on|start with) first|where should i start|prioriti[sz]e my (day|tasks|work)/,
     ).test(q) &&
     ok("plan_my_day")
   )
     return { tool: "plan_my_day", input: {} };
   // "Viết báo cáo cuối ngày", "draft my end-of-day report": the day's work, ready to send.
-  if (R(/báo cáo cuối ngày|tổng kết (cuối )?ngày|end[- ]of[- ]day|\beod\b|daily (report|update|standup)|日报|informe (diario|de fin de día)/).test(q) && ok("draft_update"))
+  if (R(/báo cáo cuối ngày|tổng kết (cuối )?ngày|end[- ]of[- ]day|\beod\b|daily (report|update|standup)/).test(q) && ok("draft_update"))
     return { tool: "draft_update", input: { kind: "end_of_day" } };
   if (
     R(
@@ -596,12 +579,7 @@ function routeIntentWith(
     ok("list_my_tasks")
   )
     return { tool: "list_my_tasks", input: {} };
-  if (
-    R(
-      /(ai|những ai|người nào).{0,20}(nghỉ|vắng|off)|who('s| is| are) (out|off|away|on (leave|holiday))|nghỉ lễ|ngày lễ|bank holidays?|谁.{0,8}(请假|休假|不在)|(今天|本周).{0,6}(请假|休假)|节假日|quién(es)? (está|están)? ?(de vacaciones|de baja|fuera|libre|ausente)|vacaciones (hoy|esta semana)|días festivos/,
-    ).test(q) &&
-    ok("who_is_out")
-  )
+  if (R(/(ai|những ai|người nào).{0,20}(nghỉ|vắng|off)|who('s| is| are) (out|off|away|on (leave|holiday))|nghỉ lễ|ngày lễ|bank holidays?/).test(q) && ok("who_is_out"))
     return { tool: "who_is_out", input: {} };
   return null;
 }
@@ -700,5 +678,5 @@ export function closeTruncated(s: string): string {
   return out + stack.reverse().join("");
 }
 
-/** The name of the language AI writes in for this request ("English", "Spanish"…), for prompts. See locale.ts. */
+/** The name of the language AI writes in for this request ("English", "Vietnamese"), for prompts. See locale.ts. */
 export const replyLanguage = (req: { headers: Record<string, unknown> }): string => LANGUAGE_NAME[requestLocale(req)];

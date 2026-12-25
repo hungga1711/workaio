@@ -50,6 +50,8 @@ const EXTERNAL = [
   // would parse it at startup.
   "@modelcontextprotocol/sdk",
   "@modelcontextprotocol/sdk/*",
+  // Passkeys (~730 KB with its ASN.1 and certificate readers): imported on the first passkey request only.
+  "@simplewebauthn/server",
   // PDF export (loaded on the first PDF made) reads its own font metrics and data files from its folder at run time.
   "pdfkit",
   // Optional native peers some packages try to load; absent on purpose.

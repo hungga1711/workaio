@@ -18,6 +18,8 @@ export interface Person {
   avatarVersion?: number;
   /** "Tên gọi" the person chose (Của tôi › Hồ sơ); chat shows it instead of the full name. */
   nickname?: string;
+  /** Their personal data was erased (a privacy request): shown as "Deleted member", whatever name the row carries. */
+  erased?: boolean;
 }
 
 /** A member's photo, through the session proxy; long-cached because the URL changes with every new photo. */
@@ -38,9 +40,21 @@ interface Directory {
   names: Record<string, string>;
   complete: boolean;
   total: number;
+  /** People a search found beyond the first page: kept so their names and photos resolve wherever they are then shown. */
+  remember: (found: Person[]) => void;
 }
 
-const Ctx = createContext<Directory>({ me: "", people: [], byId: new Map(), name: (id) => id, short: (id) => id, names: {}, complete: true, total: 0 });
+const Ctx = createContext<Directory>({
+  me: "",
+  people: [],
+  byId: new Map(),
+  name: (id) => id,
+  short: (id) => id,
+  names: {},
+  complete: true,
+  total: 0,
+  remember: () => undefined,
+});
 
 /**
  * Workspace members for names and avatars on every screen. The app layout ships the first page (up to 300, every
@@ -71,7 +85,8 @@ export function DirectoryProvider({
     asked.current.clear();
   }, [people]);
   const value = useMemo<Directory>(() => {
-    const all = extra.length ? [...people, ...extra] : people;
+    // An erased member's stored name is a placeholder: every reader of the directory gets the translated words.
+    const all = (extra.length ? [...people, ...extra] : people).map((p) => (p.erased ? { ...p, displayName: t("common.deletedMember") } : p));
     const byId = new Map(all.map((p) => [p.userId, p]));
     const lookup = (id: string) => {
       if (complete || asked.current.has(id) || byId.has(id)) return;
@@ -96,10 +111,16 @@ export function DirectoryProvider({
         lookup(id);
         return t("common.member");
       }
+      if (p.erased) return t("common.deletedMember");
       return p.status === "disabled" ? t("common.deactivatedName", { name: p.displayName }) : p.displayName;
+    };
+    const remember = (found: Person[]) => {
+      const fresh = found.filter((m) => !byId.has(m.userId));
+      if (fresh.length) setExtra((x) => [...x, ...fresh.filter((m) => !x.some((y) => y.userId === m.userId))]);
     };
     return {
       me,
+      remember,
       people: all.filter((p) => p.status !== "disabled"),
       byId,
       complete,

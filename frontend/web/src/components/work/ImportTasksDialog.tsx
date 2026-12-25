@@ -1,5 +1,6 @@
 "use client";
 
+import { allPages } from "@/lib/all-pages";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/client";
@@ -43,9 +44,14 @@ export function ImportTasksDialog({ projectId, onClose }: { projectId: string; o
   const [members, setMembers] = useState<{ userId: string; displayName: string; email: string }[] | null>(null);
   const membersRef = useRef(members);
   useEffect(() => {
-    void api<{ members: { userId: string; displayName: string; email: string | null }[] }>("identity/members")
-      .then((r) => {
-        membersRef.current = r.members.map((m) => ({ userId: m.userId, displayName: m.displayName, email: m.email ?? "" }));
+    // Every member, a page at a time: a file may name anyone in the company.
+    void allPages((cursor) =>
+      api<{ members: { userId: string; displayName: string; email: string | null }[]; nextCursor?: string | null }>(
+        `identity/members/page?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      ).then((r) => ({ items: r.members, nextCursor: r.nextCursor ?? null })),
+    )
+      .then((all) => {
+        membersRef.current = all.map((m) => ({ userId: m.userId, displayName: m.displayName, email: m.email ?? "" }));
         setMembers(membersRef.current);
       })
       .catch(() => setMembers([]));

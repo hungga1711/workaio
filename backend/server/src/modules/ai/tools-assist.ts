@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_TIME_ZONE, featureDisabled } from "@workaio/shared";
+import { DEFAULT_TIME_ZONE, featureDisabled, isWorkingDay, normalizeWorkWeek } from "@workaio/shared";
 import { ToolProblem, type Source, type Tool, type ToolContext } from "./tools.js";
 import { en, enc, str, taskSource, work, type Say, type Write } from "./workspace-kit.js";
 import { freeToday, rankTasks, slotTasks, type PlanTask, type Ranked, type Why } from "./assist-plan.js";
@@ -75,8 +75,7 @@ async function shiftToday(ctx: ToolContext, now: number): Promise<{ start: strin
     }>("GET", `/availability?users=${enc(ctx.principal.id)}&from=${day}&to=${day}`, undefined, ctx.principal)
     .catch(() => null);
   if (!r) return { start: "09:00", end: "17:30" };
-  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-  if (r.holidays.includes(day) || r.awayDays.includes(day) || (r.workWeek.length && !r.workWeek.includes(weekday))) return null;
+  if (r.awayDays.includes(day) || !isWorkingDay(day, normalizeWorkWeek(r.workWeek), new Set(r.holidays))) return null;
   return { start: r.shift?.start ?? "09:00", end: r.shift?.end ?? "17:30" };
 }
 

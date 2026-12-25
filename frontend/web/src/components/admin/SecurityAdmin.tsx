@@ -1,5 +1,8 @@
 "use client";
 
+import { usePaged } from "@/components/ui/usePaged";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { api } from "@/lib/client";
 import { IconTile } from "@/components/ui/Bento";
 import { CalmEmpty } from "./AdminBits";
 import type { T } from "@/lib/i18n/core";
@@ -68,12 +71,22 @@ export function SecurityAdmin({ summary }: { summary: { logins24h: number; failu
 const LOG_ROWS = 10;
 
 /** The sign-in log (newest first): ten rows, the rest on request. */
-export function SignInLog({ signIns, failedOnly }: { signIns: SignIn[]; failedOnly: boolean }) {
+export function SignInLog({ signIns, nextCursor, failedOnly }: { signIns: SignIn[]; nextCursor: string | null; failedOnly: boolean }) {
   const { dayLabel, time } = useFormat();
   const tx = useT();
   const dir = useDirectory();
   const [all, setAll] = useState(false);
-  const rows = all ? signIns : signIns.slice(0, LOG_ROWS);
+  // The log comes a page at a time, newest first: opened up, it grows as the reader nears its end.
+  const list = usePaged<SignIn>({
+    initial: { items: signIns, nextCursor },
+    fetchPage: async (cursor) => {
+      const r = await api<{ signIns: SignIn[]; nextCursor?: string | null }>(`identity/security/sign-ins?${failedOnly ? "failed=1&" : ""}cursor=${encodeURIComponent(cursor)}`);
+      return { items: r.signIns, nextCursor: r.nextCursor ?? null };
+    },
+    keyOf: (s) => `${s.at}|${s.userId}|${s.type}|${s.ip ?? ""}`,
+    resetKey: signIns,
+  });
+  const rows = all ? list.items : list.items.slice(0, LOG_ROWS);
   return (
     <>
       <section className="mt-10" aria-labelledby="log-h">
@@ -138,9 +151,11 @@ export function SignInLog({ signIns, failedOnly }: { signIns: SignIn[]; failedOn
                 ))}
               </tbody>
             </table>
-            {signIns.length > LOG_ROWS ? (
+            {all ? <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} /> : null}
+            {list.items.length > LOG_ROWS ? (
               <button type="button" onClick={() => setAll(!all)} className="text-ink-2 hover:text-ink border-hairline w-full border-t py-2.5 text-sm font-medium">
-                {all ? tx("ui.showLess") : `${tx("ui.showAll")} (${signIns.length})`}
+                {/* The number is only said when it is the whole log. */}
+                {all ? tx("ui.showLess") : list.hasMore ? tx("ui.showAll") : `${tx("ui.showAll")} (${list.items.length})`}
               </button>
             ) : null}
           </div>

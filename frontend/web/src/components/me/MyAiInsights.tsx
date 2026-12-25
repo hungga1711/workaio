@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { createContext, useContext, useState } from "react";
-import { sensitiveLabel, sourceLabel, topicLabel, topicLabels } from "@/lib/ai-labels";
+import { safetyOriginLabel, sensitiveLabel, sourceLabel, topicLabel, topicLabels } from "@/lib/ai-labels";
 import { api } from "@/lib/client";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { MIN_COMPARE_SAMPLE } from "@/lib/metrics";
@@ -49,7 +49,11 @@ export interface MyInsights {
     helpful: { yes: number; no: number; partly: number };
   };
   conversations: MyConversation[];
-  sensitive: { flagged: { kind: string; conversations: number }[]; safety: { action: "warn" | "redact" | "block"; kind: string; count: number }[] };
+  sensitive: {
+    flagged: { kind: string; conversations: number }[];
+    safety: { action: "warn" | "redact" | "block"; kind: string; count: number }[];
+    where?: { origin: string; count: number }[];
+  };
   tasks: { withAi: { assisted: Group; other: Group }; helped: (TaskBrief & { days: number })[] } | null;
   erasure: { id: string; status: "open" | "done" | "declined"; note: string; requestedAt: string; handledAt: string | null }[];
   topicLabels?: { key: string; labelVi: string; labelEn: string }[];
@@ -238,6 +242,11 @@ function Sensitive({ sensitive }: { sensitive: MyInsights["sensitive"] }) {
                 </li>
               )),
           )}
+          {sensitive.where?.length ? (
+            <li className="text-ink-2 border-hairline mt-1 border-t pt-2 text-xs">
+              {t("aiInsights.sensitiveWhere")}: {sensitive.where.map((w) => `${safetyOriginLabel(t, w.origin)} · ${w.count}`).join(", ")}
+            </li>
+          ) : null}
         </ul>
       )}
     </section>

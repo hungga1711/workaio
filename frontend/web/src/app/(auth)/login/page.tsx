@@ -12,6 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const NOTICE = (tx: T): Record<string, string> => ({
   reset: tx("signIn.loginPage.da_dat_mat_khau"),
+  // The reset also removed the account's passkeys (identity: a reset may follow a takeover).
+  reset_passkeys: tx("signIn.loginPage.resetPasskeysRemoved"),
   activated: tx("signIn.loginPage.tai_khoan_da_kich"),
   signed_out: tx("signIn.loginPage.ban_da_dang_xuat"),
   expired: tx("signIn.loginPage.phien_lam_viec_da"),

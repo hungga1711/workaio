@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CheckCircleIcon, DownloadIcon, FileIcon, VideoIcon } from "@/components/app/icons";
 import { DateField } from "@/components/ui/DateField";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { fromZonedInput, zonedInput } from "@/components/work/calTime";
 import { statusTone } from "@/components/work/TaskStatusPill";
 import type { Task } from "@/components/work/types";
@@ -92,7 +93,6 @@ function PersonCard({ source }: { source: Source }) {
 function TaskCard({ source }: { source: Source }) {
   const fmt = useFormat();
   const { t } = fmt;
-  const dir = useDirectory();
   const [task, setTask] = useState<Task | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "plain">("loading");
   const [problem, setProblem] = useState<string | null>(null);
@@ -165,17 +165,14 @@ function TaskCard({ source }: { source: Source }) {
           triggerClassName={cx("flex h-6 items-center gap-1 rounded-md px-1.5 text-xs font-medium", statusTone(task.status))}
           className="w-auto"
         />
-        <Picker
+        <PersonPicker
           variant="property"
           label={t("aiw.answer.assignee")}
           value={task.assigneeId ?? ""}
           disabled={saving}
           placeholder={t("aiw.answer.unassigned")}
           onChange={(v) => (v || null) !== task.assigneeId && void save({ assigneeId: v || null })}
-          options={[
-            { value: "", label: t("aiw.answer.unassigned") },
-            ...dir.people.map((p) => ({ value: p.userId, label: p.displayName, ...(p.email ? { keywords: p.email } : {}) })),
-          ]}
+          lead={[{ value: "", label: t("aiw.answer.unassigned") }]}
           triggerClassName="text-ink-soft hover:bg-hover flex h-6 max-w-full items-center gap-1 rounded-md px-1.5 text-xs"
           className="w-auto min-w-0 max-w-[11rem]"
         />

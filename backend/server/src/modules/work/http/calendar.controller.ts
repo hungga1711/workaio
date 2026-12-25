@@ -24,7 +24,7 @@ export class CalendarController extends WorkControllerBase {
   async events(@Req() req: Request, @Query("from") from?: string, @Query("to") to?: string) {
     const p = requirePrincipal(req);
     if (!from || !to || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) throw new BadRequestException("from and to are required ISO dates");
-    return guard(() => withTransaction(this.pool, async (c) => ({ events: await listEvents(c, p, from, to) })));
+    return guard(() => withTransaction(this.pool, (c) => listEvents(c, p, from, to)));
   }
 
   // ---- calendar subscription (Google Calendar, Outlook, Apple Calendar) ----

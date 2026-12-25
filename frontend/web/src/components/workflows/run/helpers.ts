@@ -1,3 +1,5 @@
+import { sensitiveLabel } from "@/lib/ai-labels";
+import type { T } from "@/lib/i18n/core";
 import type { Run, RunnerInfo, RunStep, Workflow, WorkflowStep } from "../types";
 
 /** A run as the task's runs list returns it: whether the reader may give the approval it waits for. */
@@ -6,8 +8,9 @@ export type TaskRun = Run & { canApprove?: boolean };
 /** How many times a step's result was sent back and redone (by a check or an approver). */
 export const redone = (s: Pick<RunStep, "history">) => (s.history ?? []).filter((e) => e.kind === "sent_back" || e.kind === "rework").length;
 
-/** Why a run failed, when it is one of the engine's own stops (a limit, a check) rather than an error. */
-export function failureKind(error: string | null | undefined): "time" | "tokens" | "check" | null {
+/** Why a run failed, when it is one of the engine's own stops (a limit, a check, the data safety rule) rather than an error. */
+export function failureKind(error: string | null | undefined, blocked?: { by: string } | null): "time" | "tokens" | "check" | "safety" | null {
+  if (blocked?.by === "safety") return "safety";
   const e = (error ?? "").toLowerCase();
   if (!e) return null;
   if (e.includes("time limit")) return "time";
@@ -15,6 +18,10 @@ export function failureKind(error: string | null | undefined): "time" | "tokens"
   if (e.includes("did not pass")) return "check";
   return null;
 }
+
+/** The kinds of sensitive data the safety net found, named for the reader ("Card number, Company keyword"). */
+export const blockedKinds = (t: T, kinds: readonly string[] | undefined) =>
+  kinds?.length ? kinds.map((k) => sensitiveLabel(t, k)).join(", ") : t("workflows.run.fail.safetyData");
 
 /** 1.2 MB, 340 KB: a file's size in the unit people read. */
 export function fileSize(n: number | undefined): string {

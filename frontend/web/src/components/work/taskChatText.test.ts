@@ -66,12 +66,15 @@ describe("splitDue", () => {
     expect(shortTitle("Prepare the slides for the review: one per feature, with screenshots, speaker notes and a short demo script")).toBe("Prepare the slides for the review");
     expect(stepsOf("1. T-801 Write brief\n2. T-802 Review brief")).toEqual(["Write brief", "Review brief"]);
   });
-  it("reads deadlines written in Chinese and Spanish", () => {
-    expect(splitDue("起草邮件（截止 20/11/2026）", now, "UTC")).toEqual({ title: "起草邮件", dueAt: "2026-11-20T17:00:00.000Z" });
-    expect(splitDue("Revisar el borrador (vence 20/11/2026)", now, "UTC")).toEqual({ title: "Revisar el borrador", dueAt: "2026-11-20T17:00:00.000Z" });
-    expect(dayOf("la próxima semana", now, "UTC")).toEqual([2026, 11, 13]);
-    expect(dayOf("下周", now, "UTC")).toEqual([2026, 11, 13]);
+  it("ends the week on the company's last working day", () => {
+    // Thursday 05/11/2026. Sunday–Thursday: this week's work ends today, next week's on Thursday 12/11.
+    expect(dayOf("cuối tuần", now, tz, [1, 2, 3, 4, 7])).toEqual([2026, 11, 5]);
+    expect(dayOf("tuần tới", now, tz, [1, 2, 3, 4, 7])).toEqual([2026, 11, 12]);
+    // A six-day week ends on Saturday.
+    expect(dayOf("end of the week", now, tz, [1, 2, 3, 4, 5, 6])).toEqual([2026, 11, 7]);
+    expect(splitDue("Send the quote (due 08/11/2026)", now, "UTC", "due next week", [1, 2, 3, 4, 5, 6]).dueAt).toBe("2026-11-14T17:00:00.000Z");
   });
+
   it("moves a date inside this week to next week's Friday when the question asked for next week", () => {
     // Thursday 05/11: a model writes Sunday 08/11 for "next week"; next week runs 09–15/11.
     expect(splitDue("Send the quote (due 08/11/2026)", now, "UTC", "Split this into steps due next week")).toEqual({

@@ -28,9 +28,7 @@ export interface ToolContext {
    * The language of the answer. Results are written in it because the offline model shows them as they are; a hosted
    * model reads either. Vietnamese when unset.
    */
-  lang?: "en" | "vi";
-  /** The answer's own language (Chinese and Spanish answers read English tool results). */
-  loc?: Loc;
+  lang?: Loc;
   /** The answer this call belongs to: each call is shown as it happens and counted for its notes (progress.ts). */
   progress?: Trace;
   /** Files attached to the question (Office files and tables keep their bytes), for the Office tools. */
@@ -605,13 +603,27 @@ export const TOOLS: Tool[] = [
       const today = dayKey(new Date(), ctx.timeZone ?? DEFAULT_TIME_ZONE);
       const from = input.from ?? today;
       const to = input.to ?? new Date(Date.parse(from) + 7 * 86400_000).toISOString().slice(0, 10);
+      interface OutPage {
+        out: { userId: string; displayName: string; type: string; startDate: string; endDate: string; status: string }[];
+        nextCursor: string | null;
+      }
+      // Every page, so "who is off" never stops at the first 500 requests of a long period.
+      const everyoneOut = async (): Promise<OutPage> => {
+        const first = await ctx.services.employee.request<OutPage>("GET", `/leave/out?from=${from}&to=${to}&limit=500`, undefined, ctx.principal);
+        for (let next = first.nextCursor; next;) {
+          const more = await ctx.services.employee.request<OutPage>(
+            "GET",
+            `/leave/out?from=${from}&to=${to}&limit=500&cursor=${encodeURIComponent(next)}`,
+            undefined,
+            ctx.principal,
+          );
+          first.out.push(...more.out);
+          next = more.nextCursor;
+        }
+        return first;
+      };
       const [out, hol] = await Promise.all([
-        ctx.services.employee.request<{ out: { userId: string; displayName: string; type: string; startDate: string; endDate: string; status: string }[] }>(
-          "GET",
-          `/leave/out?from=${from}&to=${to}`,
-          undefined,
-          ctx.principal,
-        ),
+        everyoneOut(),
         ctx.services.employee
           .request<{ holidays: { day: string; name: string }[] }>("GET", `/holidays?year=${from.slice(0, 4)}`, undefined, ctx.principal)
           .catch(() => ({ holidays: [] })),

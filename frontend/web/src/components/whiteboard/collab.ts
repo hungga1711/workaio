@@ -17,6 +17,10 @@ import type { SceneElement, SceneFile } from "./types";
  *   wb:join {boardId, clientId} → {ok, updates[]} | {ok:false, reason}     (view or edit, checked by the work module)
  *   wb:seed {boardId, u}  → the seed everyone uses       wb:update {boardId, u}  edit only, stored and relayed
  *   wb:aw {boardId, u}    awareness, relayed only        wb:leave {boardId}
+ *
+ * Awareness carries what each person shows the others: name and colour, cursor, selection, and the part of the board
+ * they are looking at (`view`), which is all "follow" needs. The server also says `wb:comments {boardId}` when the
+ * board's comments changed (they live in the work module; the room only hears that it should read them again).
  */
 type Handler = NonNullable<Parameters<Socket["off"]>[1]>;
 
@@ -29,12 +33,18 @@ export interface LivePeer {
   pointer?: { x: number; y: number; tool: "pointer" | "laser" };
   button?: "up" | "down";
   selected?: Record<string, true>;
+  /** The part of the board on their screen, in scene coordinates: [left, top, right, bottom]. */
+  view?: ViewBounds;
 }
+export type ViewBounds = [number, number, number, number];
+type PresenceUpdate = Pick<LivePeer, "pointer" | "button" | "selected" | "view">;
 export interface LiveEvents {
   /** Elements and files someone else changed. */
   onRemote: (elements: SceneElement[], files: SceneFile[]) => void;
   onPeers: (peers: LivePeer[]) => void;
   onConnection: (online: boolean) => void;
+  /** The board's comments changed (someone wrote, resolved or deleted one). */
+  onComments?: () => void;
 }
 export interface LiveBoard {
   /** What the room holds after joining (the seed, or everything people did since). */
@@ -42,8 +52,8 @@ export interface LiveBoard {
   files: SceneFile[];
   /** Sends this person's changed elements (only those newer than what the room has). */
   push: (elements: readonly SceneElement[], files?: readonly SceneFile[]) => void;
-  /** Cursor, button and selection for the others. */
-  presence: (p: Pick<LivePeer, "pointer" | "button" | "selected">) => void;
+  /** Cursor, button, selection and view for the others. */
+  presence: (p: PresenceUpdate) => void;
   close: () => Promise<void>;
 }
 
@@ -197,9 +207,12 @@ export async function openBoardLive(
     awareness.getStates().forEach((s, clientId) => {
       const st = s as Partial<LivePeer> & { user?: { id: string; name: string; color: string } };
       if (clientId === doc.clientID || !st.user) return;
-      peers.push({ clientId, ...st.user, pointer: st.pointer, button: st.button, selected: st.selected });
+      peers.push({ clientId, ...st.user, pointer: st.pointer, button: st.button, selected: st.selected, view: st.view });
     });
     events.onPeers(peers);
+  });
+  on("wb:comments", (m: { boardId: string }) => {
+    if (m.boardId === opts.boardId) events.onComments?.();
   });
   on("disconnect", () => events.onConnection(false));
   socket.io.on("reconnect", onReconnect);
@@ -207,7 +220,7 @@ export async function openBoardLive(
   const user = { id: opts.me.id, name: opts.me.name, color: peerColor(opts.me.id) };
   awareness.setLocalState({ user });
   let awTimer: ReturnType<typeof setTimeout> | undefined;
-  let awNext: Pick<LivePeer, "pointer" | "button" | "selected"> | null = null;
+  let awNext: PresenceUpdate | null = null;
 
   return {
     elements: [...els.values()],

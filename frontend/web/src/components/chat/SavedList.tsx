@@ -15,6 +15,8 @@ import { RichText } from "./RichText";
 import { PageHead } from "./PageHead";
 import { Tabs } from "@/components/ui/Tabs";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { usePaged } from "@/components/ui/usePaged";
 import type { Message } from "./Conversation";
 
 export interface ChannelRef {
@@ -149,55 +151,81 @@ function MessageRow({ m, channel, highlight }: { m: Message; channel?: ChannelRe
   );
 }
 
-export function SavedList({ messages }: { messages: (Message & { channel?: ChannelRef | null })[] }) {
+type Listed = Message & { channel?: ChannelRef | null };
+const messageId = (m: Message) => m.id;
+/** The next page of one of the inbox lists (`chat/saved`, `chat/mentions`, `chat/threads`), `key` naming its rows. */
+const nextPage =
+  <T,>(path: string, key: "messages" | "threads") =>
+  (cursor: string) =>
+    api<Record<string, unknown> & { nextCursor: string | null }>(`${path}?cursor=${encodeURIComponent(cursor)}`).then((r) => ({
+      items: (r[key] ?? []) as T[],
+      nextCursor: r.nextCursor ?? null,
+    }));
+const savedPage = nextPage<Listed>("chat/saved", "messages");
+const mentionsPage = nextPage<Listed>("chat/mentions", "messages");
+const threadsPage = nextPage<ThreadItem>("chat/threads", "threads");
+
+/**
+ * The lists read a page at a time (the first with the page, the next as the end comes near): the tab shows a
+ * count only once the whole list is here, since a count of what happens to be loaded reads as the total.
+ */
+export function SavedList({ messages, nextCursor = null }: { messages: Listed[]; nextCursor?: string | null }) {
   const t = useT();
+  const list = usePaged({ initial: { items: messages, nextCursor }, fetchPage: savedPage, keyOf: messageId, resetKey: messages });
   return (
     <div className="min-h-0 overflow-auto">
-      <InboxHeader active="saved" count={messages.length} />
-      {messages.length === 0 ? (
+      <InboxHeader active="saved" count={list.hasMore ? undefined : list.items.length} />
+      {list.items.length === 0 && !list.hasMore ? (
         <Empty tab="saved">{t("chat.lists.savedEmpty")}</Empty>
       ) : (
         <div className={cx(column, "pb-10 pt-4")}>
           <ul className={listCard}>
-            {messages.map((m) => (
+            {list.items.map((m) => (
               <MessageRow key={m.id} m={m} channel={m.channel} />
             ))}
           </ul>
+          <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} />
         </div>
       )}
     </div>
   );
 }
 
-export function MentionsList({ messages }: { messages: (Message & { channel: ChannelRef | null })[] }) {
+export function MentionsList({ messages, nextCursor = null }: { messages: (Message & { channel: ChannelRef | null })[]; nextCursor?: string | null }) {
   const dir = useDirectory();
   const t = useT();
+  const list = usePaged<Listed>({ initial: { items: messages, nextCursor }, fetchPage: mentionsPage, keyOf: messageId, resetKey: messages });
   return (
     <div className="min-h-0 overflow-auto">
-      <InboxHeader active="mentions" count={messages.length} />
-      {messages.length === 0 ? (
+      <InboxHeader active="mentions" count={list.hasMore ? undefined : list.items.length} />
+      {list.items.length === 0 && !list.hasMore ? (
         <Empty tab="mentions">{t("chat.lists.mentionsEmpty", { name: dir.name(dir.me) })}</Empty>
       ) : (
         <div className={cx(column, "pb-10 pt-4")}>
           <ul className={listCard}>
-            {messages.map((m) => (
+            {list.items.map((m) => (
               <MessageRow key={m.id} m={m} channel={m.channel} highlight={Date.now() - Date.parse(m.createdAt) < 86400_000} />
             ))}
           </ul>
+          <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} />
         </div>
       )}
     </div>
   );
 }
 
-export function ThreadsList({ threads }: { threads: ThreadItem[] }) {
+const threadId = (t: ThreadItem) => t.root.id;
+
+export function ThreadsList({ threads: firstPage, nextCursor = null }: { threads: ThreadItem[]; nextCursor?: string | null }) {
   const { dayLabel } = useFormat();
   const dir = useDirectory();
   const { t: tr, ago, time } = useFormat();
+  const list = usePaged({ initial: { items: firstPage, nextCursor }, fetchPage: threadsPage, keyOf: threadId, resetKey: firstPage });
+  const threads = list.items;
   return (
     <div className="min-h-0 overflow-auto">
-      <InboxHeader active="threads" count={threads.length} />
-      {threads.length === 0 ? (
+      <InboxHeader active="threads" count={list.hasMore ? undefined : threads.length} />
+      {threads.length === 0 && !list.hasMore ? (
         <Empty tab="threads">{tr("chat.lists.threadsEmpty")}</Empty>
       ) : (
         <SpotArea className={cx(column, "pb-10 pt-4")}>
@@ -243,6 +271,7 @@ export function ThreadsList({ threads }: { threads: ThreadItem[] }) {
               </li>
             ))}
           </ul>
+          <MoreRows hasMore={list.hasMore} state={list.state} onMore={list.loadMore} />
         </SpotArea>
       )}
     </div>

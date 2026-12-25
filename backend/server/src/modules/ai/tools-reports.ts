@@ -306,7 +306,7 @@ export const READ: Tool[] = [
     async run(ctx, input) {
       type Head = { id: string; code: string; title: string; status: string; assigneeId: string | null };
       const [r, dir] = await Promise.all([
-        work<{ tasks: (Head & { dueAt: string | null; reason: string | null; since: string; waitingOn: Head[]; holdsUp: number })[]; total: number }>(
+        work<{ tasks: (Head & { dueAt: string | null; reason: string | null; since: string; waitingOn: Head[]; holdsUp: number })[]; total: number; truncated?: boolean }>(
           ctx,
           "GET",
           "/reports/blockers",
@@ -329,6 +329,17 @@ export const READ: Tool[] = [
         ok: true,
         content: [
           T(ctx, `[blockers] ${tasks.length} blocked task(s), longest first.`, `[bị chặn] ${tasks.length} việc bị chặn, lâu nhất trước.`),
+          // Never a silent cut: the report reads the 60 longest blocked, and this lists the first 30 of them.
+          ...(r.total > r.tasks.length || r.truncated
+            ? [
+                T(
+                  ctx,
+                  `(Read from the ${r.tasks.length} longest-blocked of ${r.truncated ? "more than " : ""}${r.total} blocked tasks in all.)`,
+                  `(Lấy từ ${r.tasks.length} việc bị chặn lâu nhất trong tổng ${r.truncated ? "hơn " : ""}${r.total} việc bị chặn.)`,
+                ),
+              ]
+            : []),
+          ...(tasks.length > 30 ? [T(ctx, `(Showing the first 30 of ${tasks.length}.)`, `(Hiện 30 việc đầu trong ${tasks.length}.)`)] : []),
           ...tasks
             .slice(0, 30)
             .map(

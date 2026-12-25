@@ -14,10 +14,14 @@ import { CheckCircleIcon, ChecklistIcon, FileIcon, PlusIcon, UsersIcon, VideoIco
 import { DOT, GLOW, IconTile } from "@/components/ui/Bento";
 import { NewEventModal } from "./CalendarView";
 import { MeetNowButton, RecentRooms } from "@/components/meet/MeetNow";
-import { REPEAT } from "./recurrence";
+import { useRepeatLabels } from "./recurrence";
 import type { Project } from "./types";
 import { taskHref } from "@/lib/links";
 import { meetingHref } from "@/lib/links";
+import { api } from "@/lib/client";
+import { usePaged } from "@/components/ui/usePaged";
+import { MoreRows } from "@/components/ui/MoreRows";
+import { MEETINGS_PAGE } from "./meetingPages";
 
 export interface MeetingRow {
   id: string;
@@ -85,13 +89,39 @@ function until(iso: string, tx: ReturnType<typeof useT>) {
  * Meetings: the next meeting up front (when, who, is there an agenda), the rest grouped by
  * day, and in the right rail what meetings left behind: open action items and minutes still to write.
  */
-export function MeetingsView({ meetings, when, projects, followups }: { meetings: MeetingRow[]; when: "upcoming" | "past"; projects: Project[]; followups?: MeetingFollowups }) {
+export function MeetingsView({
+  meetings: firstPage,
+  nextCursor = null,
+  when,
+  projects,
+  followups,
+}: {
+  meetings: MeetingRow[];
+  /** Past meetings come a page at a time; null when `meetings` is the whole list. */
+  nextCursor?: string | null;
+  when: "upcoming" | "past";
+  projects: Project[];
+  followups?: MeetingFollowups;
+}) {
   const { dayLabel, time, dueLabel } = useFormat();
   const tx = useT();
+  const repeatLabels = useRepeatLabels();
   const router = useRouter();
   const dir = useDirectory();
   const [creating, setCreating] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // The server render is the first page; a refresh (a meeting created) or the other tab starts over from it.
+  const paged = usePaged<MeetingRow>({
+    initial: { items: firstPage, nextCursor },
+    fetchPage: (cursor) =>
+      api<{ meetings: MeetingRow[]; nextCursor: string | null }>(`work/meetings?when=${when}&limit=${MEETINGS_PAGE}&cursor=${encodeURIComponent(cursor)}`).then((r) => ({
+        items: r.meetings,
+        nextCursor: r.nextCursor,
+      })),
+    keyOf: (m) => m.id,
+    resetKey: firstPage,
+  });
+  const meetings = paged.items;
   const rows = when === "upcoming" && !expanded ? collapse(meetings) : meetings.map((m) => ({ ...m, more: 0 }));
   const hidden = meetings.length - rows.length;
   const next = when === "upcoming" ? rows[0] : undefined;
@@ -134,7 +164,7 @@ export function MeetingsView({ meetings, when, projects, followups }: { meetings
       </span>
       {m.recurrence ? (
         <span>
-          {REPEAT(tx)[m.recurrence] ?? tx("work.meetingsview.dinh_ky")}
+          {repeatLabels[m.recurrence] ?? tx("work.meetingsview.dinh_ky")}
           {m.more ? tx("work.meetingsview.them_buoi_sap_toi", { p0: m.more }) : ""}
         </span>
       ) : null}
@@ -251,6 +281,7 @@ export function MeetingsView({ meetings, when, projects, followups }: { meetings
               </section>
             ))
           )}
+          <MoreRows hasMore={paged.hasMore} state={paged.state} onMore={paged.loadMore} label={tx("work.meetingsview.earlier")} />
           {when === "upcoming" && (hidden > 0 || expanded) ? (
             <button type="button" className="text-brand-text justify-self-start text-sm underline" onClick={() => setExpanded((v) => !v)}>
               {expanded ? tx("work.meetingsview.gop_cac_cuoc_hop") : tx("work.meetingsview.hien_tung_buoi_cua", { p0: hidden })}

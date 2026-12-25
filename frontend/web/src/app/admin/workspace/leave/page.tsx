@@ -15,7 +15,9 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   const year = /^\d{4}$/.test(sp.year ?? "") ? sp.year! : localDate(new Date(), await getTimeZone()).slice(0, 4);
   const r = await adminLoad(() =>
     Promise.all([
-      gw<{ year: number; type: string; employees: BalanceRow[] }>(`/api/employee/leave/balances?year=${year}&type=${encodeURIComponent(sp.type ?? "annual")}`),
+      gw<{ year: number; type: string; employees: BalanceRow[]; nextCursor?: string | null; missing?: number }>(
+        `/api/employee/leave/balances?year=${year}&type=${encodeURIComponent(sp.type ?? "annual")}`,
+      ),
       gw<{ types: LeaveType[] }>("/api/employee/leave/types"),
       // The policy only feeds the grant defaults and the section below the table; the balances stand without it.
       gw<EmployeeSettings>("/api/employee/settings").catch(() => null),
@@ -31,5 +33,18 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     lt.types.filter((t) => t.active && t.requiresBalance),
     locale,
   );
-  return <LeaveAdmin key={`${b.year}-${b.type}`} year={b.year} type={b.type} types={types} rows={b.employees} leaveTypes={lt.types} settings={settings} country={country} />;
+  return (
+    <LeaveAdmin
+      key={`${b.year}-${b.type}`}
+      year={b.year}
+      type={b.type}
+      types={types}
+      rows={b.employees}
+      nextCursor={b.nextCursor ?? null}
+      missing={b.missing ?? b.employees.filter((e) => e.entitled === null).length}
+      leaveTypes={lt.types}
+      settings={settings}
+      country={country}
+    />
+  );
 }

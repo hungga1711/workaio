@@ -58,7 +58,7 @@ const pkce = () => {
 const form = (o: Record<string, string>) => new URLSearchParams(o).toString();
 
 beforeAll(async () => {
-  const owner = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
+  const owner = `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`;
   await migrate(owner, fileURLToPath(new URL("../../migrations/identity", import.meta.url)), "identity");
   await migrate(owner, fileURLToPath(new URL("../../migrations/platform", import.meta.url)), "platform");
   identityApp = await createIdentityApp(identityDeps());

@@ -1,3 +1,4 @@
+import { allPages } from "@/lib/all-pages";
 import Link from "next/link";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { getTimeZone } from "@/lib/setup";
@@ -31,6 +32,8 @@ import { TasksNav } from "@/components/work/WorkTabs";
 import { IconSwitch } from "@/components/ui/Toolbar";
 import type { BoardData } from "@/components/work/Board";
 import type { MeetingFollowups, MeetingRow } from "@/components/work/MeetingsView";
+import { MEETINGS_PAGE } from "@/components/work/meetingPages";
+import { REQUESTS_PAGE } from "@/components/work/requestPages";
 import type { WorkTabKey } from "@/components/work/workTabAlias";
 import type { LeaveItem, RequestTemplate } from "@/components/work/OpsView";
 import { workTabs } from "./tabs";
@@ -190,7 +193,10 @@ async function WorkTab(tab: WorkTabKey, sp: WorkSearch) {
           />
         ) : (
           <TaskList
-            tasks={(await gw<{ tasks: Task[] }>(`/api/work/tasks?projectId=${projectId}`)).tasks}
+            {...await gw<{ tasks: Task[]; nextCursor?: string | null }>(`/api/work/tasks?projectId=${projectId}`).then((r) => ({
+              tasks: r.tasks,
+              more: { path: `work/tasks?projectId=${projectId}`, cursor: r.nextCursor ?? null },
+            }))}
             projects={projects.projects}
             openNew={sp.new === "task"}
             fields={fields}
@@ -207,10 +213,12 @@ async function WorkTab(tab: WorkTabKey, sp: WorkSearch) {
     } else {
       const only = sub === "team" && ["late", "blocked", "done"].includes(q.only ?? "") ? `&only=${q.only}` : "";
       const kind = sub === "owned" ? "owned" : sub === "team" ? `team${only}` : "assigned";
-      const tasks = await gw<{ tasks: Task[] }>(`/api/work/tasks?scope=${kind}`);
+      // The first page comes with the screen; the list reads the rest itself (`more`), so no task is left out.
+      const tasks = await gw<{ tasks: Task[]; nextCursor?: string | null }>(`/api/work/tasks?scope=${kind}`);
       inner = (
         <TaskList
           tasks={tasks.tasks}
+          more={{ path: `work/tasks?scope=${kind}`, cursor: tasks.nextCursor ?? null }}
           projects={projects.projects}
           openNew={sp.new === "task"}
           fields={fields}
@@ -268,34 +276,54 @@ async function WorkTab(tab: WorkTabKey, sp: WorkSearch) {
     const [home, labelled] = await Promise.all([
       gw<DocsHomeData>("/api/work/docs-home"),
       sp.label
-        ? gw<{ documents: PageRow[] }>(`/api/work/docs?label=${encodeURIComponent(sp.label)}`)
-            .then((r) => r.documents)
-            .catch(() => undefined)
+        ? // Every page with the label: the list is paged, and read to its last page.
+          allPages((cursor) =>
+            gw<{ documents: PageRow[]; nextCursor?: string | null }>(
+              `/api/work/docs?label=${encodeURIComponent(sp.label!)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+            ).then((r) => ({ items: r.documents, nextCursor: r.nextCursor ?? null })),
+          ).catch(() => undefined)
         : Promise.resolve(undefined),
     ]);
     body = <DocsHome data={home} label={sp.label} labelled={labelled} openNew={sp.new === "page"} />;
   } else if (tab === "calendar" && sp.view === "meetings") {
     const when = sp.when === "past" ? "past" : "upcoming";
     const [r, followups] = await Promise.all([
-      gw<{ meetings: MeetingRow[] }>(`/api/work/meetings?when=${when}`),
+      // Past meetings only grow: a page at a time (the view fetches the next ones). Upcoming is what is planned.
+      gw<{ meetings: MeetingRow[]; nextCursor?: string | null }>(`/api/work/meetings?when=${when}${when === "past" ? `&limit=${MEETINGS_PAGE}` : ""}`),
       gw<MeetingFollowups>("/api/work/meetings/followups").catch(() => undefined),
     ]);
-    body = <MeetingsView meetings={r.meetings} when={when} projects={projects.projects} followups={followups} />;
+    body = <MeetingsView meetings={r.meetings} nextCursor={when === "past" ? (r.nextCursor ?? null) : null} when={when} projects={projects.projects} followups={followups} />;
   } else if (tab === "calendar") {
     // A link to another date (?date=) starts there; the view then loads its exact week or month itself.
     const day = dayParam(sp.date);
     const from = day ? new Date(`${day}T00:00:00Z`) : new Date();
     if (!day) from.setHours(0, 0, 0, 0);
     const to = new Date(from.getTime() + 14 * 86400e3);
-    const ev = await gw<{ events: CalEvent[] }>(`/api/work/calendar/events?from=${from.toISOString()}&to=${to.toISOString()}`);
-    body = <CalendarView events={ev.events} projects={projects.projects} from={from.toISOString()} />;
+    const ev = await gw<{ events: CalEvent[]; truncated?: boolean }>(`/api/work/calendar/events?from=${from.toISOString()}&to=${to.toISOString()}`);
+    body = <CalendarView events={ev.events} truncated={ev.truncated} projects={projects.projects} from={from.toISOString()} />;
   } else {
-    const [incoming, outgoing, leaveIn, leaveMine, me, templates, ws] = await Promise.all([
-      gw<{ approvals: Approval[] }>("/api/work/approvals"),
-      // What I sent is the "Mine" view; the inbox still works without it.
-      gw<{ approvals: Approval[] }>("/api/work/approvals?role=requester").catch(() => ({ approvals: [] as Approval[] })),
-      gw<{ requests: LeaveItem[] }>("/api/employee/leave?role=approver").catch(() => ({ requests: [] as LeaveItem[] })),
-      gw<{ requests: LeaveItem[] }>("/api/employee/leave").catch(() => ({ requests: [] as LeaveItem[] })),
+    // Each view's first page from both sources (approvals, leave); the view fetches the next ones. Only the inbox
+    // must load: the other lists fall back to empty.
+    type Approvals = { approvals: Approval[]; nextCursor?: string | null; total?: number; amounts?: { currency: string; total: number }[] };
+    type Leave = { requests: LeaveItem[]; nextCursor?: string | null; total?: number };
+    const approvals = (query: string, must = false) => {
+      const read = gw<Approvals>(`/api/work/approvals?limit=${REQUESTS_PAGE}${query}`);
+      return (must ? read : read.catch((): Approvals => ({ approvals: [] }))).then((r) => ({
+        page: { items: r.approvals, nextCursor: r.nextCursor ?? null, total: r.total ?? r.approvals.length },
+        amounts: r.amounts ?? [],
+      }));
+    };
+    const leave = (query: string) =>
+      gw<Leave>(`/api/employee/leave?limit=${REQUESTS_PAGE}${query}`)
+        .catch((): Leave => ({ requests: [] }))
+        .then((r) => ({ items: r.requests, nextCursor: r.nextCursor ?? null, total: r.total ?? r.requests.length }));
+    const [waiting, decided, sent, leaveWaiting, leaveDecided, leaveSent, me, templates, ws] = await Promise.all([
+      approvals("&status=pending", true),
+      approvals("&status=decided"),
+      approvals("&role=requester"),
+      leave("&role=approver&status=pending"),
+      leave("&role=approver&status=decided"),
+      leave("&role=requester"),
       gw<{ profile: { managerId: string | null } | null }>("/api/employee/me").catch(() => ({ profile: null })),
       gw<{ templates: RequestTemplate[]; canManage: boolean }>("/api/work/request-templates").catch(() => ({ templates: [] as RequestTemplate[], canManage: false })),
       // The workspace currency (Admin › Settings › `config.currency`) preselects the request form; unset, the
@@ -304,10 +332,10 @@ async function WorkTab(tab: WorkTabKey, sp: WorkSearch) {
     ]);
     body = (
       <OpsView
-        incoming={incoming.approvals}
-        outgoing={outgoing.approvals}
-        leaveIn={leaveIn.requests}
-        leaveMine={leaveMine.requests}
+        inbox={{ approvals: waiting.page, leave: leaveWaiting }}
+        done={{ approvals: decided.page, leave: leaveDecided }}
+        mine={{ approvals: sent.page, leave: leaveSent }}
+        pendingAmounts={waiting.amounts}
         managerId={me.profile?.managerId ?? null}
         templates={templates.templates}
         canManageTemplates={templates.canManage}

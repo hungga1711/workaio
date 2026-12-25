@@ -9,14 +9,14 @@ import { Conflict, Forbidden, NotFound } from "./errors.js";
  * status (migration work/007): moving a card sets it.
  */
 const DEFAULT_COLUMNS = [
-  { name: { vi: "Cần làm", en: "To do", zh: "待办", es: "Por hacer" }, status: "todo", wip: null },
-  { name: { vi: "Đang làm", en: "In progress", zh: "进行中", es: "En curso" }, status: "in_progress", wip: 5 },
-  { name: { vi: "Chờ duyệt", en: "Review", zh: "待审核", es: "En revisión" }, status: "review", wip: 3 },
-  { name: { vi: "Xong", en: "Done", zh: "已完成", es: "Hecho" }, status: "done", wip: null },
+  { name: { vi: "Cần làm", en: "To do" }, status: "todo", wip: null },
+  { name: { vi: "Đang làm", en: "In progress" }, status: "in_progress", wip: 5 },
+  { name: { vi: "Chờ duyệt", en: "Review" }, status: "review", wip: 3 },
+  { name: { vi: "Xong", en: "Done" }, status: "done", wip: null },
 ] as const;
 
-export type BoardLocale = "en" | "vi" | "zh" | "es";
-export const boardLocale = (v: unknown): BoardLocale => (v === "vi" || v === "zh" || v === "es" ? v : "en");
+export type BoardLocale = "en" | "vi";
+export const boardLocale = (v: unknown): BoardLocale => (v === "vi" ? "vi" : "en");
 
 /** The statuses a board column can stand for (cancelled has no column). */
 export type ColumnStatus = "todo" | "in_progress" | "review" | "done";

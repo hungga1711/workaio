@@ -6,6 +6,8 @@ import { api } from "@/lib/client";
 import { btn, btnPrimary, cx, input } from "@/lib/ui";
 import { Modal } from "@/components/ui/Modal";
 import { Field } from "@/components/ui/bits";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { passwordProblem } from "@/lib/password-strength";
 
 /** The fields and rules of a password change; the identity module checks the current password first. */
 function usePasswordChange(onDone: () => void) {
@@ -21,7 +23,7 @@ function usePasswordChange(onDone: () => void) {
     [next.length > 0 && next === again, tx("me.changepassword.khop")],
     [next.length > 0 && next !== current, tx("me.changepassword.khac_hien_tai")],
   ] as const;
-  const ok = current.length > 0 && rules.every(([v]) => v);
+  const ok = current.length > 0 && rules.every(([v]) => v) && !passwordProblem(next);
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -29,12 +31,16 @@ function usePasswordChange(onDone: () => void) {
       await api("identity/me/password", { method: "POST", body: { current, next } });
       onDone();
     } catch (e) {
-      const b = e as { status?: number; body?: { error?: string } };
+      const b = e as { status?: number; body?: { error?: string; reason?: string } };
+      const reason = b.body?.reason;
       setError(
         b.body?.error === "wrong_password" || b.status === 401
           ? tx("me.changepassword.mat_khau_hien_tai_2")
           : b.body?.error === "weak_password"
-            ? tx("me.changepassword.mat_khau_moi_chua")
+            ? // The built-in list of common passwords, or (when the operator turned it on) a known breach.
+              reason === "common" || reason === "breached"
+              ? tx(`auth.refused.${reason}`)
+              : tx("me.changepassword.mat_khau_moi_chua")
             : tx("me.changepassword.chua_doi_duoc_mat"),
       );
     } finally {
@@ -51,9 +57,13 @@ function usePasswordChange(onDone: () => void) {
       <Field label={tx("me.changepassword.mat_khau_hien_tai")}>
         <input className={input} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
       </Field>
-      <Field label={tx("me.changepassword.mat_khau_moi")}>
-        <input className={input} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-      </Field>
+      <div className="grid gap-1.5">
+        <Field label={tx("me.changepassword.mat_khau_moi")}>
+          <input className={input} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} aria-describedby="change-password-strength" />
+        </Field>
+        {/* Outside the label: the meter's words are a description of the field, not part of its name. */}
+        <PasswordStrength id="change-password-strength" value={next} />
+      </div>
       <Field label={tx("me.changepassword.nhap_lai_mat_khau")}>
         <input className={input} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
       </Field>

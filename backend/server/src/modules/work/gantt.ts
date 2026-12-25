@@ -40,6 +40,8 @@ const ganttDto = (t: GanttRow) => ({
   atRisk: atRisk(t),
 });
 
+const GANTT_ROWS = 2000;
+
 /** The Gantt for one project: every open task (and subtask) with dates, plus the links between them. */
 export async function timeline(c: PoolClient, p: Principal, projectId: string) {
   const pr = await c.query<{ id: string; code: string; name: string; due_at: Date | null }>("SELECT id, code, name, due_at FROM projects WHERE id = $1", [projectId]);
@@ -47,13 +49,13 @@ export async function timeline(c: PoolClient, p: Principal, projectId: string) {
   const loaded = (
     await c.query<GanttRow>(
       `SELECT ${GANTT_COLS} FROM tasks WHERE project_id = $1 AND status <> 'cancelled'
-        ORDER BY coalesce(start_at, due_at, created_at), rank LIMIT 2000`,
+        ORDER BY coalesce(start_at, due_at, created_at), rank LIMIT ${GANTT_ROWS + 1}`,
       [projectId],
     )
   ).rows;
   // A Gantt of more than 2,000 rows is not readable anyway; say so instead of silently drawing the first 2,000.
-  const truncated = loaded.length === 2000;
-  const rows = loaded.filter((t) => canReadTask(p, t));
+  const truncated = loaded.length > GANTT_ROWS;
+  const rows = loaded.slice(0, GANTT_ROWS).filter((t) => canReadTask(p, t));
   const ids = rows.map((t) => t.id);
   const deps = ids.length
     ? (

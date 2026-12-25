@@ -4,7 +4,7 @@
  * tools on costs ~10 s per answer, and a hosted model with web tools may search when nothing asked for it. Only
  * web/cloud tools ever: the files and shell of a connected computer are never offered for answers.
  *
- * Deterministic and cheap (no model call), on the folded question (no accents, lower case): vi, en, zh, es.
+ * Deterministic and cheap (no model call), on the folded question (no accents, lower case): vi, en.
  */
 
 export interface WebNeed {
@@ -23,11 +23,11 @@ export const NO_WEB: WebNeed = { search: false, fetch: false, code: false, urls:
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
 
 const SEARCH =
-  /\b(tim (kiem )?(tren|o tren|qua) (mang|web|internet|google|online)|tra (cuu|google) (tren mang|online|tren web|tren internet)|tren (mang|internet|web)|google (giup|thu|xem)|search (the )?(web|internet|online)|web search|search for .{2,60} online|look (it |this |that )?up online|on the (web|internet)|google (it|this|that|for)|tin tuc|news|bao chi|doi thu|competitors?|gia (thi truong|hien tai|hom nay)|market price|current price|price of|ty gia|exchange rate|buscar en (la )?(web|internet)|en internet|noticias|competencia|precio (actual|de mercado))\b|搜索|网上|上网|新闻|竞争对手|市场价|汇率/;
+  /\b(tim (kiem )?(tren|o tren|qua) (mang|web|internet|google|online)|tra (cuu|google) (tren mang|online|tren web|tren internet)|tren (mang|internet|web)|google (giup|thu|xem)|search (the )?(web|internet|online)|web search|search for .{2,60} online|look (it |this |that )?up online|on the (web|internet)|google (it|this|that|for)|tin tuc|news|bao chi|doi thu|competitors?|gia (thi truong|hien tai|hom nay)|market price|current price|price of|ty gia|exchange rate)\b/;
 
 /** Analysis words: with a spreadsheet attached, the provider's code sandbox computes instead of the model guessing. */
 const ANALYSE =
-  /\b(phan tich|tinh|tong|trung binh|loc|so sanh|thong ke|bieu do|ve|analy[sz]\w*|calculat\w*|sum|total|average|mean|median|filter|compare|chart|plot|pivot|statistic\w*|trend|analiza\w*|calcula\w*|promedio|grafic\w*)\b|分析|计算|统计|图表|平均/;
+  /\b(phan tich|tinh|tong|trung binh|loc|so sanh|thong ke|bieu do|ve|analy[sz]\w*|calculat\w*|sum|total|average|mean|median|filter|compare|chart|plot|pivot|statistic\w*|trend)\b/;
 const SHEET = /[\w\-. ]+\.(xlsx|xls|csv|tsv)\b/i;
 const DOCUMENT = /[\w\-. ]+\.(docx|pptx|pdf)\b/i;
 

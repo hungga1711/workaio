@@ -19,15 +19,76 @@ previous release. Add anything an operator must do by hand before upgrading unde
   `pnpm infra:up && pnpm migrate` starts on new volumes (the old ones, `workspace_*`, are left alone). Packages are
   `@workaio/*`.
 
+- **Languages.** The app is in English and Vietnamese. Someone whose language was Chinese or Spanish reads English
+  after the upgrade and can pick again in their settings.
+- **Passwords.** New passwords are checked against a built-in list of common ones (no network needed), including a
+  password an admin types for a new account. `PASSWORD_BREACH_CHECK=hibp` adds a look-up at Have I Been Pwned (only
+  the first five characters of a hash leave the server); it is off unless set.
+- **Passkeys** are bound to the host in `APP_URL`: changing it later makes people register their passkeys again.
+  Resetting a member's password or two-step sign-in, deactivating them, or a password reset by link removes their
+  passkeys (they add them again after signing in with the password); adding a passkey asks for the current password.
+- **Whiteboard fonts.** The hand-drawn and other Latin fonts of the editor (Excalifont, Virgil, Nunito, Lilita One,
+  Cascadia Code, Comic Shanns) are served with the app. Its Chinese handwriting font (Xiaolai) is not: Chinese,
+  Japanese and Korean text on a board draws in the reader's system font.
+- **AI on sensitive data.** The safety net of AI › Ask now covers every call to the company's AI (`@AI`, AI on a
+  task, documents, meetings, workflow steps). With the policy on "block", a workflow step whose instruction holds
+  sensitive data stops and reads as "Blocked by safety rule"; the person who started the run and the assignee are
+  notified with the reason and a link to the run, and "Run again" continues from that step. The AI's answers are
+  checked too: under "redact" and "block" sensitive data in an answer (and in what the AI passes to a tool) is
+  masked, streamed answers included; under "warn" the person is told. Of an image attached to a question the file
+  name and the text stored in the file are checked, never what the picture shows: under "redact" and "block" the
+  person is told the image went unread, and that is recorded.
+
+### Fixed
+
+- Lists no longer stop at a row count without saying so. Browsed lists and the ones a reader needs whole are paged
+  end to end (`limit`, `cursor`, `nextCursor`): channels to join and archived channels (with a search over all of
+  them), a channel's files, scheduled messages, reminders, the admin's sign-in log, the access review and its export,
+  connected AI apps and personal keys, Drive search, "shared with me" and the bin, pages (also by label), the
+  decision log, "my team's work". The task lists in Work (mine, handed out, my team, a project's list) now show every
+  task, not the first page; a project's CSV export holds all of its tasks, not the first 200; the calendar feed holds
+  every meeting. Lists that are a window by design say so in the answer (`truncated`) and on screen ("Showing the
+  latest 100"): notifications, recent files, a calendar range, a project's reviews, the workflow page, the AI lists.
+  The full list of endpoints is in [docs/api/README.md](docs/api/README.md#calling-it).
+- A task list read a page at a time started over when a page ended on a task without a due date.
+
 ### Removed
 
 - AI › Progress (Home and Ask answer it), the "AI Insights only" mode, the desktop app, the public demo mode
   (`DEMO_MODE`), the one-click templates and the load-test scripts.
+- Chinese and Spanish (the app, the browser extension, the notices and the READMEs).
 
 ### Added
 
 - AI › Processes measured before and after; Việc › My team; the data safety net in AI › Ask; the image's `seed-demo`
   command (a sample company on a fresh installation).
+- Sign-in: passkeys, a password strength meter, a notice when an account signs in from a new device.
+- Admin: hand over everything a leaver holds (tasks, docs, drive, goals, channels, meetings) per kind; erase a former
+  member's personal data; export the whole workspace as an archive; delete the workspace. The activity log also
+  records own-message deletions in channels, workflow steps sent back and who viewed whose salary.
+- The company's work week (not only Monday–Friday) in calendars, leave, recurring tasks and what the AI plans.
+- Whiteboards: comments pinned to the canvas (their author can edit them; the others see "edited" at once), following
+  a collaborator's view, images pasted from other boards (copied only when the stored bytes match the image's hash).
+- Grok on x.com in the browser extension, behind a permission people grant in its options. Best effort: when X's
+  page is not what the extension expects, the notice on the page says so instead of claiming it is checked.
+- Long lists load in pages (requests, members, threads, saved, mentions, past meetings, drive, AI conversations, the
+  monthly attendance report, leave balances and requests, attendance corrections); long board columns draw only what
+  is on screen; people pickers search the whole directory (the dialogs of Admin › Members too, which no longer load
+  every member when opened).
+
+### Changed
+
+- API: `GET employee/attendance/report`, `attendance/summary`, `attendance/corrections`, `leave/balances`,
+  `leave/requests` and `leave/out` no longer stop at a fixed number of rows. Each takes `limit` and `cursor` and
+  answers `nextCursor` (null on the last page); a client that needs everyone reads until it is null. The attendance
+  CSV export and the assistant's attendance and who-is-off answers do.
+- Handing a leaver's work over to someone who is deactivated or deleted is refused (`recipient_inactive`), in work,
+  chat and the employee directory; the dialog says who and stays open.
+
+### Fixed
+
+- Inviting a member (or asking for a password reset) on a server without email no longer writes an error with a stack
+  to the log: it is one info line, and the admin still gets the activation link to hand over.
 
 ## [1.1.1] - 2026-12-17
 

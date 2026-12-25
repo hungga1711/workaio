@@ -353,7 +353,8 @@ export function sourceFromHost(host: string): Exclude<Source, "company" | "impor
   if (is("copilot.microsoft.com") || is("copilot.com") || h === "m365.cloud.microsoft" || h === "copilot.cloud.microsoft") return "copilot";
   if (is("perplexity.ai")) return "perplexity";
   if (h === "chat.deepseek.com") return "deepseek";
-  if (is("grok.com")) return "grok";
+  // Grok also lives inside X; the extension reports x.com only from /i/grok.
+  if (is("grok.com") || h === "x.com") return "grok";
   if (is("meta.ai")) return "meta";
   if (h === "poe.com") return "poe";
   if (h === "chat.qwen.ai") return "qwen";

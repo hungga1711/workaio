@@ -8,8 +8,14 @@ export async function GET(req: Request) {
   const tx = await getT();
   const month = new URL(req.url).searchParams.get("month") ?? "";
   try {
-    const r = await gw<AttendanceReport>(`/api/employee/attendance/report?month=${encodeURIComponent(month)}`);
-    const rows = r.employees.map((e) => [e.code, e.displayName, e.department ?? "", e.days, e.hours, e.open, e.lateDays, e.leaveDays, r.workingDays]);
+    // Payroll needs everyone: the report is read page after page until none follows, never a first page alone.
+    let r = await gw<AttendanceReport>(`/api/employee/attendance/report?month=${encodeURIComponent(month)}&limit=500`);
+    const employees = [...r.employees];
+    while (r.nextCursor) {
+      r = await gw<AttendanceReport>(`/api/employee/attendance/report?month=${encodeURIComponent(r.month)}&limit=500&cursor=${encodeURIComponent(r.nextCursor)}`);
+      employees.push(...r.employees);
+    }
+    const rows = employees.map((e) => [e.code, e.displayName, e.department ?? "", e.days, e.hours, e.open, e.lateDays, e.leaveDays, r.workingDays]);
     // Data leaving the app goes on the audit trail (Admin › Nhật ký); a failed record never blocks the download.
     await gw("/api/platform/audit/record", {
       method: "POST",

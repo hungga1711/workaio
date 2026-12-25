@@ -187,12 +187,16 @@ export function triggerItems(fires: FireLite[]): AttentionItem[] {
   return out;
 }
 
+const ATTENTION_RUNS = 200;
+
 /** Each kind only to who may fix it: runs to people who manage the company's agents, task sync to who configures the workspace. */
-export async function workAttention(c: PoolClient, p: Principal): Promise<{ items: AttentionItem[] } | null> {
+export async function workAttention(c: PoolClient, p: Principal): Promise<{ items: AttentionItem[]; truncated: boolean } | null> {
   const agents = authorize(p, "ai.agent.manage").allowed;
   const configure = authorize(p, "workspace.configure").allowed;
   if (!agents && !configure) return null;
   const items: AttentionItem[] = [];
+  // The runs are the latest ATTENTION_RUNS that need someone: `truncated` says when more are waiting.
+  let truncated = false;
   if (agents) {
     const runs = await c.query<RunLite>(
       `SELECT r.id, r.workflow_name, r.status, r.error, r.started_by, r.updated_at, r.finished_at, r.host,
@@ -203,8 +207,10 @@ export async function workAttention(c: PoolClient, p: Principal): Promise<{ item
            OR (r.status = 'queued' AND r.runner = 'local' AND r.updated_at < now() - interval '${QUEUED_MINUTES} minutes')
            OR (r.status = 'failed' AND r.finished_at > now() - interval '7 days'
                AND NOT EXISTS (SELECT 1 FROM task_agent_runs n WHERE n.task_id = r.task_id AND n.created_at > r.created_at))
-        ORDER BY r.updated_at DESC LIMIT 200`,
+        ORDER BY r.updated_at DESC LIMIT ${ATTENTION_RUNS + 1}`,
     );
+    truncated = runs.rows.length > ATTENTION_RUNS;
+    runs.rows.length = Math.min(runs.rows.length, ATTENTION_RUNS);
     const runners = runs.rows.some((r) => r.status === "queued")
       ? await c.query<RunnerLite>(
           "SELECT user_id, shared, docker, last_seen_at > now() - interval '45 seconds' AS online FROM agent_runners WHERE last_seen_at > now() - interval '1 day'",
@@ -228,5 +234,5 @@ export async function workAttention(c: PoolClient, p: Principal): Promise<{ item
     const hub = await c.query<HubLite>("SELECT id, provider, account, created_by, last_ok_at, last_error FROM integration_connections WHERE enabled AND last_error IS NOT NULL");
     items.push(...hubItems(hub.rows, (id) => integrationOf(id)?.name ?? id));
   }
-  return { items };
+  return { items, truncated };
 }

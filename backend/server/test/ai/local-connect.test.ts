@@ -68,7 +68,11 @@ const beat = (p: Principal, device: string, extra: Record<string, unknown> = {})
   });
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/ai", import.meta.url)), "ai");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/ai", import.meta.url)),
+    "ai",
+  );
   const { deps } = depsFromEnv(new LocalProvider());
   pool = deps.pool;
   gateway = new WorkspaceGateway(pool, {}, 0);

@@ -1,5 +1,6 @@
 "use client";
 
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { uploadWorkFile } from "@/lib/work-files";
 import { withAttachmentLinks } from "@/components/comments/CommentBody";
 import { PersonChip } from "@/components/chat/PersonTrigger";
@@ -14,7 +15,7 @@ import { useT, useFormat } from "@/lib/i18n/client";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { descriptionTemplate, withTemplate } from "@/lib/task-write";
 import { useTaskWrite } from "./TaskWrite";
 import { api } from "@/lib/client";
@@ -23,6 +24,7 @@ import { useAiEnabled } from "@/lib/ai-context";
 import { useFeature, useFeatures } from "@/lib/features-context";
 import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnPrimary, btnSm, cx, input } from "@/lib/ui";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { Menu } from "@/components/ui/Menu";
 import { ScreenCrumb } from "@/components/shell/ScreenTitle";
 import { IconTile, type Tone } from "@/components/ui/Bento";
@@ -65,7 +67,8 @@ import { at, fromZonedInput, parts, zonedInput } from "./calTime";
 import { projectHref, taskHref, whiteboardHref } from "@/lib/links";
 import { splitDue } from "./taskChatText";
 import { useTaskActions } from "./TaskActions";
-import { REPEAT } from "./recurrence";
+import { useRepeatLabels } from "./recurrence";
+import { usePageBehind } from "./taskChanges";
 
 // Hỏi AI loads when someone opens it, never with the task screen.
 // Below the fold: comments/history (with the chat composer) and the agent card load in their own chunks so the task
@@ -116,6 +119,8 @@ export function TaskDetailView({
   const intlTag = INTL_TAG[useLocale()];
   const { ago, status, priority, dayLabel, time } = useFormat();
   const tx = useT();
+  const repeatLabels = useRepeatLabels();
+  const week = useWorkWeek();
   const router = useRouter();
   const dir = useDirectory();
   const [task, setTask] = useState(detail.task);
@@ -143,10 +148,13 @@ export function TaskDetailView({
   // what the page holds; without this the state kept its first read and only a reload showed the new comment. The task
   // itself only when the server's is newer, so an edit in flight is not overwritten.
   const [seenDetail, setSeenDetail] = useState(detail);
+  // What the last read from the server held: lists equal to it were not changed by the person here.
+  const serverRead = useRef({ subtasks: detail.subtasks, comments: detail.comments });
   if (seenDetail !== detail) {
     setSeenDetail(detail);
     setComments(detail.comments);
     setSubtasks(detail.subtasks);
+    serverRead.current = { subtasks: detail.subtasks, comments: detail.comments };
     setFiles(detail.files);
     if (detail.task.version > task.version) {
       setTask(detail.task);
@@ -154,6 +162,17 @@ export function TaskDetailView({
     }
   }
   const [prefill, setPrefill] = useState<{ text: string; key: number } | null>(null);
+  // The list or board this task is open over (the peek): told of each save, read again once on close.
+  const behind = usePageBehind(peek, () => router.refresh());
+  // Subtasks and comments show on a card too (2/5, the comment count): changing them is a reason for that one read.
+  // Only what the person did here: a newer read from the server (above) is not a change to tell the page about.
+  const ownCounts = useRef({ subtasks, comments });
+  useEffect(() => {
+    const changed = ownCounts.current.subtasks !== subtasks || ownCounts.current.comments !== comments;
+    const fromServer = serverRead.current.subtasks === subtasks && serverRead.current.comments === comments;
+    if (changed && !fromServer) behind.touched();
+    ownCounts.current = { subtasks, comments };
+  }, [subtasks, comments, behind]);
 
   /** Resolves true when saved; on failure the message says why (conflict, permission). */
   const save = async (patch: Record<string, unknown>): Promise<boolean> => {
@@ -161,14 +180,19 @@ export function TaskDetailView({
     try {
       const t = await api<Task>(`work/tasks/${task.id}`, { method: "PATCH", body: { expectedVersion: task.version, ...patch } });
       setTask(t);
-      // Over a board or list: the page behind shows the change at once (status column, assignee).
-      if (peek) router.refresh();
+      // Over a board or list: that row or card shows the change at once (status column, assignee), with no read of
+      // the whole page; the page is read again once when this task closes (taskChanges.ts).
+      behind.saved(t);
       if (patch.status === "done" && task.status !== "done" && !t.recurrence) {
         // Finishing gets a toast with a way back; the status pill turning green is the only visual (no pop-in circle).
         const before = task.status;
         toast({
           message: tx("work.board.doneToast", { title: t.title }),
-          undo: async () => setTask(await api<Task>(`work/tasks/${t.id}`, { method: "PATCH", body: { expectedVersion: t.version, status: before } })),
+          undo: async () => {
+            const u = await api<Task>(`work/tasks/${t.id}`, { method: "PATCH", body: { expectedVersion: t.version, status: before } });
+            setTask(u);
+            behind.saved(u);
+          },
         });
       } else setMsg({ text: patch.status === "done" && t.recurrence ? tx("work.taskdetailview.da_xong_viec_ky") : tx("work.taskdetailview.da_luu"), tone: "ok" });
       return true;
@@ -202,7 +226,7 @@ export function TaskDetailView({
           const t = await api<Task>(`work/tasks/${task.id}`, { method: "PATCH", body: { expectedVersion: latest.current.version, ...before } });
           setTask(t);
           setTitle(t.title);
-          if (peek) router.refresh();
+          behind.saved(t);
         } catch {
           toast({ message: tx("common.actionFailed") });
         }
@@ -355,7 +379,7 @@ export function TaskDetailView({
   const addSubtasks = async (titles: string[], asked = "") => {
     for (const step of titles) {
       // "Gửi báo giá (hạn 16/11/2026)": the deadline goes to the due date, not the title.
-      const { title, dueAt } = splitDue(step, new Date(), undefined, asked);
+      const { title, dueAt } = splitDue(step, new Date(), undefined, asked, week);
       const t = await api<Task>("work/tasks", { method: "POST", body: { title, dueAt, parentId: task.id, projectId: task.projectId, assigneeId: task.assigneeId } });
       setSubtasks((s) => [...s, t]);
     }
@@ -865,12 +889,12 @@ export function TaskDetailView({
             {statusPicker("h-7 w-full justify-between rounded-md pl-2")}
           </PropertyRow>
           <PropertyRow icon={<MeIcon />} label={tx("work.taskdetailview.nguoi_lam")}>
-            <Picker
+            <PersonPicker
               align="right"
               label={tx("work.taskdetailview.nguoi_lam")}
               value={task.assigneeId ?? ""}
               disabled={synced}
-              options={[
+              lead={[
                 // Unassigned: a muted person glyph in the avatar's slot, not a dashed ring.
                 {
                   value: "",
@@ -881,14 +905,12 @@ export function TaskDetailView({
                     </span>
                   ),
                 },
-                ...dir.people
-                  .filter((x) => x.status !== "disabled" || x.userId === task.assigneeId)
-                  .map((x) => ({
-                    value: x.userId,
-                    label: x.displayName + (x.userId === dir.me ? tx("work.taskfields.toi") : ""),
-                    icon: <Avatar id={x.userId} size="xs" />,
-                  })),
               ]}
+              option={(x) => ({
+                value: x.userId,
+                label: x.displayName + (x.userId === dir.me ? tx("work.taskfields.toi") : ""),
+                icon: <Avatar id={x.userId} size="xs" />,
+              })}
               onChange={(v) => void save({ assigneeId: v || null })}
             />
           </PropertyRow>
@@ -958,7 +980,7 @@ export function TaskDetailView({
               value={task.recurrence ?? ""}
               disabled={synced || (!task.dueAt && !task.recurrence)}
               title={!task.dueAt && !task.recurrence ? tx("taskActions.repeatNeedsDue") : undefined}
-              options={[{ value: "", label: tx("work.newtaskdrawer.khong_lap_lai") }, ...Object.entries(REPEAT(tx)).map(([k, v]) => ({ value: k, label: v }))]}
+              options={[{ value: "", label: tx("work.newtaskdrawer.khong_lap_lai") }, ...Object.entries(repeatLabels).map(([k, v]) => ({ value: k, label: v }))]}
               onChange={(v) => void save({ recurrence: v || null })}
             />
           </PropertyRow>

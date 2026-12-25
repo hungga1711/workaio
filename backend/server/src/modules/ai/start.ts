@@ -4,6 +4,7 @@ import { envInt, logger, migrate, watchPool, scheduleJob, scheduleProcessedEvent
 import { featureDisabled, projectWorkspaceTimeZone, recordAudit, withTransaction } from "@workaio/shared";
 import { forgetAiFlags } from "./status.js";
 import { clearOnChanges } from "./tool-cache.js";
+import { applyMemberEvent, MEMBER_TOPICS } from "./erasure.js";
 import { createAiApp, depsFromEnv } from "./app.js";
 import { classifyTopicsBatch } from "./topics.js";
 import { sendWeeklyReports } from "./report.js";
@@ -29,6 +30,8 @@ export async function startAi(ctx: ModuleContext): Promise<RequestListener> {
       if (event.eventType === "platform.workspace.config_changed.v1") forgetAiFlags();
     },
   });
+  // A former member's erasure (erasure.ts): what they wrote to an AI and what AI Insights kept about them goes.
+  await startConsumer({ bus, groupId: "ai-members", topics: MEMBER_TOPICS, pool: deps.pool, handle: applyMemberEvent });
   // Any change in the workspace clears the AI's recent tool results (a task moved in the UI is never answered from before).
   await clearOnChanges(bus);
   // Retention of AI activity (Công việc › AI › Chính sách): hourly, 5,000 conversations a run.

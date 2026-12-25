@@ -23,6 +23,15 @@ describe("occurrences", () => {
     expect(occurrences(d("2026-10-15T23:30:00Z"), "weekdays", d("2026-10-20T00:00:00Z"), "UTC").length).toBe(3); // Thu, Fri, Mon in UTC
   });
 
+  it("weekdays keeps the company's working days: Sunday to Thursday, or six days", () => {
+    const names = (xs: Date[]) => xs.map((x) => new Intl.DateTimeFormat("en-US", { timeZone: VN, weekday: "short" }).format(x));
+    // Thursday 15 Oct 09:00 in Hanoi, for a week.
+    const start = d("2026-10-15T02:00:00Z");
+    const until = d("2026-10-22T02:00:00Z");
+    expect(names(occurrences(start, "weekdays", until, VN, [1, 2, 3, 4, 7]))).toEqual(["Thu", "Sun", "Mon", "Tue", "Wed", "Thu"]);
+    expect(names(occurrences(start, "weekdays", until, VN, [1, 2, 3, 4, 5, 6]))).toEqual(["Thu", "Fri", "Sat", "Mon", "Tue", "Wed", "Thu"]);
+  });
+
   it("monthly keeps the day of month and skips months without it", () => {
     expect(iso(occurrences(d("2026-01-31T03:00:00Z"), "monthly", d("2026-06-01T00:00:00Z"), VN))).toEqual([
       "2026-01-31T03:00:00.000Z",

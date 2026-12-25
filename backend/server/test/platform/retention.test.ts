@@ -7,8 +7,8 @@ import { pruneRetention } from "../../src/modules/platform/retention.js";
 
 // The job runs as the app role through SECURITY DEFINER prune functions. Rows are written by the app role, aged by
 // the owner, and tagged with this run's id so other suites' rows on the test database are left alone.
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
-const pool = new pg.Pool({ connectionString: "postgres://workspace_platform:app_pw@localhost:5432/workaio_test", max: 2 });
+const OWNER = `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`;
+const pool = new pg.Pool({ connectionString: `postgres://workspace_platform:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 2 });
 const owner = new pg.Client({ connectionString: `${OWNER}?options=-c%20search_path%3Dplatform` });
 const tag = newId();
 const hook = `h-${newId()}`;

@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { IconTile } from "@/components/ui/Bento";
 import { CalmEmpty } from "./AdminBits";
 import { useToast } from "@/components/ui/Toast";
@@ -511,7 +512,15 @@ function DeliveriesDrawer({ hook, onClose }: { hook: Webhook; onClose: () => voi
   const toast = useToast();
   const failed = () => toast({ message: tx("common.actionFailed") });
   const [rows, setRows] = useState<Delivery[] | null>(null);
-  const load = useCallback(() => void api<{ deliveries: Delivery[] }>(`platform/workspace/webhooks/${hook.id}/deliveries`).then((r) => setRows(r.deliveries)), [hook.id]);
+  const [cut, setCut] = useState(false);
+  const load = useCallback(
+    () =>
+      void api<{ deliveries: Delivery[]; truncated?: boolean }>(`platform/workspace/webhooks/${hook.id}/deliveries`).then((r) => {
+        setRows(r.deliveries);
+        setCut(!!r.truncated);
+      }),
+    [hook.id],
+  );
   useEffect(load, [load]);
   return (
     <Drawer title={tx("admin.integrationsadmin.lich_su_gui_webhook")} onClose={onClose} padded>
@@ -551,6 +560,7 @@ function DeliveriesDrawer({ hook, onClose }: { hook: Webhook; onClose: () => voi
           ))}
         </ul>
       )}
+      <CutNote cut={cut} count={rows?.length ?? 0} className="mt-3" />
     </Drawer>
   );
 }

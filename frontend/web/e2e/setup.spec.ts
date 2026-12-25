@@ -25,6 +25,6 @@ test.describe.serial("first-run setup", () => {
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/setup");
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
   });
 });

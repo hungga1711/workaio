@@ -1,6 +1,6 @@
 # Privacy policy: workspace AI Insights browser extension
 
-Last updated: 2026-10-26. Applies to the extension published as "workspace AI Insights" for Chrome, Edge and
+Last updated: 2026-12-24. Applies to the extension published as "workspace AI Insights" for Chrome, Edge and
 Firefox, built from [`frontend/browser-extension/`](../../frontend/browser-extension/) in this repository.
 
 ## Who this policy is about
@@ -25,6 +25,12 @@ Poe, Qwen, Kimi, Doubao, You.com, HuggingChat, Z.ai, Duck.ai):
 - **Your one-tap answer** to "Did AI help? Yes / Partly / No", if you give one.
 - **An optional task hint**: if you tick "Suggest the task I have open in workspace" and grant the browser permission
   for your company's workspace address, the id of the task you last opened there. Nothing else from that page.
+- **Grok inside X, only if you turn it on**: if you tick "Also record Grok inside X" and grant the browser permission
+  it asks for (x.com; browsers grant a whole site, not one page), the same items as above for prompts you send on
+  `x.com/i/grok`. On every other X page (timeline, posts, messages, profiles, search) the extension reads nothing,
+  shows nothing and sends nothing. The browser tells the extension when an x.com tab changes address; that is used
+  only to see whether the tab is now on `/i/grok` and is not stored or sent. Untick the box to give the permission
+  back.
 
 The full list of fields, with examples, is in [what-is-sent.md](what-is-sent.md).
 
@@ -55,14 +61,14 @@ notice and policy it gives you (templates: [docs/ai-insights/templates/](../ai-i
 - The company sets how long records are kept (default 180 days); older records are deleted automatically.
 - In Me › My AI you can export everything recorded about you as JSON and request deletion, which an admin carries out.
 - You can disconnect at any time with the *Disconnect* button in the extension. This deletes the server address, the
-  connection code, the unsent queue, the policy and the task hint from your browser. Removing the extension does the
+  connection code, the unsent queue, the policy, the task hint and the Grok-inside-X option (with the x.com permission) from your browser. Removing the extension does the
   same.
 
 ## Data stored in the browser
 
 The extension keeps in the browser's extension storage: the server address and connection code, up to 500 unsent
 events, the company's current policy (whether answers are kept, the sensitive-data mode, the keyword list), the
-task-hint setting and last task id, and a list of conversations where "Did AI help?" was already asked. None of this
+task-hint setting and last task id, whether Grok inside X is turned on, and a list of conversations where "Did AI help?" was already asked. None of this
 is synced to any account.
 
 ## No sale, no advertising, no tracking

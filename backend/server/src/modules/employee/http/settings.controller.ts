@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { employeeSettings, leaveTypes } from "../settings.js";
 import { EmployeeControllerBase } from "./base.controller.js";
+import { emit } from "./common.js";
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -62,6 +63,8 @@ export class SettingsController extends EmployeeControllerBase {
         ],
       );
       const after = await employeeSettings(c);
+      // Work keeps its own copy (a "weekdays" task or meeting repeats on the company's working days).
+      if (after.workWeek.join() !== before.workWeek.join()) await emit(c, "employee.settings.work_week_changed.v1", "employee.settings", "employee", { workWeek: after.workWeek });
       await recordAudit(c, { action: "employee.settings.updated", targetType: "settings", targetId: "employee", changes: settingsChanges(before, after) });
       return after;
     });

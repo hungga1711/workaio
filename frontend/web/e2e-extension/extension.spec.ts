@@ -64,6 +64,17 @@ test.beforeAll(async () => {
   sw = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   // Connected, as after pasting the code from Của tôi › AI (the options page tab it opened is closed).
   for (const p of context.pages()) if (p.url().startsWith("chrome-extension://")) await p.close();
+  // A worker seen in its first instant may not have the extension APIs yet (or is the one Chromium is replacing):
+  // wait for one that does before using it.
+  await expect
+    .poll(
+      async () => {
+        sw = context.serviceWorkers().at(-1) ?? sw;
+        return sw.evaluate(() => typeof chrome !== "undefined" && !!chrome.storage?.local).catch(() => false);
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await sw.evaluate(
     ([server]) => chrome.storage.local.set({ server, token: "aim_testtesttesttesttesttest", status: "connected", sensitiveMode: "redact", keywords: ["Sao Mai"] }),
     [base],

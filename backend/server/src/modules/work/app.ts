@@ -3,7 +3,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import pg from "pg";
-import { moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, ServiceClient, storageFromEnv } from "@workaio/service-kit";
+import { dataExportController, moduleUrl, env, type ObjectStorage, principalMiddleware, ErrorFilter, ServiceClient, storageFromEnv } from "@workaio/service-kit";
 import { AI, AI_STEPS, CHAT, EMPLOYEE, HUB, MEET, POOL, STORAGE, TASK_SYNC, WORKFLOWS, WORK_CONTROLLERS } from "./http/index.js";
 import { hubDeps, type HubDeps } from "./integrations/hub.js";
 import type { Principal } from "@workaio/shared";
@@ -51,7 +51,7 @@ export function workflowEngine(deps: WorkDeps): Engine {
 export async function createWorkApp(deps: WorkDeps): Promise<INestApplication> {
   const Principal = principalMiddleware(deps.internalSecret);
   @Module({
-    controllers: [...WORK_CONTROLLERS, GoalsController, SearchFeedController],
+    controllers: [dataExportController(deps.pool), ...WORK_CONTROLLERS, GoalsController, SearchFeedController],
     providers: [
       { provide: POOL, useValue: deps.pool },
       { provide: GOALS_POOL, useValue: deps.pool },

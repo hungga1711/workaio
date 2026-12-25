@@ -20,6 +20,27 @@ export function groupByDay<R extends { lastAt: string }>(rows: R[]): [DayGroup, 
 }
 
 /**
+ * The history after the server sent its newest page again (a question was asked, a conversation renamed): those rows
+ * as they now are, then the older ones already fetched that the page no longer holds, still newest first. Nothing
+ * loaded is lost when a new conversation pushes one off the first page.
+ */
+export function mergeHistory<R extends { id: string; lastAt: string }>(fresh: readonly R[], have: readonly R[]): R[] {
+  const ids = new Set(fresh.map((r) => r.id));
+  const kept = have.filter((r) => !ids.has(r.id));
+  if (!kept.length) return [...fresh];
+  // Both runs are newest first; one that was already loaded may be newer than the page's last row only when the
+  // page is stale, so a plain merge by time keeps the order either way.
+  const out: R[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < fresh.length || j < kept.length) {
+    if (j >= kept.length || (i < fresh.length && fresh[i]!.lastAt >= kept[j]!.lastAt)) out.push(fresh[i++]!);
+    else out.push(kept[j++]!);
+  }
+  return out;
+}
+
+/**
  * Messages that open a new day, for a separator above them. A thread that stays within one day gets none: the
  * timestamps say enough. Messages without a time (just sent, not saved yet) belong to the day before them.
  */

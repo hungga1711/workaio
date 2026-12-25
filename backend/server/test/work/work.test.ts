@@ -43,11 +43,15 @@ async function call(p: Principal, method: string, path: string, body?: unknown, 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
   await storage.ensureBucket();
-  pool = new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 10 });
+  pool = new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 10 });
   app = await createWorkApp({ pool, storage, internalSecret: SECRET });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
@@ -234,7 +238,7 @@ describe("tasks", () => {
     const dragged = (await call(minh, "POST", "/tasks", { title: "Kéo sang Review", projectId: pr.id })).body;
     const edited = (await call(minh, "POST", "/tasks", { title: "Đổi trạng thái", projectId: pr.id })).body;
     // Recreate free-lanes drift with the sync trigger off: both cards sit in Review with status "todo".
-    const owner = new pg.Client({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test" });
+    const owner = new pg.Client({ connectionString: `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}` });
     await owner.connect();
     try {
       await owner.query("SET search_path TO work");
@@ -708,36 +712,7 @@ describe("project team and TEAM-scope grants", () => {
   });
 });
 
-describe("offboarding handover", () => {
-  it("moves a leaver's open tasks, pending approvals and decisions to a colleague (admins only)", async () => {
-    const admin = mk("minh", [...ADMIN, ...T("member.manage")]);
-    const open = (await call(minh, "POST", "/tasks", { title: "Việc dở dang", assigneeId: "huy" })).body;
-    const proj = (await call(huy, "POST", "/projects", { name: "Dự án của Huy" })).body;
-    const finished = (await call(minh, "POST", "/tasks", { title: "Việc đã xong", assigneeId: "huy" })).body;
-    await call(minh, "PATCH", `/tasks/${finished.id}`, { expectedVersion: finished.version, status: "done" });
-    const ap = (await call(lan, "POST", "/approvals", { title: "Mua laptop", approverId: "huy" })).body;
-    const dec = (await call(lan, "POST", "/decisions", { title: "Chọn nhà cung cấp", deciderId: "huy" })).body;
-
-    expect((await call(minh, "GET", "/handover/huy")).status).toBe(403); // task admin is not enough
-    const summary = (await call(admin, "GET", "/handover/huy")).body;
-    expect(summary).toMatchObject({ tasks: expect.any(Number), approvals: expect.any(Number), decisions: expect.any(Number) });
-    expect(summary.tasks).toBeGreaterThanOrEqual(1);
-    expect((await call(admin, "POST", "/handover/huy", { toUserId: "huy" })).status).toBe(400);
-
-    const moved = (await call(admin, "POST", "/handover/huy", { toUserId: "lan" })).body;
-    expect(moved).toEqual(summary);
-    expect((await call(admin, "GET", "/handover/huy")).body).toEqual({ tasks: 0, approvals: 0, decisions: 0, projects: 0 });
-    const t = (await call(admin, "GET", `/tasks/${open.id}`)).body;
-    expect(t.task.assigneeId).toBe("lan");
-    expect(t.activity.some((a: { changes: { assignee_id?: { from: string; to: string } } }) => a.changes.assignee_id?.from === "huy")).toBe(true);
-    expect((await call(admin, "GET", `/tasks/${finished.id}`)).body.task.assigneeId).toBe("huy"); // finished work keeps its history
-    expect((await call(lan, "GET", `/approvals/${ap.id}`)).body).toMatchObject({ approverId: "lan", canDecide: true });
-    const decs = (await call(lan, "GET", "/decisions")).body.decisions as { id: string; deciderId?: string }[];
-    expect(decs.find((x) => x.id === dec.id)?.deciderId).toBe("lan");
-    expect(proj.id).toBeTruthy();
-    expect((await call(admin, "GET", `/projects/${proj.id}`)).body.ownerId).toBe("lan");
-  });
-});
+// The offboarding hand-over has its own file: handover.test.ts.
 
 describe("recurring meetings", () => {
   it("creates a weekly series of separate meetings and cancels one or the rest", async () => {

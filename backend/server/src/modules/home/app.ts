@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { MiddlewareConsumer, Module, NestModule, type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import pg from "pg";
-import { moduleUrl, env, principalMiddleware, ErrorFilter, ServiceClient } from "@workaio/service-kit";
+import { dataExportController, moduleUrl, env, principalMiddleware, ErrorFilter, ServiceClient } from "@workaio/service-kit";
 import { AI, HomeController, POOL } from "./home.controller.js";
 
 export interface HomeDeps {
@@ -14,7 +14,8 @@ export interface HomeDeps {
 export async function createHomeApp(deps: HomeDeps): Promise<INestApplication> {
   const Principal = principalMiddleware(deps.internalSecret);
   @Module({
-    controllers: [HomeController],
+    // The whole-workspace export leaves out what lets someone push to a person's browser.
+    controllers: [dataExportController(deps.pool, { redactColumns: { push_subscriptions: ["endpoint", "p256dh", "auth"] } }), HomeController],
     providers: [
       { provide: POOL, useValue: deps.pool },
       { provide: AI, useValue: deps.ai },

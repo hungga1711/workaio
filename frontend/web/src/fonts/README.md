@@ -4,8 +4,7 @@ Self-hosted subsets, Latin and Vietnamese only (see `src/app/layout.tsx` for why
 
 - Geist and Geist Mono (variable, wght 100–900): Copyright (c) 2023 Vercel, in collaboration with basement.studio
   (https://github.com/vercel/geist-font)
-- Inter and Inter Tight (variable, wght 100–900): Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
-  `inter-latin.woff2` is only used by `docs/assets/social-preview.html`.
+- Inter and Inter Tight (variable, wght 100–900): Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 All are licensed under the SIL Open Font License, Version 1.1 (full text in `OFL.txt`).
 To update, take the `latin` and `vietnamese` files from the family's Google Fonts CSS

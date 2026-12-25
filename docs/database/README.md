@@ -135,11 +135,9 @@ Mechanism: `migrate(ownerUrl, dir, schema)` in `backend/packages/service-kit/src
   in order identity, platform, search, chat, home, work, employee, ai, web.
 - Migrations are forward-only; there are no down migrations.
 
-**Baselines.** Each module starts from `001_baseline.sql`, squashed from the pre-release migrations (ADR-0015, and
-again on 2026-10-28 for ADR-0023). A baseline is grouped by kind: schema access, functions, tables (primary keys and
-unique constraints inline), sequences, foreign keys, indexes, views, triggers, grants, definer ownership, reference
-data (platform's master data), then the default privileges for later files. Each squash was checked by comparing
-`pg_dump --schema-only` of the old chain and the new baseline, and the reference data row by row. `web` has a single
+**Baselines.** Each module starts from `001_baseline.sql`. A baseline is grouped by kind: schema access, functions,
+tables (primary keys and unique constraints inline), sequences, foreign keys, indexes, views, triggers, grants, definer
+ownership, reference data (platform's master data), then the default privileges for later files. `web` has a single
 `001_baseline.sql` with no maintenance role or definer functions.
 
 Conventions for new files (`002_*.sql`, …):

@@ -159,7 +159,7 @@ function RunFacts({ node, run }: { node: Extract<MapNode, { kind: "run" }>; run:
   return (
     <dl className="grid gap-2">
       <Fact label={t("agentMap.f.status")}>
-        <RunStatusChip status={run.status} />
+        <RunStatusChip status={run.status} blocked={run.blocked} />
       </Fact>
       <Fact label={t("agentMap.f.where")}>
         {node.host === "company" || node.runner === "server" ? t("agentMap.companyAi") : t("agentMap.computerOf", { name: dir.name(node.claimedBy ?? node.startedBy) })}

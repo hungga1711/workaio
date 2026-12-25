@@ -1,3 +1,4 @@
+import { safetyNet } from "../safety-net.js";
 import { randomBytes } from "node:crypto";
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Patch, Post, Put, Req } from "@nestjs/common";
 import type { Request } from "express";
@@ -107,12 +108,16 @@ export class McpController {
       const calls = (
         await c.query(
           `SELECT id, at, user_id AS "userId", agent_id AS "agentId", server_id AS "serverId", server_name AS "server", tool, feature, outcome, ms
-             FROM mcp_calls ORDER BY at DESC LIMIT 40`,
+             FROM mcp_calls ORDER BY at DESC LIMIT 41`,
         )
       ).rows;
+      // The latest 40 calls; `callsTruncated` says when there were more.
+      const callsTruncated = calls.length > 40;
+      if (callsTruncated) calls.length = 40;
       return {
         servers: rows.map((r) => ({ ...serverDto(r, connected.has(r.id)), stats: stats.find((s) => s.server_id === r.id) ?? { calls: 0, failed: 0, people: 0 } })),
         calls,
+        callsTruncated,
         redirectUri: redirectUri(),
       };
     });
@@ -455,7 +460,10 @@ export class McpController {
     const taskChat = pending.conversation_id ? await taskChatOf(this.d.pool, pending.conversation_id, p.id) : null;
     // Its steps, notes and next questions are kept with the answer, as for an answer without a card (activity.ts).
     const progress = new Trace(pending.state.loc ?? "en", toolTitle);
-    const who = taskChat ? taskChatWho(p, taskChat.taskId) : { principal: p, agentId: null, feature: "assistant", progress };
+    // The answer carries on as a new request to the model: its own safety net, named for where the card was shown.
+    const who = taskChat
+      ? taskChatWho(p, taskChat.taskId)
+      : { principal: p, agentId: null, feature: "assistant", progress, safety: safetyNet(pending.context ? "mention" : "ask") };
     let answer: Omit<Awaited<ReturnType<typeof resume>>, "sources"> & { sources?: unknown[] | undefined };
     try {
       answer = await guardAi(async () => {

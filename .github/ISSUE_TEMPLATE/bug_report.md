@@ -20,7 +20,7 @@ assignees: ""
 
 **Environment**
 
-- workspace version or commit:
+- Workaio version or commit:
 - Install: development (`pnpm dev:server` + web `pnpm dev`) / Docker (`infra/production/`) / hosting template / other:
 - Browser and OS (for UI bugs):
 - AI provider configured: none / OpenAI / Anthropic / Gemini / OpenAI-compatible:

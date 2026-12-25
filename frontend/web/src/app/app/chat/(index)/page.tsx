@@ -9,10 +9,12 @@ export async function generateMetadata() {
 
 /** Hộp thư: the inbox overview, the same on phones and desktop. */
 export default async function ChatIndexPage() {
-  const { channels, browsable, archived } = await gw<{
+  const { channels, browsable, archived, browsableTotal, archivedTotal } = await gw<{
+    browsableTotal?: number;
+    archivedTotal?: number;
     channels: ChannelSummary[];
     browsable: { id: string; name: string; displayName?: string | null; topic: string }[];
     archived?: { id: string; name: string; displayName?: string | null; topic: string }[];
   }>("/api/chat/channels");
-  return <ChatIndex channels={channels} browsable={browsable} archived={archived ?? []} />;
+  return <ChatIndex channels={channels} browsable={browsable} browsableTotal={browsableTotal} archived={archived ?? []} archivedTotal={archivedTotal} />;
 }

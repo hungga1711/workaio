@@ -11,7 +11,7 @@ import { getTimeZone, meetEnabled } from "@/lib/setup";
 import { cookies } from "next/headers";
 import { SYSTEM_THEME_SCRIPT, THEME_COOKIE, isThemePref } from "@/lib/theme";
 
-const OG_LOCALE = { en: "en_US", vi: "vi_VN", zh: "zh_CN", es: "es_ES" } as const;
+const OG_LOCALE = { en: "en_US", vi: "vi_VN" } as const;
 
 /*
  * Fonts (DESIGN.md → Typography), self-hosted from src/fonts. Geist and Geist Mono are one file each with the

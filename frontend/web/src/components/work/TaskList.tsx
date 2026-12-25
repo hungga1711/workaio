@@ -12,6 +12,7 @@ import { api } from "@/lib/client";
 import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnPrimary, btnSm, cx, smallText } from "@/lib/ui";
 import { Picker } from "@/components/ui/Picker";
+import { PersonPicker } from "@/components/ui/PersonPicker";
 import { StatusMark } from "@/components/ui/StatusMark";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { DateField } from "@/components/ui/DateField";
@@ -21,6 +22,7 @@ import { SlimEmpty } from "./progressUi";
 import { PriorityMark } from "./TaskFields";
 import { CheckIcon, FilterIcon, FolderIcon, HashIcon, MeIcon, PlusIcon, SettingsIcon, TrashIcon } from "@/components/app/icons";
 import type { FieldDef, Project, Task } from "./types";
+import { patchRows, useTaskChanged } from "./taskChanges";
 import { at } from "./calTime";
 import { useToast } from "@/components/ui/Toast";
 import { taskHref } from "@/lib/links";
@@ -162,7 +164,13 @@ export function TaskList({
   lead,
   views,
   exportHref,
+  more,
 }: {
+  /**
+   * When the server has more than `tasks` (its first page): the list's address and the cursor that follows. The
+   * rest is read behind the screen, page after page, so sorting, grouping and filters here cover every task.
+   */
+  more?: { path: string; cursor: string | null };
   tasks: Task[];
   projects: Project[];
   openNew: boolean;
@@ -184,6 +192,20 @@ export function TaskList({
   const [justDone, setJustDone] = useState<string | null>(null);
   const toast = useToast();
   useEffect(() => setList(tasks), [tasks]); // fresh server data after router.refresh
+  const [rest, setRest] = useState<"" | "loading" | "failed">("");
+  const morePath = more?.path;
+  const moreCursor = more?.cursor;
+  useEffect(() => {
+    if (!morePath || !moreCursor) return setRest("");
+    let live = true;
+    setRest("loading");
+    void import("./taskPages").then((m) => m.readRest(morePath, moreCursor, () => live, setList, setRest));
+    return () => {
+      live = false;
+    };
+  }, [tasks, morePath, moreCursor]);
+  // A task saved in the peek over this list: its row follows from the answer to that save (taskChanges.ts).
+  useTaskChanged((t) => setList((cur) => patchRows(cur, t)));
   const [q, setQ] = useState("");
   const [project, setProject] = useState("");
   const [priority, setPriority] = useState("");
@@ -426,6 +448,11 @@ export function TaskList({
         </span>
       </div>
 
+      {rest ? (
+        <p className={rest === "failed" ? "text-block m-0 text-sm" : "text-ink-2 m-0 text-sm"} role="status" data-rest-of-tasks={rest}>
+          {tx(rest === "failed" ? "common.moreFailed" : "common.loading")}
+        </p>
+      ) : null}
       {filtered.length === 0 ? (
         <SlimEmpty
           icon={list.length ? <FilterIcon /> : undefined}
@@ -615,7 +642,7 @@ export function TaskList({
             onChange={(v) => v && void bulk({ priority: v }, tx("work.tasklist.doi_uu_tien"))}
             options={prioOptions()}
           />
-          <Picker
+          <PersonPicker
             variant="button"
             label={tx("work.tasklist.giao_viec")}
             disabled={busy}
@@ -623,9 +650,7 @@ export function TaskList({
             placeholder={tx("work.tasklist.giao_cho")}
             className="[&>button]:h-8"
             onChange={(v) => v && void bulk({ assigneeId: v }, tx("work.tasklist.giao_viec"))}
-            options={dir.people
-              .filter((p) => p.status !== "disabled")
-              .map((p) => ({ value: p.userId, label: p.displayName + (p.userId === dir.me ? tx("work.tasklist.toi") : ""), keywords: p.email }))}
+            option={(p) => ({ value: p.userId, label: p.displayName + (p.userId === dir.me ? tx("work.tasklist.toi") : ""), ...(p.email ? { keywords: p.email } : {}) })}
           />
           <DateField
             variant="button"

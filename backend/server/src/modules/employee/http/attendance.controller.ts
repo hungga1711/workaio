@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, Post, Put, Query, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, decodeKeyCursor, encodeKeyCursor, parse, requirePrincipal } from "@workaio/service-kit";
 import { newId, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
@@ -9,9 +9,11 @@ import { isMissedCheckout } from "../attendance-rules.js";
 import { localDay, localMinutes } from "../days.js";
 import { employeeSettings } from "../settings.js";
 import { EmployeeControllerBase } from "./base.controller.js";
-import { allowed, emit } from "./common.js";
+import { allowed, emit, pageSize } from "./common.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A timestamptz as Postgres prints it (a cursor keeps its microseconds). */
+const PG_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/;
 const ROW = `id, day::text, check_in AS "checkIn", check_out AS "checkOut", late_minutes AS "lateMinutes", source, corrected_by AS "correctedBy", correction_note AS "correctionNote", missed_checkout AS "missedCheckout"`;
 
 /**
@@ -119,24 +121,45 @@ export class AttendanceController extends EmployeeControllerBase {
     });
   }
 
-  /** Mine, or (role=approver) the ones routed to me; HR with member.manage sees every pending one. */
+  /**
+   * Mine, or (role=approver) the ones routed to me; HR with member.manage sees every pending one. Newest first.
+   * `status=pending` keeps the ones still waiting (the approver's queue). Paged: `limit` (default 100, at most 200)
+   * and `cursor`; `total` counts what the filter matches and `nextCursor` is null on the last page.
+   */
   @Get("attendance/corrections")
-  async corrections(@Req() req: Request, @Query("role") role?: string) {
+  async corrections(@Req() req: Request, @Query("role") role?: string, @Query("status") status?: string, @Query("limit") limit?: string, @Query("cursor") cursor?: string) {
     const p = requirePrincipal(req);
     const approver = role === "approver";
     const hr = approver && allowed(p, "member.manage");
-    return withTransaction(this.pool, async (c) => ({
-      corrections: (
-        await c.query(
+    const size = pageSize(limit, 100, 200);
+    let after: { at: string; id: string } | null = null;
+    if (cursor) {
+      const [at, id] = decodeKeyCursor(cursor, 2);
+      if (typeof at !== "string" || typeof id !== "string" || !PG_TIMESTAMP.test(at)) throw new BadRequestException("bad cursor");
+      after = { at, id };
+    }
+    const where = `${hr ? "(x.approver_id = $1 OR x.status = 'pending')" : approver ? "x.approver_id = $1" : "x.user_id = $1"}${status === "pending" ? " AND x.status = 'pending'" : ""}`;
+    return withTransaction(this.pool, async (c) => {
+      const rows = (
+        await c.query<{ id: string; cursorAt: string }>(
           `SELECT x.id, x.user_id AS "userId", e.display_name AS "displayName", x.day::text, x.check_in AS "checkIn", x.check_out AS "checkOut", x.reason, x.status,
-                  x.approver_id AS "approverId", x.decided_at AS "decidedAt", x.created_at AS "createdAt"
+                  x.approver_id AS "approverId", x.decided_at AS "decidedAt", x.created_at AS "createdAt", x.created_at::text AS "cursorAt"
              FROM attendance_corrections x JOIN employees e ON e.user_id = x.user_id
-            WHERE ${hr ? "(x.approver_id = $1 OR x.status = 'pending')" : approver ? "x.approver_id = $1" : "x.user_id = $1"}
-            ORDER BY x.created_at DESC LIMIT 100`,
-          [p.id],
+            WHERE ${where} AND ($2::timestamptz IS NULL OR (x.created_at, x.id) < ($2::timestamptz, $3))
+            ORDER BY x.created_at DESC, x.id DESC LIMIT $4`,
+          [p.id, after?.at ?? null, after?.id ?? null, size + 1],
         )
-      ).rows,
-    }));
+      ).rows;
+      const page = rows.slice(0, size);
+      const tail = page.at(-1);
+      const total = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM attendance_corrections x JOIN employees e ON e.user_id = x.user_id WHERE ${where}`, [p.id]))
+        .rows[0]!.n;
+      return {
+        corrections: page.map(({ cursorAt: _k, ...x }) => x),
+        total,
+        nextCursor: rows.length > size && tail ? encodeKeyCursor(tail.cursorAt, tail.id) : null,
+      };
+    });
   }
 
   @Post("attendance/corrections/:id/decision")

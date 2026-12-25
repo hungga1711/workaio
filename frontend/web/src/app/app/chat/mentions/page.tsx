@@ -12,8 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MentionsPage() {
-  const r = await readPage(gw<{ messages: (Message & { channel: ChannelRef | null })[] }>("/api/chat/mentions"));
+  const r = await readPage(gw<{ messages: (Message & { channel: ChannelRef | null })[]; nextCursor: string | null }>("/api/chat/mentions"));
   if (!r.data) return <ReadFailed status={r.failed} />;
-  const { messages } = r.data;
-  return <MentionsList messages={messages} />;
+  const { messages, nextCursor } = r.data;
+  return <MentionsList messages={messages} nextCursor={nextCursor ?? null} />;
 }

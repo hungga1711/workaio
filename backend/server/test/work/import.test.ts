@@ -34,10 +34,18 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
-  app = await createWorkApp({ pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 }), storage, internalSecret: SECRET });
+  app = await createWorkApp({
+    pool: new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 }),
+    storage,
+    internalSecret: SECRET,
+  });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
 });
@@ -90,6 +98,74 @@ describe("importing tasks from another tool", () => {
     const tasks = Array.from({ length: 1000 }, (_, i) => ({ title: `Việc số ${i + 1}`, description: "Mô tả chi tiết ".repeat(25), key: `BIG-${i + 1}` }));
     const r = await call(lead, "POST", `/projects/${project.id}/import`, { system: "csv", tasks });
     expect(r).toMatchObject({ status: 201, body: { created: 1000 } });
+  });
+
+  it("writes what creating the tasks one by one writes: codes in a row, the order sent, an activity row and an event each", async () => {
+    const project = (await call(lead, "POST", "/projects", { name: "Theo lô" })).body;
+    const before = (await call(lead, "POST", "/tasks", { title: "Có sẵn", projectId: project.id })).body as { code: string };
+    const n = 450; // more than two statements' worth
+    const status = (i: number) => (["todo", "in_progress", "review", "done"] as const)[i % 4]!;
+    const tasks = [
+      { title: "Con đến trước cha", key: "S-1", parentKey: "K-3" },
+      ...Array.from({ length: n }, (_, i) => ({ title: `Việc ${i + 1}`, key: `K-${i + 1}`, status: status(i), labels: [`l${i % 3}`] })),
+    ];
+    expect((await call(lead, "POST", `/projects/${project.id}/import`, { system: "csv", tasks })).body).toEqual({ created: n + 1, unassigned: 0 });
+
+    const db = new pg.Client({ connectionString: `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}` });
+    await db.connect();
+    try {
+      const rows = (
+        await db.query<{ id: string; code: string; title: string; status: string; rank: string; column_id: string | null; parent: string | null; col_status: string | null }>(
+          `SELECT t.id, t.code, t.title, t.status, t.rank, t.column_id, p.title AS parent, bc.status AS col_status
+             FROM work.tasks t LEFT JOIN work.tasks p ON p.id = t.parent_id LEFT JOIN work.board_columns bc ON bc.id = t.column_id
+            WHERE t.project_id = $1 AND t.source->>'type' = 'import' ORDER BY t.id`,
+          [project.id],
+        )
+      ).rows;
+      // Parents first in the order sent, then subtasks; ids and codes run in that order, straight after the last code.
+      expect(rows.map((r) => r.title)).toEqual([...tasks.slice(1).map((t) => t.title), "Con đến trước cha"]);
+      const seq = (code: string) => Number(code.replace(/\D/g, ""));
+      expect(rows.map((r) => seq(r.code))).toEqual(rows.map((_, i) => seq(before.code) + 1 + i));
+      expect(rows.at(-1)).toMatchObject({ parent: "Việc 3", column_id: null });
+      // Each column reads top to bottom in the order sent, below what was there, and holds its own status.
+      const top = rows.slice(0, n);
+      for (const r of top) expect(r.col_status === r.status || (r.status === "review" && r.col_status === "in_progress")).toBe(true);
+      const existing = (await db.query<{ rank: string }>("SELECT rank FROM work.tasks WHERE project_id = $1 AND title = 'Có sẵn'", [project.id])).rows[0]!;
+      for (const column of new Set(top.map((r) => r.column_id))) {
+        const ranks = top.filter((r) => r.column_id === column).map((r) => r.rank);
+        expect(ranks).toEqual([...ranks].sort());
+        expect(new Set(ranks).size).toBe(ranks.length);
+        if (top.find((r) => r.column_id === column)!.status === "todo") expect(ranks[0]! > existing.rank).toBe(true);
+      }
+      const ids = rows.map((r) => r.id);
+      const activity = await db.query<{ entity_id: string; changes: { title: string; source: { key: string } } }>(
+        "SELECT entity_id, changes FROM work.activity WHERE entity_type = 'task' AND action = 'created' AND entity_id = ANY($1) ORDER BY id",
+        [ids],
+      );
+      expect(activity.rows.map((a) => a.entity_id)).toEqual(ids);
+      expect(activity.rows[0]!.changes).toMatchObject({ title: "Việc 1", source: { type: "import", system: "csv", key: "K-1" } });
+      const events = await db.query<{
+        aggregateid: string;
+        payload: { actorId: string; requestId: string; payload: { code: string; status: string; labels: string[]; projectId: string } };
+      }>("SELECT aggregateid, payload FROM work.outbox WHERE type = 'work.task.created.v1' AND aggregateid = ANY($1) ORDER BY id", [ids]);
+      expect(events.rows.map((e) => e.aggregateid)).toEqual(ids);
+      expect(events.rows[1]!.payload).toMatchObject({ actorId: "user:lead", payload: { code: rows[1]!.code, status: "in_progress", labels: ["l1"], projectId: project.id } });
+      expect(events.rows[1]!.payload.requestId).toBeTruthy();
+      // The project's counters (a per-row trigger) saw every task.
+      const counts = (await db.query<{ total_count: number; done_count: number }>("SELECT total_count, done_count FROM work.projects WHERE id = $1", [project.id])).rows[0]!;
+      expect(counts).toEqual({ total_count: n + 2, done_count: Math.floor(n / 4) });
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("refuses an archived or unknown project", async () => {
+    const made = (await call(lead, "POST", "/projects", { name: "Đã lưu trữ" })).body as { id: string };
+    const project = (await call(lead, "GET", `/projects/${made.id}`)).body as { id: string; version: number };
+    const admin = mk("admin", T("project.read", "project.edit", "project.create", "task.read", "task.create"));
+    expect((await call(admin, "PATCH", `/projects/${project.id}`, { expectedVersion: project.version, status: "archived" })).status).toBe(200);
+    expect((await call(lead, "POST", `/projects/${project.id}/import`, { tasks: [{ title: "x" }] })).status).toBe(400);
+    expect((await call(lead, "POST", `/projects/khong-co/import`, { tasks: [{ title: "x" }] })).status).toBe(404);
   });
 
   it("brings ClickUp subtasks under their parent, whatever order they arrive in", async () => {

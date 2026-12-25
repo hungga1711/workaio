@@ -9,7 +9,7 @@ import { createPlatformApp, depsFromEnv } from "../../src/modules/platform/app.j
 // Browser errors (Admin › Lỗi trình duyệt): a person's report is stored under their own id, an admin reads it by
 // code and in groups, and a Manager without workspace.configure is refused.
 const SECRET = "dev-internal-secret-change-me-32bytes!";
-const OWNER = "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test";
+const OWNER = `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`;
 const deps = depsFromEnv();
 const owner = new pg.Client({ connectionString: `${OWNER}?options=-c%20search_path%3Dplatform` });
 let app: INestApplication;

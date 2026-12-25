@@ -1,7 +1,6 @@
 import type { PoolClient } from "pg";
 
-/** ISO weekdays (1 = Monday … 7 = Sunday) that count as working days. */
-export const DEFAULT_WORK_WEEK: readonly number[] = [1, 2, 3, 4, 5];
+import { DEFAULT_WORK_WEEK, normalizeWorkWeek } from "@workaio/shared";
 
 export interface EmployeeSettings {
   workWeek: number[];
@@ -38,7 +37,7 @@ export async function employeeSettings(c: Pick<PoolClient, "query">): Promise<Em
   }
   const start = hm(r.shift_start);
   return {
-    workWeek: r.work_week.map(Number),
+    workWeek: normalizeWorkWeek(r.work_week),
     shift: start ? { start, end: hm(r.shift_end), lateAfterMin: r.late_after_min } : null,
     leavePolicy: {
       autoGrant: r.leave_auto_grant,

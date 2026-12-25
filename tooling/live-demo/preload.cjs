@@ -7,17 +7,19 @@ const Module = process.getBuiltinModule("node:module");
 const demo = JSON.parse(process.env.LIVE_DEMO ?? "{}");
 
 const RealDate = Date;
-const offset = RealDate.parse(demo.recordedAt) - RealDate.now();
+// It stands, it does not run on from there: a build takes minutes, and a screen rendered late in it would say "in 6 min"
+// where the visitor's browser, which starts at the same moment on every page, says "in 7 min".
+const at = RealDate.parse(demo.recordedAt);
 // Own statics: Next wraps Date by copying its own properties.
 globalThis.Date = class Date extends RealDate {
   constructor(...a) {
     if (a.length) super(...a);
-    else super(RealDate.now() + offset);
+    else super(at);
   }
   static UTC = RealDate.UTC;
   static parse = RealDate.parse;
   static now() {
-    return RealDate.now() + offset;
+    return at;
   }
 };
 

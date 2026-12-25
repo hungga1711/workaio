@@ -37,7 +37,11 @@ export function ThreadLinks({ rootId, links, texts, onChange }: { rootId: string
     if (!adding || options.length) return;
     void Promise.all([
       api<{ projects: { id: string; name: string }[] }>("work/projects").catch(() => ({ projects: [] })),
-      api<{ documents: { id: string; title: string }[] }>("work/docs").catch(() => ({ documents: [] })),
+      // Every page (the list is paged: all pages, lazyReads.ts), so any of them can be linked.
+      import("./lazyReads")
+        .then((m) => m.allDocs())
+        .then((documents) => ({ documents }))
+        .catch(() => ({ documents: [] as { id: string; title: string }[] })),
     ]).then(([p, d]) =>
       setOptions([
         ...p.projects.map((x) => ({ kind: "project" as const, id: x.id, title: x.name })),

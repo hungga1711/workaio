@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { AnswerBlock } from "./answer-blocks.js";
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -47,14 +48,16 @@ import {
   type Principal,
 } from "@workaio/shared";
 import { bumpHourlyStats, HOURLY_COST, HOURLY_COST_JOIN, HOURLY_UNPRICED } from "./hourly-stats.js";
-import { assertAllowed, logger, parse, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, decodeKeyCursor, encodeKeyCursor, logger, parse, requirePrincipal } from "@workaio/service-kit";
 import { DEPS } from "./ai.controller.js";
+import { aiAudience } from "./audience.js";
+import { safetyNet, type SafetyNet } from "./safety-net.js";
 import { DEFAULTS } from "./gateway.js";
-import { detectSensitive, maskForReader, redactWithCounts, titleFrom, TOPICS, type Source } from "./insight.js";
+import { detectSensitive, maskForReader, titleFrom, TOPICS, type Source } from "./insight.js";
 import type { Source as ToolSource } from "./tools.js";
 import { myInsights } from "./me-insights.js";
 import { dataAsAnswer, GROUNDING_RULES, groundWorkspace, guardAnswer, meteredGenerate, noData, parseJson, READ_TOOLS, runAgent, untrusted, type Deps } from "./runtime.js";
-import { dataLang, LANGUAGE_NAME, replyIn, replyLocale, workspaceLocale } from "./locale.js";
+import { LANGUAGE_NAME, replyIn, replyLocale, workspaceLocale } from "./locale.js";
 import { aboutWorkspace, answerBlocked, answerLate } from "./ground.js";
 import { taskCodesIn, type BriefTaskDetail } from "./task-brief.js";
 import { taskBrief } from "./task-chat.js";
@@ -118,7 +121,7 @@ export async function summarizeConversation(d: Deps, p: Principal, id: string) {
     );
     const r = await meteredGenerate(
       d,
-      { principal: p, agentId: null, feature: "ai_activity_summary" },
+      { principal: p, agentId: null, feature: "ai_activity_summary", safety: safetyNet("insights", "background") },
       {
         tier: "fast",
         system: `Summarise what an employee used an AI assistant for, in one ${LANGUAGE_NAME[loc]} sentence of at most 20 words, as a work activity that starts with a verb and says what the prompts were actually about (do not copy any example). Never repeat names, numbers, IDs or secrets. Also pick one topic from: ${TOPICS.join(", ")}. Reply as JSON {"summary": "...", "topic": "..."}.`,
@@ -207,22 +210,6 @@ export async function alertFlagged(d: Deps, c: PoolClient, userId: string, conve
     occurredAt: new Date().toISOString(),
     payload: { conversationId, userId, source, kinds, recipients: admins },
   });
-}
-
-/** Who the caller may see: everyone (ai.policy.manage) or their reporting line; with names and departments. */
-export async function audienceOf(d: Deps, p: Principal) {
-  const admin = authorize(p, "ai.policy.manage").allowed;
-  const employee = d.services.employee;
-  const [dir, r] = await Promise.all([
-    employee
-      .request<{ employees: { userId: string; displayName: string; title?: string | null; department?: string | null }[] }>("GET", "/employees?all=1", undefined, p)
-      .catch(() => ({ employees: [] })),
-    admin ? null : employee.request<{ reports: { userId: string }[] }>("GET", "/me/reports", undefined, p).catch(() => ({ reports: [] })),
-  ]);
-  if (admin || !r) return { admin, people: dir.employees };
-  const mine = new Set(r.reports.map((x) => x.userId));
-  if (!mine.size) throw new ForbiddenException("only admins and managers see AI activity");
-  return { admin, people: dir.employees.filter((x) => mine.has(x.userId)) };
 }
 
 /** Adds one prompt (and maybe its answer) to a conversation, creating it on first use; returns its id. */
@@ -361,19 +348,32 @@ export class ActivityController {
   }
 
   @Get("assistant/conversations")
-  async myConversations(@Req() req: Request) {
+  async myConversations(@Req() req: Request, @Query() query: Record<string, unknown>) {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.use");
-    return withTransaction(this.d.pool, async (c) => ({
-      conversations: (
-        await c.query(
-          `SELECT id, title, model, topic, last_at AS "lastAt", messages FROM ai_conversations WHERE user_id = $1 AND source = 'company' ORDER BY last_at DESC LIMIT 100`,
-          [p.id],
+    // Newest first, a page at a time: `cursor` is the previous answer's `nextCursor` (the last row's time and id; the
+    // time travels as text, to the microsecond, so rows written in the same millisecond are neither skipped nor repeated).
+    const v = parse(z.object({ cursor: z.string().min(1).max(500).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }), query);
+    const after = v.cursor ? decodeKeyCursor(v.cursor, 2) : null;
+    if (after && (typeof after[0] !== "string" || typeof after[1] !== "string" || Number.isNaN(Date.parse(after[0])))) throw new BadRequestException("bad cursor");
+    return withTransaction(this.d.pool, async (c) => {
+      const rows = (
+        await c.query<{ id: string; at: string }>(
+          `SELECT id, title, model, topic, last_at AS "lastAt", messages, to_char(last_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+             FROM ai_conversations WHERE user_id = $1 AND source = 'company' ${after ? "AND (last_at, id) < ($3::timestamptz, $4)" : ""}
+            ORDER BY last_at DESC, id DESC LIMIT $2`,
+          [p.id, v.limit + 1, ...(after ?? [])],
         )
-      ).rows,
-      policy: await policyOf(c),
-      monitored: (await c.query("SELECT 1 FROM ai_monitor_tokens WHERE user_id = $1", [p.id])).rowCount === 1,
-    }));
+      ).rows;
+      const page = rows.slice(0, v.limit);
+      const last = page.at(-1);
+      return {
+        conversations: page.map(({ at: _at, ...row }) => row),
+        nextCursor: rows.length > v.limit && last ? encodeKeyCursor(last.at, last.id) : null,
+        policy: await policyOf(c),
+        monitored: (await c.query("SELECT 1 FROM ai_monitor_tokens WHERE user_id = $1", [p.id])).rowCount === 1,
+      };
+    });
   }
 
   @Get("assistant/conversations/:id")
@@ -466,6 +466,7 @@ export class ActivityController {
   private async answered(
     req: Request,
     p: Principal,
+    safety: SafetyNet,
     content: string,
     history: { role: "user" | "assistant"; content: string }[],
     route: string | undefined,
@@ -475,14 +476,18 @@ export class ActivityController {
   ): Promise<Answer & Extras> {
     const loc = replyLocale(content, req);
     const progress = new Trace(loc, toolTitle, streamed?.live.step ? (s) => streamed.live.step!(s) : undefined);
-    const answer = await untilStopped(this.answer(req, p, content, history, route, withConfirm, extras, streamed?.live, progress), streamed);
+    const answer = await untilStopped(this.answer(req, p, safety, content, history, route, withConfirm, extras, streamed?.live, progress), streamed);
     if (answer.pending || answer.stopped) return { ...answer, steps: progress.steps(), notes: [], followUps: [] };
-    return { ...answer, ...extrasFor(p, progress, content, answer.sources, pageSurface(extras.refs) ?? "ask") };
+    const more = extrasFor(p, progress, content, answer.sources, pageSurface(extras.refs) ?? "ask");
+    // What the safety net did to the question (masked parts, a warning) is the first thing to know about the answer.
+    const note = safety.note(loc);
+    return { ...answer, ...more, notes: note ? [note, ...more.notes] : more.notes };
   }
 
   private async answer(
     req: Request,
     p: Principal,
+    safety: SafetyNet,
     content: string,
     history: { role: "user" | "assistant"; content: string }[],
     route: string | undefined,
@@ -501,7 +506,7 @@ export class ActivityController {
         // It reads one question at a time: a follow-up ("what is he working on?", "and the design lead?") is first
         // rewritten to stand alone from the earlier turns of this conversation.
         const question = resolveFollowUp(content, history);
-        const run = await runAgent(this.d, p, null, question, "assistant", readOnly, { language: replyLocale(content, req), ...(progress ? { progress } : {}) });
+        const run = await runAgent(this.d, p, null, question, "assistant", readOnly, { safety, language: replyLocale(content, req), ...(progress ? { progress } : {}) });
         return { text: run.answer || "…", model: "local-extractive", ...(run.blocks?.length ? { blocks: run.blocks } : {}) };
       } else {
         // Questions about the workspace itself (who is late, how is X doing, project Y, my leave) are answered from
@@ -513,7 +518,7 @@ export class ActivityController {
           const asked = resolveFollowUp(content, history);
           const lang = replyLocale(content, req);
           const timeZone = await withTransaction(this.d.pool, workspaceTimeZone).catch(() => undefined);
-          const gctx = { services: this.d.services, lang: dataLang(lang), loc: lang, ...(timeZone ? { timeZone } : {}) };
+          const gctx = { services: this.d.services, lang, ...(timeZone ? { timeZone } : {}) };
           const late = (await answerLate(gctx, p, asked).catch(() => null)) ?? (await answerBlocked(gctx, p, asked).catch(() => null));
           if (late) {
             progress?.noteRead("team_status", { ok: true, content: late.text, sources: late.sources });
@@ -525,7 +530,7 @@ export class ActivityController {
           if (ground) {
             const r = await meteredGenerate(
               this.d,
-              { principal: p, agentId: null, feature: "assistant" },
+              { principal: p, agentId: null, feature: "assistant", safety },
               {
                 tier: "smart",
                 system: `You are the company's AI assistant at work. ${replyIn(lang)} Be brief, use Markdown.\n${GROUNDING_RULES}`,
@@ -544,7 +549,7 @@ export class ActivityController {
           if (toolMode(this.d, route) === "none" && !onPage && aboutWorkspace(asked)) {
             // READ_TOOLS: the first read tools and the area ones a question is routed to ("who is overloaded").
             const readOnly = READ_TOOLS;
-            const run = await runAgent(this.d, p, null, asked, "assistant", readOnly, { language: lang, strict: true, ...(progress ? { progress } : {}) });
+            const run = await runAgent(this.d, p, null, asked, "assistant", readOnly, { safety, language: lang, strict: true, ...(progress ? { progress } : {}) });
             return {
               text: run.answer || noData(asked, lang),
               model: run.toolCalls.length ? "workspace-data" : "assistant",
@@ -561,13 +566,13 @@ export class ActivityController {
         // Both read as the asker from other modules and do not depend on each other: together, before the model.
         const [attached, refsText] = await Promise.all([
           this.taskContext(req, p, content, pointed),
-          extras.refs.length ? refsBlock(this.d, p, extras.refs, dataLang(lang)) : Promise.resolve(""),
+          extras.refs.length ? refsBlock(this.d, p, extras.refs, lang) : Promise.resolve(""),
         ]);
         const question = questionMessage(attached ? `${content}\n\n${attached.text}` : content, refsText, extras.files);
         const task = attached?.taskId ?? extras.refs.find((r) => r.kind === "task")?.id;
         // Office files and tables keep their bytes for the Office tools (read, analyse, fill, edit).
         const files = extras.files.flatMap((f) => (f.kind === "file" && f.data ? [{ name: f.name, contentType: f.contentType, data: f.data }] : []));
-        const who = { principal: p, agentId: null, feature: "assistant", subject: task ? { type: "task" as const, id: task } : null, progress, files };
+        const who = { principal: p, agentId: null, feature: "assistant", subject: task ? { type: "task" as const, id: task } : null, progress, files, safety };
         // With a model that takes tools the answer is a tool loop: the workspace's own tools (search what the asker may
         // read, open an item, and, after their yes on a card, change tasks, the calendar and pages) and the company's
         // outside tools (MCP). A regenerated answer gets no card, so nothing that changes is offered there.
@@ -603,7 +608,7 @@ export class ActivityController {
   private async taskContext(req: Request, p: Principal, content: string, skip: Set<string | undefined> = new Set()): Promise<{ text: string; taskId: string } | null> {
     const codes = taskCodesIn(content).filter((code) => !skip.has(code.toUpperCase()));
     if (!codes.length) return null;
-    const lang = dataLang(replyLocale(content, req));
+    const lang = replyLocale(content, req);
     const parts: { code: string; id: string; text: string }[] = [];
     for (const code of codes) {
       const detail = await this.d.services.work.request<BriefTaskDetail>("GET", `/tasks/${encodeURIComponent(code)}`, undefined, p).catch(() => null);
@@ -654,7 +659,9 @@ export class ActivityController {
     if (last?.role !== "assistant" || turns.at(-2)?.role !== "user" || question === undefined) throw new NotFoundException("no answer to redo");
     const history = turns.slice(0, -2).map(({ role, content }) => ({ role, content }));
     // No confirm card here: tools that ask first are left out of a redo.
-    const answer = await this.answered(req, p, question, history, b.route, false, extras, streamed);
+    // The stored question was checked when it was asked; the policy of today applies to what goes with it now.
+    const safety = safetyNet("ask");
+    const answer = await this.answered(req, p, safety, question, history, b.route, false, extras, streamed);
     // Stopped before a word was written: the earlier answer stays.
     if (answer.stopped && !answer.text.trim()) return { answer: "", model: answer.model, toolCalls: [], stopped: true };
     await withTransaction(this.d.pool, async (c) => {
@@ -679,6 +686,7 @@ export class ActivityController {
       blocks: answer.blocks ?? [],
       ...extrasOf(answer),
       ...(answer.stopped ? { stopped: true } : {}),
+      ...safety.answer(),
     };
   }
 
@@ -707,8 +715,10 @@ export class ActivityController {
       }),
       body,
     );
-    // The safety net (Admin › AI › Privacy) applies to the company's own assistant as it does to outside AI.
-    const content = await this.safetyNet(p, b.content);
+    // The safety net (Admin › AI › Privacy) applies to the company's own assistant as it does to outside AI: the
+    // question is checked here, before the history keeps it; everything sent with it at the model call (safety-net.ts).
+    const safety = safetyNet("ask");
+    const content = await safety.screenAsk(this.d, p, b.content);
     const history = b.conversationId
       ? await withTransaction(this.d.pool, async (c) => {
           const own = (await c.query("SELECT 1 FROM ai_conversations WHERE id = $1 AND user_id = $2 AND source = 'company'", [b.conversationId, p.id])).rowCount;
@@ -719,7 +729,7 @@ export class ActivityController {
         })
       : [];
     const files = await readAttachments(b.attachments);
-    const answer = await this.answered(req, p, content, history, b.route, true, { files, refs: b.refs }, streamed);
+    const answer = await this.answered(req, p, safety, content, history, b.route, true, { files, refs: b.refs }, streamed);
     // Stopped before a word was written: nothing to keep, the question goes back to the composer.
     if (answer.stopped && !answer.text.trim()) return { conversationId: b.conversationId ?? null, answer: "", model: answer.model, toolCalls: [], stopped: true };
     const saved = await withTransaction(this.d.pool, async (c) => {
@@ -754,27 +764,8 @@ export class ActivityController {
       ...extrasOf(answer),
       ...(saved.pending ? { pending: saved.pending } : {}),
       ...(answer.stopped ? { stopped: true } : {}),
+      ...safety.answer(),
     };
-  }
-
-  /**
-   * The data safety net on a question to the company's AI: "block" refuses a message with sensitive data (ID and
-   * card numbers, the company's keywords…), "redact" masks it before the model or the history sees it; "warn" lets
-   * it through (the flag on the conversation tells the person, as before). What happened is counted, never the text.
-   */
-  private async safetyNet(p: Principal, text: string): Promise<string> {
-    return withTransaction(this.d.pool, async (c) => {
-      const mode = (await policyOf(c)).sensitiveMode;
-      if (mode === "warn") return text;
-      const keywords = (await c.query<{ term: string }>("SELECT term FROM ai_keywords ORDER BY created_at, id LIMIT 500")).rows.map((r) => r.term);
-      const kinds = detectSensitive(text, keywords);
-      if (!kinds.length) return text;
-      await c.query("INSERT INTO ai_safety_events (id, user_id, source, action, kinds, count, at) VALUES ($1, $2, 'company', $3, $4, 1, now())", [newId(), p.id, mode, kinds]);
-      return mode === "redact" ? redactWithCounts(text, keywords).text : null;
-    }).then((out) => {
-      if (out === null) throw new UnprocessableEntityException({ error: "sensitive_blocked", message: "this message has sensitive data; the company blocks sending it to AI" });
-      return out;
-    });
   }
 
   // ---------------------------------------------------------------- the browser extension
@@ -816,7 +807,7 @@ export class ActivityController {
   // ---------------------------------------------------------------- oversight (managers and admins)
 
   private audience(p: Principal) {
-    return audienceOf(this.d, p);
+    return aiAudience(this.d, p);
   }
 
   @Get("oversight")
@@ -1013,9 +1004,12 @@ export class ActivityController {
         return [...m.values()].sort((a, b) => b.yes + b.no + b.partly - (a.yes + a.no + a.partly));
       };
       const helpful = { sources: tally((r) => r.source), topics: tally((r) => r.topic), departments: tally((r) => deptOf.get(r.user_id) ?? null) };
-      const recent = await this.conversations(c, policy, "v.user_id = ANY($1::text[])", [ids], 40, since);
-      const flagged = await this.conversations(c, policy, "v.user_id = ANY($1::text[]) AND cardinality(v.sensitive) > 0", [ids], 20, since);
+      // Both are the latest few of the period (a person's own page lists theirs): each says when there were more.
+      const { rows: recent, truncated: recentTruncated } = await this.conversations(c, policy, "v.user_id = ANY($1::text[])", [ids], 40, since);
+      const { rows: flagged, truncated: flaggedTruncated } = await this.conversations(c, policy, "v.user_id = ANY($1::text[]) AND cardinality(v.sensitive) > 0", [ids], 20, since);
       return {
+        recentTruncated,
+        flaggedTruncated,
         days,
         /** The workspace's zone: days and weeks above are counted in it. */
         timeZone: await workspaceTimeZone(c),
@@ -1085,7 +1079,11 @@ export class ActivityController {
       return {
         person: who,
         policy,
-        conversations: await this.conversations(c, policy, "v.user_id = $1", [userId], 200, `now() - make_interval(days => ${days})`),
+        // The latest 200 of the period: `conversationsTruncated` says when the person had more.
+        ...(await this.conversations(c, policy, "v.user_id = $1", [userId], 200, `now() - make_interval(days => ${days})`).then((x) => ({
+          conversations: x.rows,
+          conversationsTruncated: x.truncated,
+        }))),
       };
     });
   }
@@ -1109,7 +1107,10 @@ export class ActivityController {
         // same policy) and the company-AI features I used, so "Dữ liệu AI của tôi" is never a guess.
         managerSees: {
           days: 30,
-          conversations: await this.conversations(c, policy, "v.user_id = $1", [p.id], 50, "now() - interval '30 days'"),
+          ...(await this.conversations(c, policy, "v.user_id = $1", [p.id], 50, "now() - interval '30 days'").then((x) => ({
+            conversations: x.rows,
+            conversationsTruncated: x.truncated,
+          }))),
           features: (
             await c.query<{ feature: string; calls: number }>(
               `SELECT feature, count(*)::int AS calls FROM ai_usage WHERE user_id = $1 AND at > now() - interval '30 days'
@@ -1219,7 +1220,8 @@ export class ActivityController {
   /**
    * Conversation rows trimmed to what a manager may see: the topic, and under "summary" the one line the AI wrote.
    * Never the title (it is cut from the person's first prompt) and never the prompts themselves; a conversation
-   * the AI has not summarised (no hosted model) shows its topic only.
+   * the AI has not summarised (no hosted model) shows its topic only. The latest `limit` of the period, with
+   * `truncated` when the period holds more.
    */
   private async conversations(c: PoolClient, policy: Policy, where: string, args: unknown[], limit: number, since: string) {
     const rows = (
@@ -1237,11 +1239,11 @@ export class ActivityController {
         last_at: Date;
       }>(
         `SELECT v.id, v.user_id, v.source, v.title, v.summary, v.topic, v.sensitive, v.messages, v.model, v.started_at, v.last_at
-           FROM ai_conversations v WHERE ${where} AND v.last_at > ${since} ORDER BY v.last_at DESC LIMIT ${limit}`,
+           FROM ai_conversations v WHERE ${where} AND v.last_at > ${since} ORDER BY v.last_at DESC LIMIT ${limit + 1}`,
         args,
       )
     ).rows;
-    return rows.map((r) => ({
+    const shown = rows.slice(0, limit).map((r) => ({
       id: r.id,
       userId: r.user_id,
       source: r.source,
@@ -1255,5 +1257,6 @@ export class ActivityController {
       // Rows from before summaries were the AI's alone may hold the title as their summary: those show nothing.
       ...(policy.detail === "topic" || r.summary === r.title ? {} : { summary: maskForReader(r.summary).replace(/^[-•*\s]+/, "") }),
     }));
+    return { rows: shown, truncated: rows.length > limit };
   }
 }

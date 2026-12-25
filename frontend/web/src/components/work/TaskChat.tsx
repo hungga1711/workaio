@@ -7,7 +7,8 @@ import { Thinking } from "@/components/ui/Thinking";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { budgetMessage } from "@/lib/ai-spend";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
+import { aiRefused } from "@/lib/ai-spend";
 import { sensitiveLabel } from "@/lib/ai-labels";
 import type { SensitiveKind } from "@/lib/sensitive";
 import { useFormat, useT } from "@/lib/i18n/client";
@@ -57,6 +58,8 @@ interface ChatRow {
 }
 interface Opened {
   chats: ChatRow[];
+  /** `chats` is my latest ones on this task: true when there are older ones. */
+  chatsTruncated?: boolean;
   current: string | null;
   messages: Msg[];
 }
@@ -67,6 +70,7 @@ interface Answer {
   sources?: ChatSource[];
   toolCalls?: ToolChip[];
   pending?: PendingCard;
+  safety?: { action: "warn" | "redact"; kinds: string[] };
 }
 type Action = "subtasks" | "description" | "comment";
 
@@ -115,6 +119,7 @@ export default function TaskChat({
   const { ago } = useFormat();
   const phone = usePhone() && !docked;
   const [chats, setChats] = useState<ChatRow[]>([]);
+  const [chatsCut, setChatsCut] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "failed" | "noAccess">("loading");
@@ -134,6 +139,7 @@ export default function TaskChat({
       try {
         const r = await api<Opened>(`ai/tasks/${taskId}/chat${chatId ? `?c=${chatId}` : ""}`);
         setChats(r.chats);
+        setChatsCut(!!r.chatsTruncated);
         setCurrent(r.current);
         setMessages(r.messages);
         setState("ready");
@@ -177,6 +183,7 @@ export default function TaskChat({
     setMessages((m) => [...m, mine, wait]);
     try {
       const r = await api<Answer>(`ai/tasks/${taskId}/chat`, { method: "POST", body: { content, chatId: current } });
+      safetyNotice(r);
       setMessages((m) => m.map((x) => (x.id === wait.id ? answerMsg(wait.id, r) : x)));
       if (!current && r.chatId) {
         setCurrent(r.chatId);
@@ -185,11 +192,12 @@ export default function TaskChat({
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== mine.id && x.id !== wait.id));
       setText(content);
-      const budget = budgetMessage(t, e);
+      const budget = aiRefused(t, e);
       setError(budget ? { text: budget, retry: null } : { text: t("taskChat.failed"), retry: content });
     }
   };
 
+  const safetyNotice = useSafetyNotice();
   const send = async (content: string, force = false) => {
     const v = content.trim();
     if (!v || busy) return;
@@ -216,7 +224,7 @@ export default function TaskChat({
       setMessages((m) => m.map((x) => (x.id === msgId ? answerMsg(msgId, r) : x)));
     } catch (e) {
       setMessages((m) => m.map((x) => (x.id === msgId ? { ...msg, pending: false } : x)));
-      setError({ text: budgetMessage(t, e) ?? t("taskChat.failed"), retry: null });
+      setError({ text: aiRefused(t, e) ?? t("taskChat.failed"), retry: null });
     }
   };
 
@@ -257,11 +265,15 @@ export default function TaskChat({
         {chats.length ? (
           <Menu
             label={t("taskChat.history")}
-            items={chats.map((c) => ({
-              label: `${c.title || t("taskChat.newChat")} · ${ago(c.lastAt)}`,
-              icon: c.id === current ? <ChatIcon /> : <ClockIcon />,
-              onSelect: () => void open(c.id),
-            }))}
+            items={[
+              ...chats.map((c) => ({
+                label: `${c.title || t("taskChat.newChat")} · ${ago(c.lastAt)}`,
+                icon: c.id === current ? <ChatIcon /> : <ClockIcon />,
+                onSelect: () => void open(c.id),
+              })),
+              // The history is my latest chats on this task: say so when there are older ones.
+              ...(chatsCut ? [{ label: t("common.cutLatest", { count: chats.length }), muted: true, onSelect: () => undefined }] : []),
+            ]}
             trigger={
               <span className="text-ink-2 hover:bg-hover hover:text-ink inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors [&_svg]:size-3.5 [&_svg]:shrink-0">
                 <ListIcon />

@@ -194,6 +194,7 @@ export class IdentityController {
     return withTransaction(this.pool, async (c) => {
       const r = await c.query(
         `SELECT m.user_id AS "userId", m.email, m.display_name AS "displayName", m.status, m.department_id AS "departmentId", m.is_owner AS "isOwner",
+                m.erased_at IS NOT NULL AS erased,
                 coalesce(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
            FROM members m
            LEFT JOIN member_roles mr ON mr.user_id = m.user_id

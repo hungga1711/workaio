@@ -400,12 +400,12 @@ function MomentRow({ m, run, timed }: { m: Moment; run: TaskRun; timed: boolean 
     body = <p className="text-ink m-0 text-[13px]/5">{t("workflows.replay.awaiting")}</p>;
   } else if (m.kind === "finished") {
     icon = m.status === "done" ? <CheckIcon /> : <span>✕</span>;
-    tone = m.status === "done" ? "bg-ok-wash text-ok" : m.status === "failed" ? "bg-block-wash text-block" : "bg-hover text-ink-2";
+    tone = m.status === "done" ? "bg-ok-wash text-ok" : m.status === "failed" ? (m.blocked ? "bg-warn-wash text-warn" : "bg-block-wash text-block") : "bg-hover text-ink-2";
     body = (
       <div className="grid min-w-0 gap-2">
         <p className="m-0 flex items-center gap-2 text-[13px]/5">
           <span className="text-ink font-medium">{t("workflows.replay.finished")}</span>
-          <RunStatusChip status={m.status} />
+          <RunStatusChip status={m.status} blocked={m.blocked} />
         </p>
         {m.error ? <p className="text-block m-0 whitespace-pre-wrap break-words text-[13px]/5">{m.error}</p> : null}
         <RunArtifacts run={run} />

@@ -82,21 +82,33 @@ export async function getMeeting(c: PoolClient, p: Principal, id: string) {
   };
 }
 
-/** Upcoming or past meetings the caller is invited to, with counts for the list view. */
-export async function listMeetings(c: PoolClient, p: Principal, when: "upcoming" | "past") {
-  const r = await c.query(
+/**
+ * Upcoming (soonest first) or past (latest first) meetings the caller is invited to, with counts for the list view,
+ * a page at a time: `nextCursor` is the last row's (start, id), null when nothing follows.
+ */
+export async function listMeetings(c: PoolClient, p: Principal, when: "upcoming" | "past", page: { limit?: number; after?: { startsAt: string; id: string } | null } = {}) {
+  const limit = page.limit ?? 100;
+  const r = await c.query<{ id: string; cursorAt: string }>(
     `SELECT e.id, e.code, e.title, e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.organizer_id AS "organizerId", e.location, e.project_id AS "projectId", a.response,
             e.series_id AS "seriesId", e.recurrence,
             (e.agenda <> '') AS "hasAgenda", (e.notes <> '') AS "hasNotes",
             (SELECT count(*)::int FROM event_attendees x WHERE x.event_id = e.id) AS "attendeeCount",
             ARRAY(SELECT x.user_id FROM event_attendees x WHERE x.event_id = e.id ORDER BY x.user_id = e.organizer_id DESC LIMIT 8) AS "attendeeIds",
             (SELECT count(*)::int FROM tasks t WHERE t.source->>'type' = 'meeting' AND t.source->>'eventId' = e.id) AS "actionItems",
-            (SELECT count(*)::int FROM tasks t WHERE t.source->>'type' = 'meeting' AND t.source->>'eventId' = e.id AND t.status NOT IN ('done','cancelled')) AS "openActionItems"
+            (SELECT count(*)::int FROM tasks t WHERE t.source->>'type' = 'meeting' AND t.source->>'eventId' = e.id AND t.status NOT IN ('done','cancelled')) AS "openActionItems",
+            e.starts_at::text AS "cursorAt"
        FROM calendar_events e JOIN event_attendees a ON a.event_id = e.id AND a.user_id = $1
-      WHERE e.kind = 'meeting' AND ${when === "upcoming" ? "e.ends_at >= now() ORDER BY e.starts_at" : "e.ends_at < now() ORDER BY e.starts_at DESC"} LIMIT 100`,
-    [p.id],
+      WHERE e.kind = 'meeting' AND ${
+        when === "upcoming"
+          ? "e.ends_at >= now() AND ($2::timestamptz IS NULL OR (e.starts_at, e.id) > ($2::timestamptz, $3)) ORDER BY e.starts_at, e.id"
+          : "e.ends_at < now() AND ($2::timestamptz IS NULL OR (e.starts_at, e.id) < ($2::timestamptz, $3)) ORDER BY e.starts_at DESC, e.id DESC"
+      } LIMIT $4`,
+    [p.id, page.after?.startsAt ?? null, page.after?.id ?? null, limit + 1],
   );
-  return r.rows;
+  const more = r.rows.length > limit;
+  const rows = r.rows.slice(0, limit);
+  const last = rows.at(-1);
+  return { meetings: rows.map(({ cursorAt: _k, ...m }) => m), next: more && last ? { startsAt: last.cursorAt, id: last.id } : null };
 }
 
 /**

@@ -41,10 +41,18 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 }
 
 beforeAll(async () => {
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/work", import.meta.url)), "work");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/work", import.meta.url)),
+    "work",
+  );
   // Each suite starts from an empty installation: counts and codes below assume only its own rows.
   await resetTestDatabase();
-  app = await createWorkApp({ pool: new pg.Pool({ connectionString: "postgres://workspace_work:app_pw@localhost:5432/workaio_test", max: 5 }), storage, internalSecret: SECRET });
+  app = await createWorkApp({
+    pool: new pg.Pool({ connectionString: `postgres://workspace_work:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 }),
+    storage,
+    internalSecret: SECRET,
+  });
   await app.listen(0);
   base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
 });
@@ -80,7 +88,7 @@ describe("calendar subscription links", () => {
     expect(ics).toContain("DESCRIPTION:Open in workspace");
     expect(ics).toContain("PRODID:-//workspace//Calendar//EN");
     // A calendar app sends no language: the feed's own text follows the workspace's (Admin › Settings).
-    const owner = new pg.Pool({ connectionString: "postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", max: 1 });
+    const owner = new pg.Pool({ connectionString: `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
     await owner.query(`INSERT INTO work.workspace_settings (code_formats, locale, version) VALUES ('{}', 'vi', 1) ON CONFLICT (singleton) DO UPDATE SET locale = 'vi'`);
     const vi = (await call(gateway, "GET", `/internal/calendar-feed/${token}`)).body.ics as string;
     expect(vi).toContain("DESCRIPTION:Mở trong workspace");

@@ -24,9 +24,9 @@ describe("holidaysFor", () => {
 
 describe("countryFromZone", () => {
   it("reads the country from the time zone, then a Vietnamese workspace in Asia", () => {
-    expect(countryFromZone("Europe/Madrid", "es")).toBe("ES");
-    expect(countryFromZone("America/Mexico_City", "es")).toBe("MX");
-    expect(countryFromZone("Asia/Shanghai", "zh")).toBe("CN");
+    expect(countryFromZone("Europe/Madrid", "en")).toBe("ES");
+    expect(countryFromZone("America/Mexico_City", "en")).toBe("MX");
+    expect(countryFromZone("Asia/Shanghai", "en")).toBe("CN");
     expect(countryFromZone("Europe/Berlin", "vi")).toBeNull();
     expect(countryFromZone("UTC", "vi")).toBe("VN");
   });

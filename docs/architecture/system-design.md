@@ -1,10 +1,19 @@
 # System design
 
-Status: current as of 2026-11-19: one server process hosting every module, no Valkey ([why](decisions.md#one-server-process)), no OpenTelemetry ([why](decisions.md#logs-not-tracing-smtp-only)), one workspace in the data model ([why](decisions.md#one-workspace)), deploy-time feature flags ([why](decisions.md#optional-features-at-deploy-time)).
+How Workaio fits together: one server process hosting every module ([why](decisions.md#one-server-process)), one workspace in the data model ([why](decisions.md#one-workspace)), logs instead of tracing ([why](decisions.md#logs-not-tracing-smtp-only)), deploy-time feature flags ([why](decisions.md#optional-features-at-deploy-time)). Database roles (`workspace_<module>`), event topics (`workspace.<aggregate>`), headers and the `wos_` prefix carry the name `workspace`.
 Audience: engineers who change the system, operators who run it, reviewers who audit it.
-Everything below is grounded in code; paths are relative to the repository root.
+Everything below is grounded in code; paths are relative to the repository root. The repository map is in [AGENTS.md](../../AGENTS.md).
 
-Related: [overview](overview.md) (one-page entry point) · [decisions](decisions.md) · [database](../database/README.md) · [events](../events/README.md) · [local development](../runbooks/local-development.md) · [operations](../runbooks/operations.md)
+Related: [decisions](decisions.md) · [database](../database/README.md) · [events](../events/README.md) · [local development](../runbooks/local-development.md) · [operations](../runbooks/operations.md)
+
+## Six rules that shape every change
+
+1. **No module reads another module's schema** (its Postgres role cannot). Cross-module data moves over each module's HTTP API (as the caller's principal, handed over in memory) or events (outbox → relay → consumers), never by importing another module's code.
+2. **One workspace.** No workspace column, row-level security or workspace id anywhere ([why](decisions.md#one-workspace)); writes that belong together run in `withTransaction()`.
+3. **Authorization is `authorize(principal, permission, resource)`** (`backend/packages/shared/src/authz.ts`, called through `assertAllowed`) in the owning module, for users, API keys and AI agents alike.
+4. **State changes that others care about go through the outbox**, in the same transaction, with a request id.
+5. **AI-integrated first.** A new feature may assume a connected AI; what already works without one (chat, tasks, docs, calendar, time) keeps working, and `DISABLED_FEATURES=ai` removes the AI section. Without a connection, generative endpoints answer `503 ai_not_configured` and AI screens say how to connect one.
+6. **Chat and tasks are the product.** Docs, whiteboards, calendar, time and AI can be left out with `DISABLED_FEATURES` ([why](decisions.md#optional-features-at-deploy-time)); the gateway answers 404 for their routes (`DEPLOY_ROUTES` in `backend/server/src/modules/gateway/gateway.ts`) and every screen still makes sense without them.
 
 ---
 
@@ -18,8 +27,6 @@ workspace is a self-hosted work-management suite (chat, tasks/projects, document
 4. **Is AI effective** — Công việc › AI puts each person's AI use next to their task outcomes (work module `outcomes.ts`, 8-week trend, `OUTCOME_WEEKS = 8`; ai module `TREND_WEEKS = 8`).
 
 ![workspace system context](../diagrams/system-context.svg)
-
-<sub>[Open the full-size diagram](../diagrams/system-context.html)</sub>
 
 ## 2. Goals and non-goals
 
@@ -58,11 +65,7 @@ workspace is a self-hosted work-management suite (chat, tasks/projects, document
 
 ![workspace containers](../diagrams/containers.svg)
 
-<sub>[Open the full-size diagram](../diagrams/containers.html)</sub>
-
 ![workspace data and messaging](../diagrams/containers-data.svg)
-
-<sub>[Open the full-size diagram](../diagrams/containers-data.html)</sub>
 
 ### 4.1 The server and its modules
 
@@ -78,12 +81,12 @@ A module is a folder `backend/server/src/modules/<module>/` with its own NestJS 
 | Module | Path | Responsibility | Main endpoint groups (path prefix under `/api/<module>/`) | Produces (topics `workspace.<…>`) | Consumer groups |
 |---|---|---|---|---|---|
 | gateway `src/modules/gateway` | :4000 | Verify identity's access token (Ed25519 JWT + live session state), a `wos_` API key or an MCP OAuth token (`woa_`, `/api/mcp` only); resolve the person in the installation's one workspace to a principal; rate limit; sign the internal token; route `/api/:module/*`; refuse features left out (`DEPLOY_ROUTES`) or switched off; public routes (setup, signup, sign-in/refresh/sign-out/two-step, recovery, meet links, ICS feeds, AI-extension intake, workflow hooks) | `/api/setup`, `/api/signup`, `/api/auth/*`, `/api/me`, `/api/realtime/ticket`, `/api/meet/:code*`, `/api/calendar/:file`, `/api/hooks/:token`, `/api/ai-monitor/events`, `/api/workspace-logo`, `/api/mcp` and its OAuth routes (`oauth.ts`), `/api/docs` (`API_DOCS=1`), `/health` | — | — |
-| identity `src/modules/identity` | :4001`/identity` | Sign-in (passwords, access/refresh tokens, two-step codes; `auth/`), members, roles, grants, teams, agents, API keys, MCP OAuth clients, mail settings, sign-in log, audit | `members`, `roles`, `permissions`, `teams`, `agents`, `api-keys`, `oauth`, `mcp`, `security`, `mail`, `audit`, `attention`, `me`, `workspace/owner`, `internal/*` (auth, resolve, api-keys/resolve, oauth/resolve, accounts) | `identity.member`, `identity.team` | — |
-| platform `src/modules/platform` | :4001`/platform` | The workspace row and versioned config, first-run setup, master data, logo, outbound webhooks, the audit trail (`audit/`), browser error reports | `setup`, `signup`, `workspace` (config, logo, webhooks, audit), `master-data`, `audit`, `client-errors`, `attention`, `internal/workspace` | `platform.workspace` | `platform-webhooks` (`WEBHOOK_EVENTS`, `webhooks.ts`), `platform-audit` |
+| identity `src/modules/identity` | :4001`/identity` | Sign-in (passwords, passkeys, access/refresh tokens, two-step codes, new-device notice; `auth/`), members, roles, grants, teams, agents, API keys, MCP OAuth clients, mail settings, sign-in log, audit | `members`, `roles`, `permissions`, `teams`, `agents`, `api-keys`, `oauth`, `mcp`, `security`, `mail`, `audit`, `attention`, `me`, `workspace/owner`, `internal/*` (auth, resolve, api-keys/resolve, oauth/resolve, accounts) | `identity.member`, `identity.team` | — |
+| platform `src/modules/platform` | :4001`/platform` | The workspace row and versioned config, first-run setup, master data, logo, outbound webhooks, the audit trail (`audit/`), browser error reports | `setup`, `signup`, `workspace` (config, logo, webhooks, audit; for the owner `export` and `delete`), `master-data`, `audit`, `client-errors`, `attention`, `internal/workspace` | `platform.workspace` | `platform-webhooks` (`WEBHOOK_EVENTS`, `webhooks.ts`), `platform-audit` |
 | chat `src/modules/chat` | :4001`/chat` | Channels, DMs, messages, threads, reactions, pins, saved, files, scheduled messages, 1:1 calls, imports, unified search endpoint; **Socket.IO realtime** and the Yjs co-editing relays for docs and whiteboards (`realtime.ts`, `collab.ts`, `whiteboard-collab.ts`) | `channels`, `messages`, `dms`, `threads`, `calls`, `files`, `search`, `scheduled`, `imports`, `presence`, `statuses`, `saved`, `mentions` | `chat.message`, `chat.channel`, `chat.user` | `chat-onboarding`, `chat-unfurl` (link previews) |
-| work `src/modules/work` | :4001`/work` | Projects, tasks (blockers, custom fields, Gantt, ranks, templates, dependencies), docs/spaces (versioned), whiteboards, drive and files, calendar and meetings (agenda, minutes, action items), LiveKit rooms, approvals and request templates, decisions, goals/key results, follow-up and outcomes, handover, reports, agent workflows and runs ([agent-workflows.md](agent-workflows.md)), task sync and integrations ([hub](../integrations/hub.md)) | `projects`, `tasks`, `docs`, `spaces`, `whiteboards`, `drive`, `files`, `calendar`, `meetings`, `meet`, `approvals`, `request-templates`, `decisions`, `goals`, `key-results`, `followup`, `insights`, `reports`, `handover`, `custom-fields`, `workflows`, `runs`, `runner`, `agent-questions`, `task-sync`, `integrations`, `attention`, `internal/*` | `work.task`, `.project`, `.document`, `.whiteboard`, `.approval`, `.calendar`, `.decision`, `.delegation`, `.run`, `.knowledge` | `work-settings`, `work-ai-assists` (`ai.usage`, [why](decisions.md#ai-use-linked-to-the-work)) |
+| work `src/modules/work` | :4001`/work` | Projects, tasks (blockers, custom fields, Gantt, ranks, templates, dependencies), docs/spaces (versioned), whiteboards, drive and files, calendar and meetings (agenda, minutes, action items), LiveKit rooms, approvals and request templates, decisions, goals/key results, follow-up and outcomes, handover, reports, agent workflows and runs ([agent-workflows.md](agent-workflows.md)), task sync and integrations ([hub](../integrations/hub.md)) | `projects`, `tasks`, `docs`, `spaces`, `whiteboards`, `drive`, `files`, `calendar`, `meetings`, `meet`, `approvals`, `request-templates`, `decisions`, `goals`, `key-results`, `followup`, `insights`, `reports`, `handover`, `custom-fields`, `workflows`, `runs`, `runner`, `agent-questions`, `task-sync`, `integrations`, `attention`, `internal/*` | `work.task`, `.project`, `.document`, `.whiteboard`, `.approval`, `.calendar`, `.decision`, `.delegation`, `.run`, `.knowledge` | `work-settings` (also the work week, `employee.settings`), `work-ai-assists` (`ai.usage`, [why](decisions.md#ai-use-linked-to-the-work)) |
 | home `src/modules/home` | :4001`/home` | Home read model ("Needs you"), activity since last visit, notification inbox and settings, reminders, daily email digest, Web Push | `home`, `notifications`, `reminders`, `push`, `prefs` | — | `home-projector`: the 15 topics of `HOME_TOPICS` (`projector.ts`) |
-| employee `src/modules/employee` | :4001`/employee` | Profiles, departments and reporting lines, attendance, leave, holidays, announcements, delegations, availability; master data (resynced from platform at start) | `employees`, `departments`, `attendance`, `leave`, `holidays`, `announcements`, `availability`, `handover`, `master-data`, `settings`, `me` | `employee.leave`, `.announcement`, `.attendance`, `.holiday`, `.profile` | `employee-profiles`, `employee-delegations` |
+| employee `src/modules/employee` | :4001`/employee` | Profiles, departments and reporting lines, attendance, leave, holidays, announcements, delegations, availability; master data (resynced from platform at start) | `employees`, `departments`, `attendance`, `leave`, `holidays`, `announcements`, `availability`, `handover`, `master-data`, `settings`, `me` | `employee.leave`, `.announcement`, `.attendance`, `.holiday`, `.profile`, `.settings` | `employee-profiles`, `employee-delegations` |
 | ai `src/modules/ai` | :4001`/ai` | Model gateway and the company's connections, Trợ lý AI, @AI ask, translate, summaries, extraction, agents with tool use, MCP client ([mcp-client.md](../integrations/mcp-client.md)), people's own computers (`local-connect.ts`), usage metering with cost per model and monthly budgets, AI activity intake (extension) and oversight, AI policy and retention | `status`, `ask`, `translate`, `threads/:id/summarize`, `agents/:id/invoke`, `extract`, `usage`, `connections*`, `spend*`, `assistant/*`, `tasks/*`, `local/*`, `mcp/*`, `monitor/connection`, `oversight*`, `insights`, `policy`, `adoption`, `progress`, `internal/*` | `ai.quota`, `.agent`, `.activity`, `.usage`, `.connection` | `ai-settings`, `ai-tool-cache` (`tool-cache.ts`) |
 | search `src/modules/search` | — | Events → Postgres `search` schema (full-text documents and passages, consumer group `search-indexer`); `reindex` rebuilds it from the modules' data | — | — | `search-indexer`: `INDEXED_TOPICS` (`indexer.ts`) |
 | web `frontend/web` | 3000 | Next.js 15 App Router: Server Components + BFF (`/api/proxy/[...path]`, `/api/session`, `/api/ai-monitor`, `/api/rum`, `/api/client-errors`, `/api/workspace-logo`), first-run `/setup`, `/login`, `/app`, `/admin`, `/meet` | — | — | — |
@@ -96,7 +99,7 @@ Event names, envelopes and the full producer/consumer matrix are documented in [
 
 - `backend/packages/contracts` — `EventEnvelope` zod schema (`event-envelope.ts`), the event registry and consumer groups (`events/`), the public API schemas and OpenAPI document (`api/`).
 - `backend/packages/shared` — `authorize()` and scopes (`authz.ts`), `withTransaction()` (`transaction.ts`), `appendToOutbox()` (`outbox.ts`), `recordAudit` (`audit.ts`), the deploy-time feature list (`deploy-features.ts`), ULIDs (`ids.ts`), the request context (actor and request id, AsyncLocalStorage, `context.ts`).
-- `backend/packages/service-kit` — internal token sign/verify, `principalMiddleware`, `ServiceClient` and `serviceFetch` (in-memory calls), `moduleRouter` (the internal port), event bus and outbox relay (`EventBus`, `startEvents`: in-process delivery, retention) and consumers (`consumeEvents`, `startConsumer`: payload validation, idempotency, dead letters, replays), the DLQ tool (`cli/dlq.ts`), the in-memory store (`kv.ts`: caches, rate-limit windows, presence), `scheduleJob` (`jobs.ts`, one runner at a time), search (Postgres full-text documents and passages: write, query, typo correction) and re-index feed helpers, pino logger, storage (S3 `storage.ts` or local disk `local-storage.ts`), secret encryption (`secrets.ts`), mailer (SMTP), migrator, graceful shutdown (`lifecycle.ts`).
+- `backend/packages/service-kit` — internal token sign/verify, `principalMiddleware`, `ServiceClient` and `serviceFetch` (in-memory calls), `moduleRouter` (the internal port), event bus and outbox relay (`EventBus`, `startEvents`: in-process delivery, retention) and consumers (`consumeEvents`, `startConsumer`: payload validation, idempotency, dead letters, replays), the DLQ tool (`cli/dlq.ts`), the in-memory store (`kv.ts`: caches, rate-limit windows, presence), `scheduleJob` (`jobs.ts`, one runner at a time), search (Postgres full-text documents and passages: write, query, typo correction) and re-index feed helpers, the whole-workspace export's per-module routes (`data-export.ts`: each module hands its own tables to platform, minus its secrets) and `resetInstallation` (`reset-installation.ts`, "delete the workspace"), pino logger, storage (S3 `storage.ts` or local disk `local-storage.ts`), secret encryption (`secrets.ts`), mailer (SMTP), migrator, graceful shutdown (`lifecycle.ts`).
 - `backend/packages/testkit` — test helpers.
 
 ### 4.3 Infrastructure
@@ -106,8 +109,6 @@ Postgres 16.4 (PgBouncer 1.23 optional), SeaweedFS 3.80 (S3 API, optional; local
 ## 5. Request path
 
 ![Request path: browser to database](../diagrams/request-path.svg)
-
-<sub>[Open the full-size diagram](../diagrams/request-path.html)</sub>
 
 Key properties:
 
@@ -133,13 +134,17 @@ The identity module authenticates people itself (`backend/server/src/modules/ide
 | Piece | How |
 |---|---|
 | Passwords | bcrypt cost 12 (async), ≤ 72 bytes, dummy-hash comparison for unknown emails; lockout per email in the server's memory (5 failures → 30 s, doubling to 15 min; wrong two-step codes count too; reset by a completed sign-in or a restart) |
+| New passwords | One check wherever a password is set (`/setup`, activation, reset, change, an admin's or inviter's temporary one): `passwordRejection` in `packages/shared/src/password-policy.ts`. The rule (8+ characters, ≤ 72 bytes, letters and digits), then the built-in list of the 4,000 most common passwords that pass the rule (`common-passwords.ts`, in the server bundle, no network: `weak_password` / `common`), then, only with `PASSWORD_BREACH_CHECK=hibp`, Have I Been Pwned's range API by k-anonymity (the first 5 SHA-1 characters leave the server, padded answers, 2.5 s; unreachable means accepted: `weak_password` / `breached`). The web shows a strength meter under each new-password field (`lib/password-strength.ts`, the same rule plus common words, runs, repeats, years and the person's own name or email) |
+| Passkeys | WebAuthn through `@simplewebauthn/server` (`auth/passkeys.ts`, table `auth_passkeys`): relying party id = the host of `APP_URL`, the only origin accepted = `APP_URL`'s; discoverable credentials, user verification required, attestation `none`, at most 20 per account. Challenges live 5 minutes in the server's memory and are spent on first use. Sign-in: `POST /api/auth/passkey/options` (names no account) then `/api/auth/passkey/verify`; the session has `method = 'passkey'` and `mfa = true`, so it satisfies a workspace that requires two-step. Managed in Me › Security (`me/passkeys`); API keys cannot reach those routes. Adding one first asks who is there (`me/passkeys/confirm`: the current password, or an answer from a passkey of the account to `me/passkeys/confirm/options`; it holds 5 minutes for that session, 5 wrong answers per account in 15 minutes then `429`; without it `me/passkeys/options` answers `403 confirm_required`) and emits `identity.member.passkey_added.v1`: the person is told in the inbox and, when email is configured, by email. The browser's prompt shows the member's display name and email. Failed answers for a passkey of an account lock that account's passkey sign-in like wrong passwords lock an email (5 failures → 30 s, doubling to 15 min, `423 locked`), on a count of its own: the password stays usable, and password guesses never lock the passkey. An answer from a passkey nobody registered names no account and falls under the gateway's per-IP limit only |
+| Passkeys and resets | A passkey is a way in, so it goes whenever the account may have been in other hands or the person is leaving: a password reset (the emailed link, an admin's reset link or temporary password) removes every passkey with the sessions and API keys, and the sign-in screen says so; an admin's two-step reset removes them (a passkey is a second step, and the lost phone may hold one); deactivating a member removes them (like API keys, they do not come back when the member is re-enabled); erasure removes them. A password change by the signed-in person (who knew the old one) keeps them. "Sign out everywhere" (the person's, or an admin's for a member) ends every session, passkey-opened ones included, and keeps passkeys and password: both are how the person signs back in. Removing one passkey ends the sessions it opened (`auth_sessions.passkey_id`), except the session doing the removing |
+| New device | Every completed sign-in records its device in `auth_devices`: the web app's `wos_dev` cookie (random, httpOnly, 400 days), or the browser and system names for a client without one. A device new to an account that has signed in before emits `identity.member.signed_in_new_device.v1` (home: an inbox notification that cannot be muted, opening Me › Security) and, when email is configured, an email with the browser, system, time and IP address. No location lookup; an account's first sign-in is not reported |
 | Access token | JWT EdDSA (Ed25519), 10 min, `typ: at+jwt`, claims `sub`, `sid`, `rv`, `mfa`; keys rotate every 30 days (old key verifies 1 more day), stored encrypted (`AUTH_SECRET`); JWKS at `internal/auth/jwks` |
 | Refresh token | 256-bit random, SHA-256 at rest, 30 days, rotated on every use; reuse of a spent one revokes the session; sessions end after 90 days |
-| Revocation | `authsess:<sid>` in the server's memory (60 s): identity overwrites it on sign-out, sign-out-everywhere, password change, offboarding and refresh reuse; the gateway fills only absent entries. A token whose `rv` is older than the account's gets `401 token_stale` and the BFF refreshes once |
+| Revocation | `authsess:<sid>` in the server's memory (60 s): identity overwrites it on sign-out, sign-out-everywhere, password change, offboarding, a removed passkey and refresh reuse; the gateway fills only absent entries. A token whose `rv` is older than the account's gets `401 token_stale` and the BFF refreshes once |
 | Two-step | TOTP (RFC 6238, ±1 step, each step once), 10 hashed single-use recovery codes, 5 attempts per challenge; Admin › Bảo mật can require it (`403 mfa_setup_required` until set up) |
-| History | `auth_events` (90 days): Me › Bảo mật and the admin sign-in log |
+| History | `auth_events` (90 days): Me › Bảo mật and the admin sign-in log; adding or removing a passkey is in the audit log (`account.passkey_added`, `account.passkey_removed`) |
 
-Modules keep verifying the gateway-signed principal token (60 s, HMAC), which also carries the session id and where the call came from (IP, user agent, credential kind) for the audit trail. Account activation and password reset are one-time hashed tokens in identity, mailed via SMTP; a reset ends every session.
+Modules keep verifying the gateway-signed principal token (60 s, HMAC), which also carries the session id and where the call came from (IP, user agent, credential kind) for the audit trail. Account activation and password reset are one-time hashed tokens in identity, mailed via SMTP; a reset ends every session and removes the account's passkeys.
 
 ### 6.2 Authorization model
 
@@ -204,11 +209,7 @@ What keeps data where it belongs:
 
 ![AI model gateway: connections, routing, metering](../diagrams/ai-gateway.svg)
 
-<sub>[Open the full-size diagram](../diagrams/ai-gateway.html)</sub>
-
 ![AI activity intake and oversight](../diagrams/ai-oversight.svg)
-
-<sub>[Open the full-size diagram](../diagrams/ai-oversight.html)</sub>
 
 ### 11.1 Model gateway (`backend/server/src/modules/ai/gateway.ts`)
 
@@ -231,6 +232,7 @@ What keeps data where it belongs:
 
 - Budgets (`ai_budgets`): monthly token and/or USD limits for the workspace, a department or a person, set by admins; checked before every model call (429 `ai_budget_exceeded`), warnings at 80 % and 100 % once per month. Cost comes from admin-entered prices per connection and model (`ai_usage_costed`). Each call records the work it served (task, document, meeting…); calls on tasks reach work module as `ai.usage.recorded.v1` ([why](decisions.md#ai-use-linked-to-the-work)).
 - Every model call goes through `meteredGenerate` and writes `ai_usage` (user, agent, feature, model, input/output tokens); `GET /usage` reports it.
+- `meteredGenerate` first runs the request through the data safety net (`ai/safety-net.ts`): by the company's mode, what a person wrote for the AI is counted, masked or refused, and what the workspace brings along (tasks, messages, tool results) is masked. Each caller passes its own `safetyNet(origin, presence)`; coverage per feature is in [AI Insights](../ai-insights.md#the-companys-own-ai). The answer comes back through the same net (masked under `redact` and `block`, a streamed answer as it is written); of an attached image only the file name and the text stored in the file are read, never the picture.
 - Automatic calls (`AUTOMATIC_FEATURES` in `metrics.ts`: `brief`, `ai_activity_summary`, `ai_topics`) are excluded from "someone used AI" statistics.
 
 ### 11.4 Tool use and safety (`runtime.ts`, `tools.ts`)
@@ -249,14 +251,14 @@ What keeps data where it belongs:
   `ai_task_chats`, never read by oversight; usage is `task_chat` on the task. See [task-ai-chat.md](task-ai-chat.md).
 - "AI viết" on a task (`task-write.ts`, `POST /ai/tasks/write`): drafts the description or rewrites title and
   description from the text on the page; the task (when given) is read as the caller, usage is `task_write` on it,
-  and the page applies a proposal through the normal task update with undo. See [task-ai-write.md](task-ai-write.md).
+  and the page applies a proposal through the normal task update with undo. See [task-ai-chat.md](task-ai-chat.md#ai-viết-giúp-task-title-and-description).
 
 ### 11.5 Oversight, extension intake and privacy (`activity.ts`, `insight.ts`)
 
 - **Sources** (`SOURCES` in `insight.ts`): `company` (Trợ lý AI), the AI sites the extension recognises (ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek and others) and `import` (vendor exports). Each conversation keeps a topic (`classifyTopic`), a one-line summary, and sensitive-data flags (`detectSensitive`, `redact`).
 - **Extension intake**: person creates a connection code (`POST monitor/connection`; new code revokes the old; stored hashed in `ai_monitor_tokens`). Extension posts batches to the gateway `/api/ai-monitor/events` with `Bearer aim_…`; the gateway rate-limits and forwards to `internal/monitor/events`, which resolves the code to a person. Nothing is recorded before the code is pasted, and only on send; a notice is shown on every monitored page (`frontend/browser-extension/README.md`).
-- **Policy** (`GET/PUT policy`, `ai.policy.manage`): `detail` = `topic | summary` (default `summary`; `full` was removed, [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts)), `captureResponses` (default false), `retentionDays` 7–730 (default 180), `sensitiveMode` `warn | redact | block` (default `warn`). A change is announced to everyone through `ai.policy.changed.v1`.
-- **Who sees what**: admins see everyone; managers see their reporting line. Rows carry the tool, topic, counts, sensitive-data kinds and, under `summary`, only the one line the AI wrote: never a title or a prompt. Nobody but the person reads their prompts (`ai_content_views` is no longer written). `GET oversight/me` shows the person the policy, their 30-day stats, their extension status and exactly what a manager sees about them (`managerSees`); they can export their data and ask for deletion. This is the Decree 13/2023 (personal data protection) transparency posture: notice, purpose-bounded detail level, retention.
+- **Policy** (`GET/PUT policy`, `ai.policy.manage`): `detail` = `topic | summary` (default `summary`; there is no level that stores full text, [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts)), `captureResponses` (default false), `retentionDays` 7–730 (default 180), `sensitiveMode` `warn | redact | block` (default `warn`). A change is announced to everyone through `ai.policy.changed.v1`.
+- **Who sees what**: admins see everyone; managers see their reporting line. Rows carry the tool, topic, counts, sensitive-data kinds and, under `summary`, only the one line the AI wrote: never a title or a prompt. Nobody but the person reads their prompts (nothing writes `ai_content_views`). `GET oversight/me` shows the person the policy, their 30-day stats, their extension status and exactly what a manager sees about them (`managerSees`); they can export their data and ask for deletion. This is the Decree 13/2023 (personal data protection) transparency posture: notice, purpose-bounded detail level, retention.
 - **Retention**: hourly `ai_prune_expired(5000)` (SECURITY DEFINER) deletes conversations older than the policy's retention.
 - See [why](decisions.md#ai-integrated-first), [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts), [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts) and [why](decisions.md#ai-insights-consent-and-nobody-reads-prompts); product view in [ai-insights.md](../ai-insights.md).
 
@@ -268,6 +270,40 @@ What keeps data where it belongs:
 - **Audit trail**: who did what across every module, from where, in one append-only table (`platform.audit_trail`, fed by domain events and `recordAudit`, private content excluded), shown in Admin › Nhật ký: [audit-log.md](audit-log.md), [why](decisions.md#one-audit-trail).
 - **Health**: `/health` on both ports; waiting dead letters with `dlq list`.
 - **Browser**: `/api/rum` (web vitals) and `/api/client-errors` (grouped in the platform module, `client-errors.ts`).
+
+### 12.1 "Needs you": what an admin has to look at
+
+Admin › Overview opens with one list of everything that is broken or about to break, each line with the way to fix it.
+
+Every module answers for its own part with `GET /api/<module>/attention` (`{ items }`), from state it already keeps.
+Nothing is stored for the list and nothing is dismissed by hand: an item is there while its cause is, and gone when
+the cause is. The web's overview page (`/admin/workspace`) asks the modules the viewer may fix things in
+(`frontend/web/src/components/admin/attention-sources.ts`; not ai when the deployment leaves AI out with
+`DISABLED_FEATURES`), and each module answers only the kinds this person can act on.
+
+| Module | Code | Who sees it | Items |
+|---|---|---|---|
+| ai | `backend/server/src/modules/ai/attention.ts` | `ai.agent.manage` (the model's state also `ai.policy.manage`) | The main model failing over (quota, outage); an enabled connection whose last check failed, or that was never checked; an outside tool (MCP server) with no company sign-in or an ended one, a failed check, three or more calls failing in a row in the last day, or never checked |
+| work | `work/attention.ts` | Runs and workflow triggers: `ai.agent.manage`, runs only on tasks the reader may open. Task sync and hub connections: `workspace.configure` | A task's latest agent run that failed in the last 7 days; a run waiting over 24 hours for an approval or an answer; a run queued over 10 minutes with no connected computer that could take it; a task-sync connection that fails, or has not reported for 2 hours; a connection of the integrations hub whose last read failed; a workflow whose last three trigger fires in 7 days were all refused (the acting person lost access, a required input has no value, the hourly cap) |
+| platform | `platform/attention.ts` | `workspace.configure` | A webhook the system switched off after repeated failures; one with three or more failed deliveries in a row |
+| identity | `identity/attention.ts` | `workspace.configure` | A workspace API key that expires within 14 days; one that expired in the last 30 days while something was still using it |
+
+An item: `id` (stable while the cause lasts), `kind`, `severity`, `since`, `name`, and where they apply `detail` (the
+recorded error, clipped), `ownerId` (who set it up or started it), `count`, `taskCode`, `taskTitle`, `workflowId`. The web turns
+`kind` into the sentence, the link and the button (`AttentionQueue.tsx`); a kind it does not know is left out.
+
+- **Missing data is unknown, never healthy.** A connection nobody checked, a sync that went quiet, are listed as
+  `unknown`. A module whose read fails shows as "Could not check …" with a retry, not as an empty list. `since` is
+  null when nobody knows since when, and the line says so.
+- **Only what the system did.** A webhook a person switched off, or a personal API key, is their decision and is not
+  listed.
+- **One item per thing, the worst.** A server with a failed check and failing calls is one line.
+- **No cost for anyone else.** Four small reads when an admin opens the overview, and again for the count on the
+  admin menu's Overview entry; nothing on any other page.
+
+**Adding a kind.** Add it to the module's `attention.ts` (a pure function over rows, with a test), then to `KINDS` in
+`frontend/web/src/components/admin/AttentionQueue.tsx` and the `admin.needs.k` texts (English first). A new module adds its key to
+`attention-sources.ts`.
 
 ## 13. Security
 
@@ -289,10 +325,10 @@ One Postgres database with a schema and a login role per module ([why](decisions
 
 **Scaling levers** (none needed for the sizes measured on one node, `infra/production/README.md` §10):
 
-- One `app` container per installation. Events, the gateway's caches and rate limits, presence and Socket.IO rooms are in the server's memory, so a second replica would split them; scaling out means reintroducing a shared bus and adapter (ADR-0021). Vertical scaling (CPU, RAM, Postgres) is the lever.
+- One `app` container per installation. Events, the gateway's caches and rate limits, presence and Socket.IO rooms are in the server's memory, so a second replica would split them; scaling out means adding a shared bus and adapter ([why](decisions.md#one-server-process)). Vertical scaling (CPU, RAM, Postgres) is the lever.
 - Periodic jobs still take a Postgres advisory lock (`scheduleJob`), and relays claim outbox rows with `SKIP LOCKED`, so an overlapping restart never runs a job or delivers a row twice at once.
 - Postgres `max_connections=200`; each module connects directly with a small pool (work and chat 15, the other modules 10, chat's search reader 10, the web app's session store 5); the PgBouncer profile is optional.
-- A module that needs its own process again is a contained change: the code already calls it through `<MODULE>_URL`, and its events through the outbox; what would need adding is a shared event bus.
+- A module that needs its own process is a contained change: the code already calls it through `<MODULE>_URL`, and its events through the outbox; what would need adding is a shared event bus.
 
 **Failure modes**
 
@@ -309,8 +345,6 @@ One Postgres database with a schema and a login role per module ([why](decisions
 ## 16. Deployment topology
 
 ![workspace deployment topology](../diagrams/deployment.svg)
-
-<sub>[Open the full-size diagram](../diagrams/deployment.html)</sub>
 
 Notes:
 

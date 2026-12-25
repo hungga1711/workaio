@@ -24,6 +24,7 @@ export const CONSUMER_GROUPS = {
     "workspace.chat.user",
     "workspace.platform.workspace",
     "workspace.employee.announcement",
+    "workspace.work.whiteboard",
   ],
   /** platform: outbound webhooks (WEBHOOK_EVENTS). */
   "platform-webhooks": [
@@ -71,12 +72,18 @@ export const CONSUMER_GROUPS = {
   "chat-onboarding": ["workspace.platform.workspace", "workspace.identity.member"],
   /** chat: link previews for posted and edited messages. */
   "chat-unfurl": ["workspace.chat.message"],
-  /** work: the workspace's settings (code formats, time zone). */
-  "work-settings": ["workspace.platform.workspace"],
+  /** chat: tells the people who have a whiteboard open that its comments changed (whiteboard-collab.ts). */
+  "chat-whiteboards": ["workspace.work.whiteboard"],
+  /** work: the workspace's settings (code formats, time zone, the working days of the week). */
+  "work-settings": ["workspace.platform.workspace", "workspace.employee.settings"],
+  /** work: a former member's erasure (their personal marks: stars, watches, calendar feed, delegations). */
+  "work-members": ["workspace.identity.member"],
   /** work: tasks the company AI helped with (ADR 0011). */
   "work-ai-assists": ["workspace.ai.usage"],
   /** ai: the workspace time zone. */
   "ai-settings": ["workspace.platform.workspace"],
+  /** ai: a former member's erasure (their conversations with AI, tokens, devices). */
+  "ai-members": ["workspace.identity.member"],
   /** ai: a change anywhere clears the AI's recent tool results (tool-cache.ts), so an answer never reads from before it. */
   "ai-tool-cache": [
     "workspace.work.task",

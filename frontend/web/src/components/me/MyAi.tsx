@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { featureLabel, sensitiveLabel, sourceLabel, topicLabel } from "@/lib/ai-labels";
 import Link from "next/link";
 import { useState } from "react";
@@ -24,6 +25,7 @@ export interface MyAiData {
     days: number;
     /** `summary` is the one line the AI wrote (policy "summary", a hosted model): never the prompt or its title. */
     conversations: { id: string; source: string; topic: string; sensitive: string[]; prompts: number; lastAt: string; summary?: string }[];
+    conversationsTruncated?: boolean;
     features: { feature: string; calls: number }[];
   };
   /** AI Insights for the person (week, "có giúp", task links, warnings, export and erasure); older API answers lack it. */
@@ -198,6 +200,7 @@ function ManagerSeesAi({ sees, detail }: { sees: NonNullable<MyAiData["managerSe
           ))}
         </ul>
       )}
+      <CutNote cut={sees.conversations.length > 20 || sees.conversationsTruncated} count={Math.min(sees.conversations.length, 20)} />
       {sees.features.length ? (
         <p className="text-ink-2 m-0 flex flex-wrap gap-x-3 gap-y-1 text-xs">
           <span className="text-ink font-medium">{t("aiw.me.seesFeatures")}</span>

@@ -3,7 +3,7 @@
 import { PersonChip } from "@/components/chat/PersonTrigger";
 import { FormField } from "./FormField";
 import { DateField } from "@/components/ui/DateField";
-import { budgetMessage } from "@/lib/ai-spend";
+import { aiRefused } from "@/lib/ai-spend";
 import { MarkdownToolbar, markdownShortcut } from "@/components/ui/MarkdownToolbar";
 import type { T } from "@/lib/i18n/core";
 import { useT, useFormat } from "@/lib/i18n/client";
@@ -12,6 +12,7 @@ import { ScreenCrumb } from "@/components/shell/ScreenTitle";
 import { EventRecordings, MeetNowButton } from "@/components/meet/MeetNow";
 import { useRouter } from "next/navigation";
 import { useState, useRef } from "react";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
 import { api } from "@/lib/client";
 import { Markdown } from "@/lib/markdown";
 import { Avatar, useDirectory } from "@/lib/people";
@@ -22,7 +23,7 @@ import { PeoplePicker } from "@/components/chat/NewConversation";
 import { BotIcon, CalendarIcon, CheckIcon, ChecklistIcon, FileIcon, FlagIcon, ListIcon, PencilIcon, PlusIcon, UsersIcon } from "@/components/app/icons";
 import { IconTile } from "@/components/ui/Bento";
 import { AssigneeSelect } from "./TaskFields";
-import { REPEAT } from "./recurrence";
+import { useRepeatLabels } from "./recurrence";
 import { Rsvp } from "./Rsvp";
 import { at, fromZonedInput, parts, zonedInput } from "./calTime";
 import type { Project, Task } from "./types";
@@ -94,6 +95,7 @@ export function MeetingView({
 }) {
   const { dayLabel, dayInline, time, dueLabel } = useFormat();
   const tx = useT();
+  const repeatLabels = useRepeatLabels();
   const router = useRouter();
   const dir = useDirectory();
   const [m, setM] = useState(detail);
@@ -149,6 +151,7 @@ export function MeetingView({
     const u = await api<Task>(`work/tasks/${t.id}`, { method: "PATCH", body: { expectedVersion: t.version, status } });
     setM((x) => ({ ...x, actionItems: x.actionItems.map((i) => (i.id === t.id ? u : i)) }));
   };
+  const safetyNotice = useSafetyNotice();
   const extract = async () => {
     setAi("loading");
     try {
@@ -163,9 +166,10 @@ export function MeetingView({
         },
       });
       setAi(r);
+      safetyNotice(r);
     } catch (err) {
       setAi(null);
-      setMsg({ tone: "err", text: budgetMessage(tx, err) ?? tx("work.meetingview.ai_chua_doc_duoc") });
+      setMsg({ tone: "err", text: aiRefused(tx, err) ?? tx("work.meetingview.ai_chua_doc_duoc") });
     }
   };
   // Agenda and notes as Home tiles: a white card by its ring, led by a tinted icon tile.
@@ -241,7 +245,7 @@ export function MeetingView({
             <EventRecordings eventId={e.id} />
             {m.series ? (
               <nav className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" aria-label={tx("work.meetingview.cac_buoi_trong_chuoi")}>
-                <span className={chip}>{REPEAT(tx)[m.series.recurrence ?? ""] ?? tx("work.meetingview.dinh_ky")}</span>
+                <span className={chip}>{repeatLabels[m.series.recurrence ?? ""] ?? tx("work.meetingview.dinh_ky")}</span>
                 {m.series.previous ? (
                   <Link href={meetingHref(m.series.previous)}>{tx("work.meetingview.buoi_truoc", { p0: dayInline(m.series.previous.startsAt) })}</Link>
                 ) : (

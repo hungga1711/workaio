@@ -4,7 +4,12 @@ import type { Request } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { authorize, isTimeZone, newId, withTransaction, WORKSPACE_TZ_SQL } from "@workaio/shared";
-import { assertAllowed, logger, parse, requirePrincipal, ServiceCallError, type ServiceClient } from "@workaio/service-kit";
+import { assertAllowed, cutAt, decodeTimeCursor, logger, pageByKey, pageSize, parse, requirePrincipal, ServiceCallError, type ServiceClient } from "@workaio/service-kit";
+
+/** Notices the inbox shows: the latest ones. */
+const INBOX_SIZE = 100;
+/** Rows of Home's Needs You and Today lists. */
+const HOME_TOP = 20;
 import { MUTE_GROUPS } from "./digest.js";
 import { isLocale, texts, textsFor } from "./texts.js";
 import { groupsOf, NOTIFICATION_COLS, present, type LiveDue, type NotificationRow } from "./notifications.js";
@@ -66,24 +71,31 @@ export class HomeController {
       const locale = req.headers["x-locale"];
       if (isLocale(locale)) await c.query("UPDATE user_prefs SET locale = $2 WHERE user_id = $1 AND locale IS DISTINCT FROM $2", [p.id, locale]);
       const tz = (await c.query<{ timezone: string }>(`SELECT ${PERSON_TZ} AS timezone FROM user_prefs WHERE user_id = $1`, [p.id])).rows[0]!.timezone;
-      const needsYou = (
-        await c.query(
-          `SELECT kind, ref_id AS "refId", title, subtitle, url, due_at AS "dueAt", priority
+      // Needs You, Today and "while you were away" are the top of their lists by design: each says when it was cut.
+      const needsYou = cutAt(
+        (
+          await c.query(
+            `SELECT kind, ref_id AS "refId", title, subtitle, url, due_at AS "dueAt", priority
            FROM home_items WHERE user_id = $1 AND needs_action AND resolved_at IS NULL
           ORDER BY CASE kind WHEN 'approval' THEN 0 WHEN 'decision' THEN 1 WHEN 'blocker' THEN 2 WHEN 'mention' THEN 3 WHEN 'dm' THEN 4 ELSE 5 END,
                    CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, due_at NULLS LAST, updated_at DESC
-          LIMIT 20`,
-          [p.id],
-        )
-      ).rows;
-      const today = (
-        await c.query(
-          `SELECT kind, ref_id AS "refId", title, subtitle, url, coalesce(starts_at, due_at) AS at
+          LIMIT ${HOME_TOP + 1}`,
+            [p.id],
+          )
+        ).rows,
+        HOME_TOP,
+      );
+      const today = cutAt(
+        (
+          await c.query(
+            `SELECT kind, ref_id AS "refId", title, subtitle, url, coalesce(starts_at, due_at) AS at
            FROM home_items WHERE user_id = $1 AND resolved_at IS NULL
-            AND (coalesce(starts_at, due_at) AT TIME ZONE $2)::date = (now() AT TIME ZONE $2)::date ORDER BY at LIMIT 20`,
-          [p.id, tz],
-        )
-      ).rows;
+            AND (coalesce(starts_at, due_at) AT TIME ZONE $2)::date = (now() AT TIME ZONE $2)::date ORDER BY at LIMIT ${HOME_TOP + 1}`,
+            [p.id, tz],
+          )
+        ).rows,
+        HOME_TOP,
+      );
       const counts = (
         await c.query(
           `SELECT count(*) FILTER (WHERE kind = 'task' AND needs_action)::int AS tasks,
@@ -97,7 +109,16 @@ export class HomeController {
         )
       ).rows[0];
       const inbox = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND grp = 'action' AND read_at IS NULL", [p.id])).rows[0]!.n;
-      return { counts, needsYou, today, inboxActionCount: inbox, timezone: tz, generatedAt: new Date().toISOString() };
+      return {
+        counts,
+        needsYou: needsYou.items,
+        needsYouTruncated: needsYou.truncated,
+        today: today.items,
+        todayTruncated: today.truncated,
+        inboxActionCount: inbox,
+        timezone: tz,
+        generatedAt: new Date().toISOString(),
+      };
     });
   }
 
@@ -180,14 +201,17 @@ export class HomeController {
           [p.id],
         )
       ).rows[0]!.since;
-      const items = (
-        await c.query(
-          `SELECT key, kind, title, body, url, actor_id AS "actorId", count, created_at AS "at", user_id = '*' AS shared FROM activity
+      const { items, truncated } = cutAt(
+        (
+          await c.query(
+            `SELECT key, kind, title, body, url, actor_id AS "actorId", count, created_at AS "at", user_id = '*' AS shared FROM activity
           WHERE user_id IN ($1, '*') AND created_at > $2 AND actor_id NOT IN ($3, $4)
-          ORDER BY created_at DESC LIMIT 40`,
-          [p.id, since, `user:${p.id}`, p.id],
-        )
-      ).rows;
+          ORDER BY created_at DESC LIMIT 41`,
+            [p.id, since, `user:${p.id}`, p.id],
+          )
+        ).rows,
+        40,
+      );
       // Workspace-wide decision lines hold the bare title (older rows already carry the Vietnamese prefix).
       const asked = req.headers["x-locale"];
       const t = isLocale(asked) ? texts(asked) : await textsFor(c, p.id);
@@ -195,7 +219,7 @@ export class HomeController {
         if (it.shared && it.kind === "decision" && !/^(Đã chốt|Decided): /.test(it.title)) it.title = t.decided(it.title);
         delete it.shared;
       }
-      return { since, items };
+      return { since, items, truncated };
     });
   }
 
@@ -234,12 +258,27 @@ export class HomeController {
     return { id, at: r.data.at };
   }
 
+  /**
+   * My reminders still to come, soonest first. Paged: `limit` (default 100, at most 200) and `cursor` (the previous
+   * answer's `nextCursor`, null on the last page).
+   */
   @Get("reminders")
-  async reminders(@Req() req: Request) {
+  async reminders(@Req() req: Request, @Query("limit") limit?: string, @Query("cursor") cursor?: string) {
     const p = requirePrincipal(req);
-    return withTransaction(this.pool, async (c) => ({
-      reminders: (await c.query(`SELECT id, remind_at AS "at", title, url FROM reminders WHERE user_id = $1 AND sent_at IS NULL ORDER BY remind_at LIMIT 100`, [p.id])).rows,
-    }));
+    const size = pageSize(limit, 100, 200);
+    const [at, id] = decodeTimeCursor(cursor);
+    return withTransaction(this.pool, async (c) => {
+      const rows = (
+        await c.query<{ id: string; k: string }>(
+          `SELECT id, remind_at AS "at", title, url, remind_at::text AS k FROM reminders
+            WHERE user_id = $1 AND sent_at IS NULL AND ($2::timestamptz IS NULL OR (remind_at, id) > ($2::timestamptz, $3))
+            ORDER BY remind_at, id LIMIT $4`,
+          [p.id, at, id, size + 1],
+        )
+      ).rows;
+      const page = pageByKey(rows, size, (r) => r.id);
+      return { reminders: page.items, nextCursor: page.nextCursor };
+    });
   }
 
   @Delete("reminders/:id")
@@ -263,7 +302,12 @@ export class HomeController {
         const n = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND grp = 'action' AND read_at IS NULL", [p.id])).rows[0]!.n;
         return { badge: n, fetchedAt: new Date().toISOString() };
       }
-      const raw = (await c.query<NotificationRow>(`SELECT ${NOTIFICATION_COLS} FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100`, [p.id])).rows;
+      // The inbox is the latest INBOX_SIZE notices by design (older ones are reached from what they point at);
+      // `truncated` says when there are more, so the panel can say it shows the latest ones only.
+      const { items: raw, truncated } = cutAt(
+        (await c.query<NotificationRow>(`SELECT ${NOTIFICATION_COLS} FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`, [p.id, INBOX_SIZE + 1])).rows,
+        INBOX_SIZE,
+      );
       // Due-soon notices say the task's due time as it is now (it may have moved, or passed), in the reader's zone.
       const dueIds = [...new Set(raw.filter((r) => r.kind === "task.due" && r.refId).map((r) => r.refId!))];
       const live = new Map<string, LiveDue>();
@@ -291,6 +335,8 @@ export class HomeController {
         updates: rows.filter((r) => r.grp === "update" && r.kind !== "daily_brief"),
         groups: groupsOf(rows.filter((r) => r.kind !== "daily_brief")),
         badge: (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND grp = 'action' AND read_at IS NULL", [p.id])).rows[0]!.n,
+        truncated,
+        limit: INBOX_SIZE,
         fetchedAt: new Date().toISOString(),
       };
     });

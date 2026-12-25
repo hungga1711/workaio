@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { workspaceTimeZone } from "./settings.js";
-import { newId, type Principal } from "@workaio/shared";
+import { workspaceTimeZone, workspaceWorkWeek } from "./settings.js";
+import { DEFAULT_WORK_WEEK, isoWeekdayIn, newId, normalizeWorkWeek, type Principal, type WorkWeek } from "@workaio/shared";
 import { emit, requireAny } from "./common.js";
 import { nextCode } from "./codes.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
@@ -12,13 +12,14 @@ export const MAX_OCCURRENCES = 100;
 /**
  * Start times of a series. Steps are whole days on the UTC instant, so the local wall-clock time stays
  * the same in zones without daylight saving (Vietnam and the region). Monthly keeps the day of month and
- * skips months that do not have it (31st). "weekdays" skips Saturday and Sunday in the organizer's time zone.
+ * skips months that do not have it (31st). "weekdays" keeps the days the company works (`workWeek`, ISO weekdays) in
+ * the organizer's time zone.
  */
-export function occurrences(start: Date, rule: Recurrence, until: Date, timeZone: string): Date[] {
+export function occurrences(start: Date, rule: Recurrence, until: Date, timeZone: string, workWeek: WorkWeek = DEFAULT_WORK_WEEK): Date[] {
   const out: Date[] = [];
   const end = Math.min(until.getTime(), start.getTime() + 366 * 86400_000);
   const day = 86400_000;
-  const weekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" });
+  const week = normalizeWorkWeek(workWeek);
   for (let i = 0; out.length < MAX_OCCURRENCES; i++) {
     let d: Date;
     if (rule === "monthly") {
@@ -33,7 +34,7 @@ export function occurrences(start: Date, rule: Recurrence, until: Date, timeZone
       d = new Date(start.getTime() + i * step * day);
     }
     if (d.getTime() > end) break;
-    if (rule === "weekdays" && ["Sat", "Sun"].includes(weekday.format(d))) continue;
+    if (rule === "weekdays" && !week.includes(isoWeekdayIn(d, timeZone))) continue;
     out.push(d);
   }
   return out;
@@ -58,7 +59,13 @@ export async function createEvent(
   if (input.recurrence && Date.parse(input.recurrence.until) < Date.parse(input.startsAt)) throw new Invalid("the series ends before it starts");
   const duration = Date.parse(input.endsAt) - Date.parse(input.startsAt);
   const starts = input.recurrence
-    ? occurrences(new Date(input.startsAt), input.recurrence.rule, new Date(input.recurrence.until), input.recurrence.timeZone ?? (await workspaceTimeZone(c)))
+    ? occurrences(
+        new Date(input.startsAt),
+        input.recurrence.rule,
+        new Date(input.recurrence.until),
+        input.recurrence.timeZone ?? (await workspaceTimeZone(c)),
+        await workspaceWorkWeek(c),
+      )
     : [new Date(input.startsAt)];
   if (!starts.length) throw new Invalid("the series has no meetings (check the days and end date)");
   const seriesId = input.recurrence ? newId() : null;
@@ -98,16 +105,23 @@ export async function createEvent(
   return { id: ids[0]!, code: base && seriesId ? `${base}-1` : base, seriesId, occurrences: ids.length };
 }
 
+/** Events one calendar window carries. */
+export const CALENDAR_WINDOW_EVENTS = 500;
+
+/**
+ * The reader's events in a window, earliest first. A window is bounded by design (a month view is a few hundred at
+ * most): past CALENDAR_WINDOW_EVENTS the answer is the first ones with `truncated`, and the fix is a narrower window.
+ */
 export async function listEvents(c: PoolClient, p: Principal, from: string, to: string) {
   requireAny(p, "calendar.read", [{ ownerId: p.id }]);
   const r = await c.query(
     `SELECT e.id, e.code, e.title, e.kind, e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.organizer_id AS "organizerId", e.location, a.response,
             e.series_id AS "seriesId", e.recurrence
        FROM calendar_events e JOIN event_attendees a ON a.event_id = e.id
-      WHERE a.user_id = $1 AND e.starts_at < $3 AND e.ends_at >= $2 ORDER BY e.starts_at LIMIT 500`,
-    [p.id, from, to],
+      WHERE a.user_id = $1 AND e.starts_at < $3 AND e.ends_at >= $2 ORDER BY e.starts_at, e.id LIMIT $4`,
+    [p.id, from, to, CALENDAR_WINDOW_EVENTS + 1],
   );
-  return r.rows;
+  return { events: r.rows.slice(0, CALENDAR_WINDOW_EVENTS), truncated: r.rows.length > CALENDAR_WINDOW_EVENTS };
 }
 
 export async function respond(c: PoolClient, p: Principal, eventId: string, response: "accepted" | "declined") {

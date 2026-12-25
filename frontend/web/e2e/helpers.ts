@@ -33,7 +33,7 @@ export async function setupWorkspace(page: Page, owner: Owner, password = PASSWO
 export async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.goto(`/login?email=${encodeURIComponent(email)}`);
   await page.getByLabel("Mật khẩu").fill(password);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(/\/app\/(home|welcome)/);
 }
 
@@ -43,8 +43,11 @@ export async function api(page: Page, method: string, path: string, body?: unkno
   return { status: r.status(), body: await r.json().catch(() => null) };
 }
 
-/** WCAG 2.2 AA check of what is on screen: serious and critical violations fail, the rest are logged. */
-export async function axe(page: Page, label: string) {
+/**
+ * WCAG 2.2 AA check of what is on screen: serious and critical violations fail, the rest are logged. `within` limits it
+ * to one part (an open dialog), so the page scrolled behind it, half under the top bar, is not measured.
+ */
+export async function axe(page: Page, label: string, within?: string) {
   // Measure the settled screen, not a modal halfway through its fade-in.
   await page.evaluate(() =>
     Promise.all(
@@ -55,7 +58,8 @@ export async function axe(page: Page, label: string) {
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).exclude("video").analyze();
+  const builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).exclude("video");
+  const r = await (within ? builder.include(within) : builder).analyze();
   for (const v of r.violations) console.log(`A11Y ${label} ${v.id} (${v.impact}): ${v.nodes.length} nodes · ${v.nodes[0]?.target.join(" ")}`);
   expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
 }

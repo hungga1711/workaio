@@ -58,6 +58,20 @@ const MAIL = {
     addedBody: (to: string, ws: string) => `Bạn đã có tài khoản Workaio nên không cần đăng ký lại.\nĐăng nhập bằng email ${to} và chọn workspace ${ws} ở góc trên bên trái.`,
     addedButton: "Đăng nhập",
     addedSubject: (ws: string) => `Bạn đã được thêm vào ${ws} trên Workaio`,
+    newDeviceSubject: "Đăng nhập mới vào tài khoản Workaio của bạn",
+    newDeviceTitle: "Tài khoản của bạn vừa đăng nhập trên thiết bị mới",
+    newDeviceBody: (to: string, device: string, when: string, from: string) =>
+      `Tài khoản ${to} vừa đăng nhập từ một thiết bị chúng tôi chưa thấy trước đây.\nThiết bị: ${device}\nThời gian: ${when}\nTừ: ${from}\nNếu đó là bạn thì không cần làm gì. Nếu không phải, hãy đổi mật khẩu ngay và đăng xuất khỏi mọi thiết bị trong Của tôi › Bảo mật.`,
+    newDeviceButton: "Xem các phiên đăng nhập",
+    passkeySubject: "Một passkey vừa được thêm vào tài khoản Workaio của bạn",
+    passkeyTitle: "Một passkey vừa được thêm vào tài khoản của bạn",
+    passkeyBody: (to: string, name: string) =>
+      `Passkey “${name}” vừa được thêm vào tài khoản ${to}. Passkey đăng nhập được mà không cần mật khẩu.\nNếu đó là bạn thì không cần làm gì. Nếu không phải, hãy gỡ passkey này trong Của tôi › Bảo mật rồi đổi mật khẩu.`,
+    passkeyButton: "Xem passkey của tôi",
+    unknownDevice: "Không rõ thiết bị",
+    unknownOrigin: "không rõ địa chỉ",
+    localNetwork: (ip: string) => `mạng nội bộ (${ip})`,
+    address: (ip: string) => `địa chỉ IP ${ip}`,
     colleague: "Đồng nghiệp",
     yourWorkspace: "workspace của bạn",
   },
@@ -77,6 +91,20 @@ const MAIL = {
       `You already have a Workaio account, so you don't need to sign up again.\nSign in with ${to} and pick the ${ws} workspace at the top left.`,
     addedButton: "Sign in",
     addedSubject: (ws: string) => `You were added to ${ws} on Workaio`,
+    newDeviceSubject: "New sign-in to your Workaio account",
+    newDeviceTitle: "Your account was signed in to on a new device",
+    newDeviceBody: (to: string, device: string, when: string, from: string) =>
+      `The account ${to} was just signed in to from a device we have not seen before.\nDevice: ${device}\nTime: ${when}\nFrom: ${from}\nIf this was you, there is nothing to do. If not, change your password now and sign out of all devices in Me › Security.`,
+    newDeviceButton: "Review sign-ins",
+    passkeySubject: "A passkey was added to your Workaio account",
+    passkeyTitle: "A passkey was added to your account",
+    passkeyBody: (to: string, name: string) =>
+      `The passkey “${name}” was just added to the account ${to}. A passkey signs in without your password.\nIf this was you, there is nothing to do. If not, remove this passkey in Me › Security, then change your password.`,
+    passkeyButton: "Review my passkeys",
+    unknownDevice: "Unknown device",
+    unknownOrigin: "unknown address",
+    localNetwork: (ip: string) => `the local network (${ip})`,
+    address: (ip: string) => `IP address ${ip}`,
     colleague: "A colleague",
     yourWorkspace: "your workspace",
   },
@@ -87,6 +115,31 @@ export async function sendResetEmail(mailer: Mailer, appUrl: string, to: string,
   const m = MAIL[locale];
   const { html, text } = emailLayout(m.resetTitle, m.resetBody, { label: m.resetButton, url: `${appUrl}/reset-password?token=${token}` }, locale);
   await mailer.send({ to, subject: m.resetSubject, html, text });
+}
+
+/**
+ * "Your account was signed in to on a new device": what, when and from which address (no place lookup: the server
+ * asks nobody where an address is), and what to do if it was someone else.
+ */
+export async function sendNewDeviceEmail(
+  mailer: Mailer,
+  appUrl: string,
+  input: { to: string; browser: string | null; os: string | null; ip: string | null; localNetwork: boolean; at: string },
+  locale: MailLocale = "en",
+) {
+  const m = MAIL[locale];
+  const device = [input.browser, input.os].filter(Boolean).join(" · ") || m.unknownDevice;
+  const when = `${new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(input.at))} UTC`;
+  const from = !input.ip ? m.unknownOrigin : input.localNetwork ? m.localNetwork(input.ip) : m.address(input.ip);
+  const { html, text } = emailLayout(m.newDeviceTitle, m.newDeviceBody(input.to, device, when, from), { label: m.newDeviceButton, url: `${appUrl}/app/me?tab=security` }, locale);
+  await mailer.send({ to: input.to, subject: m.newDeviceSubject, html, text });
+}
+
+/** "A passkey was added to your account": it signs in without the password, so its owner hears of every one. */
+export async function sendPasskeyAddedEmail(mailer: Mailer, appUrl: string, input: { to: string; name: string }, locale: MailLocale = "en") {
+  const m = MAIL[locale];
+  const { html, text } = emailLayout(m.passkeyTitle, m.passkeyBody(input.to, input.name), { label: m.passkeyButton, url: `${appUrl}/app/me?tab=security` }, locale);
+  await mailer.send({ to: input.to, subject: m.passkeySubject, html, text });
 }
 
 export async function sendInviteEmail(mailer: Mailer, appUrl: string, input: { to: string; inviter: string; workspace: string; token: string }, locale: MailLocale = "en") {
@@ -118,4 +171,4 @@ export async function sendAddedEmail(mailer: Mailer, appUrl: string, input: { to
 }
 
 /** The password rule lives in @workaio/shared: platform checks it too, when `/setup` creates the first account. */
-export { passwordProblem } from "@workaio/shared";
+export { passwordProblem, passwordRejection } from "@workaio/shared";

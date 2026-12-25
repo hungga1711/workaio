@@ -13,7 +13,7 @@
   <a href="https://github.com/hungga1711/workaio/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/hungga1711/workaio?style=flat"></a>
   <a href="https://github.com/hungga1711/workaio/pkgs/container/workaio"><img alt="Docker image" src="https://img.shields.io/badge/ghcr.io-workaio-blue?logo=docker"></a>
   <br>
-  <a href="README.vi.md">Tiếng Việt</a> · <a href="README.zh.md">中文</a> · <a href="README.es.md">Español</a>
+  <a href="README.vi.md">Tiếng Việt</a>
 </p>
 
 Your team already pays for ChatGPT or Claude. Mostly it sits in a browser tab, next to the work. **Workaio puts it inside the work:** you decide which steps AI does, hand whole tasks to agents, and read the result off your own tasks instead of guessing.
@@ -61,7 +61,7 @@ One place for the work itself, so the AI has something real to work on.
 - **Nothing leaves your server.** No telemetry, no account with us. One installation is one company.
 - **A safety net for sensitive data.** ID numbers, cards, secrets and your own keywords are warned about, masked or blocked before they reach an AI.
 - **Nobody reads anyone's prompts.** Managers see how AI is used and whether it helps, never the text.
-- **MIT licensed.** Use it, change it, host it for others. English, Tiếng Việt, 中文, Español.
+- **MIT licensed.** Use it, change it, host it for others. English and Tiếng Việt.
 
 <a name="install"></a>
 

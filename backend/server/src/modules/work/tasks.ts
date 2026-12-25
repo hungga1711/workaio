@@ -1,7 +1,18 @@
 import type { PoolClient } from "pg";
-import { workspaceTimeZone } from "./settings.js";
-import { ddmm, newId, type Principal, type Resource } from "@workaio/shared";
-import { nextCode } from "./codes.js";
+import { workspaceTimeZone, workspaceWorkWeek } from "./settings.js";
+import {
+  appendManyToOutbox,
+  ddmm,
+  DEFAULT_WORK_WEEK,
+  getRequestContext,
+  isoWeekdayIn,
+  newId,
+  normalizeWorkWeek,
+  type Principal,
+  type Resource,
+  type WorkWeek,
+} from "@workaio/shared";
+import { nextCode, nextCodes } from "./codes.js";
 import { activity, allowedAny, emit, requireAny } from "./common.js";
 import { validateCustomFields } from "./custom-fields.js";
 import { Conflict, Forbidden, Invalid, NotFound } from "./errors.js";
@@ -11,10 +22,11 @@ import type { Recurrence } from "./calendar.js";
 /**
  * The next due date of a recurring task: one step after the previous due date, repeated until it is in
  * the future (a series finished late does not produce a backlog of overdue copies). Monthly keeps the
- * day of month, or the month's last day when it is shorter (31st → 30th/28th).
+ * day of month, or the month's last day when it is shorter (31st → 30th/28th). "weekdays" steps over the days the
+ * company does not work (`workWeek`, ISO weekdays), read in the workspace's time zone.
  */
-export function nextDue(prev: Date, rule: Recurrence, timeZone: string, now = new Date()): Date {
-  const weekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" });
+export function nextDue(prev: Date, rule: Recurrence, timeZone: string, now = new Date(), workWeek: WorkWeek = DEFAULT_WORK_WEEK): Date {
+  const week = normalizeWorkWeek(workWeek);
   const step = (d: Date): Date => {
     if (rule === "monthly") {
       const day = prev.getUTCDate();
@@ -24,7 +36,7 @@ export function nextDue(prev: Date, rule: Recurrence, timeZone: string, now = ne
       return n;
     }
     let n = new Date(d.getTime() + (rule === "weekly" ? 7 : rule === "biweekly" ? 14 : 1) * 86400_000);
-    if (rule === "weekdays") while (["Sat", "Sun"].includes(weekday.format(n))) n = new Date(n.getTime() + 86400_000);
+    if (rule === "weekdays") while (!week.includes(isoWeekdayIn(n, timeZone))) n = new Date(n.getTime() + 86400_000);
     return n;
   };
   let d = step(prev);
@@ -152,12 +164,18 @@ export async function watchersOf(c: PoolClient, taskId: string): Promise<string[
  * Told, in the task's own transaction, when a task is created (`from` null) or its status changes: how workflows that
  * start by themselves hear of it (workflow-triggers.ts) without this file knowing about workflows.
  */
-type TaskChangeListener = (c: PoolClient, t: TaskRow, from: TaskStatus | null) => Promise<void>;
+export interface TaskChange {
+  task: TaskRow;
+  from: TaskStatus | null;
+}
+/** A listener takes every change of one write together, so an import of a thousand tasks is one look, not a thousand. */
+type TaskChangeListener = (c: PoolClient, changes: readonly TaskChange[]) => Promise<void>;
 const taskChangeListeners: TaskChangeListener[] = [];
 export const onTaskChange = (fn: TaskChangeListener) => void taskChangeListeners.push(fn);
-async function taskChanged(c: PoolClient, t: TaskRow, from: TaskStatus | null) {
-  for (const fn of taskChangeListeners) await fn(c, t, from);
+async function tasksChanged(c: PoolClient, changes: readonly TaskChange[]) {
+  if (changes.length) for (const fn of taskChangeListeners) await fn(c, changes);
 }
+const taskChanged = (c: PoolClient, task: TaskRow, from: TaskStatus | null) => tasksChanged(c, [{ task, from }]);
 
 export function eventPayload(t: TaskRow) {
   return {
@@ -300,7 +318,7 @@ async function spawnNext(c: PoolClient, before: TaskRow, after: TaskRow): Promis
     assigneeId: after.assignee_id,
     projectId: after.project_id,
     priority: after.priority,
-    dueAt: nextDue(after.due_at, after.recurrence, await workspaceTimeZone(c)).toISOString(),
+    dueAt: nextDue(after.due_at, after.recurrence, await workspaceTimeZone(c), new Date(), await workspaceWorkWeek(c)).toISOString(),
     labels: after.labels,
     customFields: after.custom_fields,
     parentId: null,
@@ -444,7 +462,9 @@ export async function moveTask(
       rank = last.rows[0] ? between(last.rows[0].rank, null) : initialRank();
     }
   } else {
-    rank = between(after, before);
+    // Two neighbours with no room between them (cards created at the same moment can share a rank): go by the
+    // card below alone rather than refuse the move.
+    rank = after !== null && before !== null && after >= before ? between(null, before) : between(after, before);
   }
   const r = await c.query<TaskRow>(
     `UPDATE tasks SET status = $3, rank = $4, column_id = coalesce($5, column_id), version = version + 1, updated_at = now(),
@@ -645,36 +665,150 @@ export interface ImportRow {
  * their subtasks; a parent that is not in the import leaves the subtask at the top level.
  */
 export async function importTasks(c: PoolClient, p: Principal, projectId: string, system: string, rows: ImportRow[]) {
-  let created = 0;
+  // The checks createTask makes for each task, made once: they depend on the importer and the project, not on the row.
+  requireAny(p, "task.create", [{}]);
+  const pr = (await c.query<{ team_id: string | null; status: string }>("SELECT team_id, status FROM projects WHERE id = $1", [projectId])).rows[0];
+  if (!pr) throw new NotFound("project not found");
+  if (pr.status === "archived") throw new Invalid("project is archived");
+  const teamId = pr.team_id;
+  const mayAssign = allowedAny(p, "task.assign", [{ ownerId: p.id, teamId }]);
+  await validateCustomFields(c, "task", {}, false);
+
   let unassigned = 0;
   const idByKey = new Map<string, string>();
   const ordered = [...rows.filter((r) => !r.parentKey), ...rows.filter((r) => r.parentKey)];
-  for (const r of ordered) {
-    const input: CreateTaskInput = {
-      title: r.title,
-      description: r.description,
-      assigneeId: r.assigneeId,
-      projectId,
-      priority: r.priority,
-      dueAt: r.dueAt,
-      labels: r.labels,
-      customFields: {},
-      parentId: (r.parentKey && idByKey.get(r.parentKey)) || null,
-      source: { type: "import", system, key: r.key },
-      status: r.status,
-    };
-    let task: { id: string };
-    try {
-      await c.query("SAVEPOINT import_row");
-      task = await createTask(c, p, input);
-    } catch (e) {
-      await c.query("ROLLBACK TO SAVEPOINT import_row");
-      if (!(e instanceof Forbidden) || !r.assigneeId) throw e;
-      task = await createTask(c, p, { ...input, assigneeId: null });
+  const ids = ordered.map(() => newId());
+  const codes = await nextCodes(c, "task", ids);
+  ordered.forEach((r, i) => {
+    if (r.key && !r.parentKey) idByKey.set(r.key, ids[i]!);
+  });
+  const drafts: ImportDraft[] = ordered.map((r, i) => {
+    let assigneeId = r.assigneeId;
+    if (assigneeId && assigneeId !== p.id && !mayAssign) {
+      assigneeId = null;
       unassigned++;
     }
-    if (r.key && !r.parentKey) idByKey.set(r.key, task.id);
-    created++;
+    return { id: ids[i]!, code: codes[i]!, row: r, assigneeId, parentId: (r.parentKey && idByKey.get(r.parentKey)) || null, rank: "" };
+  });
+
+  // Ranks as one-by-one creation gives them: a top-level task at the foot of its status's board column, a subtask at
+  // the foot of the project's status lane (which by then holds the top-level tasks of this import).
+  const top = drafts.filter((d) => !d.parentId);
+  const subs = drafts.filter((d) => d.parentId);
+  const columns = new Map(
+    (
+      await c.query<{ status: TaskStatus; column_id: string | null }>("SELECT s AS status, work_column_for($1, s) AS column_id FROM unnest($2::text[]) AS s", [
+        projectId,
+        [...new Set(top.map((d) => d.row.status))],
+      ])
+    ).rows.map((r) => [r.status, r.column_id]),
+  );
+  const footOfColumn = new Map<string, string | null>();
+  for (const d of top) {
+    const column = columns.get(d.row.status) ?? null;
+    if (column === null) {
+      // No board column to stand in: what a single create does there too.
+      d.rank = initialRank();
+      continue;
+    }
+    if (!footOfColumn.has(column)) {
+      const last = await c.query<{ rank: string }>("SELECT rank FROM tasks WHERE column_id = $1 AND parent_id IS NULL ORDER BY rank DESC LIMIT 1", [column]);
+      footOfColumn.set(column, last.rows[0]?.rank ?? null);
+    }
+    const foot = footOfColumn.get(column);
+    d.rank = foot ? between(foot, null) : initialRank();
+    footOfColumn.set(column, d.rank);
   }
-  return { created, unassigned };
+  const created = await insertImported(c, p.id, teamId, projectId, system, top);
+  const footOfLane = new Map<string, string | null>();
+  for (const d of subs) {
+    if (!footOfLane.has(d.row.status)) footOfLane.set(d.row.status, (await lastRank(c, projectId, d.row.status)).rows[0]?.rank ?? null);
+    const foot = footOfLane.get(d.row.status);
+    d.rank = foot ? between(foot, null) : initialRank();
+    footOfLane.set(d.row.status, d.rank);
+  }
+  created.push(...(await insertImported(c, p.id, teamId, projectId, system, subs)));
+
+  // What insertTask writes for each task (activity, the created event, the workflow triggers' look), in a few statements.
+  const { actorId } = getRequestContext();
+  for (let i = 0; i < created.length; i += IMPORT_BATCH) {
+    const part = created.slice(i, i + IMPORT_BATCH);
+    await c.query(
+      `INSERT INTO activity (id, entity_type, entity_id, actor, action, changes)
+       SELECT a.id, 'task', a.entity_id, $3, 'created', a.changes FROM unnest($1::text[], $2::text[], $4::jsonb[]) AS a(id, entity_id, changes)`,
+      [part.map(() => newId()), part.map((t) => t.id), actorId, part.map((t) => JSON.stringify({ title: t.title, source: t.source }))],
+    );
+  }
+  const occurredAt = new Date().toISOString();
+  await appendManyToOutbox(
+    c,
+    created.map((t) => ({
+      eventId: newId(),
+      eventType: "work.task.created.v1" as const,
+      version: 1,
+      aggregateType: "work.task",
+      aggregateId: t.id,
+      actorId,
+      occurredAt,
+      payload: eventPayload(t),
+    })),
+  );
+  await tasksChanged(
+    c,
+    created.map((task) => ({ task, from: null })),
+  );
+  return { created: created.length, unassigned };
+}
+
+/** Tasks per INSERT of an import: a thousand tasks are a few statements, each well under Postgres's parameter limit. */
+const IMPORT_BATCH = 200;
+
+interface ImportDraft {
+  id: string;
+  code: string;
+  row: ImportRow;
+  assigneeId: string | null;
+  parentId: string | null;
+  rank: string;
+}
+
+/** Inserts an import's tasks in the order given and returns them in that order. */
+async function insertImported(c: PoolClient, ownerId: string, teamId: string | null, projectId: string, system: string, drafts: ImportDraft[]): Promise<TaskRow[]> {
+  const out: TaskRow[] = [];
+  for (let i = 0; i < drafts.length; i += IMPORT_BATCH) {
+    const part = drafts.slice(i, i + IMPORT_BATCH);
+    const params: unknown[] = [ownerId, projectId, teamId];
+    const values = part.map((d) => {
+      const at = (v: unknown) => `$${params.push(v)}`;
+      const status = at(d.row.status);
+      const cols = [
+        at(d.id),
+        at(d.code),
+        at(d.row.title),
+        at(d.row.description),
+        "$1",
+        at(d.assigneeId),
+        "$2",
+        "$3",
+        at(d.row.priority),
+        `${at(d.row.dueAt)}::timestamptz`,
+        `${at(d.row.labels)}::text[]`,
+        "'{}'::jsonb",
+        at(d.rank),
+        at(d.parentId),
+        `${at(JSON.stringify({ type: "import", system, key: d.row.key }))}::jsonb`,
+        `${status}::text`,
+        `CASE WHEN ${status}::text = 'done' THEN now() END`,
+      ];
+      return `(${cols.join(", ")})`;
+    });
+    const r = await c.query<TaskRow>(
+      `INSERT INTO tasks (id, code, title, description, owner_id, assignee_id, project_id, team_id, priority, due_at, labels, custom_fields, rank, parent_id, source, status, completed_at)
+       VALUES ${values.join(", ")} RETURNING ${TASK_COLS}`,
+      params,
+    );
+    const byId = new Map(r.rows.map((t) => [t.id, t]));
+    for (const d of part) out.push(byId.get(d.id)!);
+  }
+  return out;
 }

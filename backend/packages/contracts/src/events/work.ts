@@ -72,6 +72,8 @@ const calendarEvent = z.object({
   occurrences: z.number().int().optional(),
   rescheduled: z.boolean().optional(),
   previousStartsAt: timestamp.optional(),
+  /** An offboarding hand-over gave the entry a new organiser: calendars follow, nobody is invited again. */
+  handedOver: z.boolean().optional(),
 });
 
 const decisionSource = z.unknown();
@@ -153,9 +155,17 @@ export const workEvents = {
   }),
   "work.run.finished.v1": defineEvent({
     aggregateType: "work.run",
-    summary: "A run ended: its result was delivered, or it failed (a failed run can be run again from the step that failed)",
-    intent: "audit",
-    payload: run.extend({ status: z.enum(["done", "failed"]), error: z.string().nullable() }),
+    summary:
+      "A run ended: its result was delivered, or it failed (a failed run can be run again from the step that failed). With `blocked`, a rule stopped it (the data safety net refused what an AI step would send) and home tells `recipientIds`",
+    intent: "projection",
+    payload: run.extend({
+      status: z.enum(["done", "failed"]),
+      error: z.string().nullable(),
+      /** A failed run only: the rule that stopped it, the step it stopped at and the kinds of sensitive data found (never the text). */
+      blocked: z.object({ by: z.enum(["safety"]), step: z.string(), kinds: z.array(z.string()) }).optional(),
+      /** With `blocked`: who should hear about it (the person who started the run and the task's assignee). */
+      recipientIds: ids.optional(),
+    }),
   }),
   "work.run.asked.v1": defineEvent({
     aggregateType: "work.run",
@@ -210,6 +220,37 @@ export const workEvents = {
     summary: "A whiteboard was deleted (archived)",
     intent: "projection",
     payload: z.object({ whiteboardId: id }),
+  }),
+  "work.whiteboard.commented.v1": defineEvent({
+    aggregateType: "work.whiteboard",
+    summary: "Someone commented on a whiteboard or replied in a thread; `notify` lists the board's owner and the thread's people, `mentions` the people @mentioned",
+    intent: "projection",
+    payload: z.object({
+      whiteboardId: id,
+      commentId: id,
+      /** The thread's first comment (the comment itself when it starts one). */
+      threadId: id,
+      code: z.string(),
+      title: z.string(),
+      authorId: id,
+      notify: ids,
+      mentions: ids,
+    }),
+  }),
+  "work.whiteboard.comment_changed.v1": defineEvent({
+    aggregateType: "work.whiteboard",
+    summary: "A whiteboard comment was resolved, reopened, edited or deleted (people with the board open reload its comments); an edit names the people it newly @mentions",
+    intent: "projection",
+    payload: z.object({
+      whiteboardId: id,
+      commentId: id,
+      change: z.enum(["resolved", "reopened", "edited", "deleted"]),
+      /** With `edited` only: the thread, the board's code, who edited and the people the new text mentions for the first time. */
+      threadId: id.optional(),
+      code: z.string().optional(),
+      authorId: id.optional(),
+      mentions: ids.optional(),
+    }),
   }),
   "work.document.commented.v1": defineEvent({
     aggregateType: "work.document",

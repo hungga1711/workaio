@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import type { Principal } from "@workaio/shared";
 import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { safetyNet, type SafetyNet } from "./safety-net.js";
 import { meteredGenerate, parseJson, replyLanguage, untrusted, type Deps } from "./runtime.js";
 import { assistSystem as ask } from "./prompts.js";
 import { guardAi } from "./budgets.js";
@@ -55,10 +56,10 @@ export class WhiteboardAiController {
     return this.d.services.work.request<BoardText>("GET", `/internal/whiteboards/${encodeURIComponent(id)}/text`, undefined, p);
   }
 
-  private async gen<T>(p: Principal, b: BoardText, feature: string, system: string, content: string, maxTokens = 1200): Promise<T> {
+  private async gen<T>(safety: SafetyNet, p: Principal, b: BoardText, feature: string, system: string, content: string, maxTokens = 1200): Promise<T> {
     const r = await meteredGenerate(
       this.d,
-      { principal: p, agentId: null, feature, subject: { type: "whiteboard", id: b.id } },
+      { principal: p, agentId: null, feature, subject: { type: "whiteboard", id: b.id }, safety },
       {
         tier: "fast",
         system,
@@ -83,9 +84,11 @@ export class WhiteboardAiController {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.use");
     const b = parse(z.object({ whiteboardId: boardId }), body);
+    const safety = safetyNet("whiteboard");
     return guardAi(async () => {
       const board = await this.board(p, b.whiteboardId);
       const x = await this.gen<{ summary: string }>(
+        safety,
         p,
         board,
         "whiteboard_summarize",
@@ -98,7 +101,7 @@ export class WhiteboardAiController {
         this.content(board, boardLines(board)),
         1500,
       );
-      return { summary: String(x.summary ?? "").slice(0, 8000) };
+      return { summary: String(x.summary ?? "").slice(0, 8000), ...safety.answer() };
     });
   }
 
@@ -109,12 +112,14 @@ export class WhiteboardAiController {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.use");
     const b = parse(z.object({ whiteboardId: boardId, elementIds: z.array(z.string().max(64)).max(MAX_NOTES).optional() }), body);
+    const safety = safetyNet("whiteboard");
     return guardAi(async () => {
       const board = await this.board(p, b.whiteboardId);
       const only = b.elementIds?.length ? new Set(b.elementIds) : undefined;
       const notes = new Set(board.stickies.filter((s) => s.text && (!only || only.has(s.elementId))).map((s) => s.elementId));
       if (notes.size < 2) return { groups: notes.size ? [{ title: "", elementIds: [...notes] }] : [] };
       const x = await this.gen<{ groups: { title: unknown; elementIds: unknown }[] }>(
+        safety,
         p,
         board,
         "whiteboard_cluster",
@@ -137,7 +142,7 @@ export class WhiteboardAiController {
         .filter((g) => g.elementIds.length);
       const rest = [...notes].filter((id) => !placed.has(id));
       if (rest.length) groups.push({ title: replyLanguage(req) === "Vietnamese" ? "Khác" : "Other", elementIds: rest });
-      return { groups };
+      return { groups, ...safety.answer() };
     });
   }
 
@@ -148,9 +153,11 @@ export class WhiteboardAiController {
     const p = requirePrincipal(req);
     assertAllowed(p, "ai.use");
     const b = parse(z.object({ whiteboardId: boardId, prompt: z.string().trim().max(1000).optional() }), body);
+    const safety = safetyNet("whiteboard");
     return guardAi(async () => {
       const board = await this.board(p, b.whiteboardId);
       const x = await this.gen<{ ideas: unknown }>(
+        safety,
         p,
         board,
         "whiteboard_ideas",
@@ -166,7 +173,7 @@ export class WhiteboardAiController {
         .map((i) => String(i).replace(/\s+/g, " ").trim().slice(0, 200))
         .filter(Boolean)
         .slice(0, 10);
-      return { ideas };
+      return { ideas, ...safety.answer() };
     });
   }
 }

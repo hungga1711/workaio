@@ -40,7 +40,6 @@ const MANIFESTS = [
   "backend/packages/testkit/package.json",
   "frontend/web/package.json",
   "frontend/browser-extension/manifest.json",
-  "tooling/tsconfig/package.json",
   "website/package.json",
 ];
 /** Files that name the version once in code ("1.0.0" in quotes): the API and MCP versions, the site, the API document. */

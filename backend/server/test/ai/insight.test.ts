@@ -85,6 +85,7 @@ describe("titleFrom / sourceFromHost", () => {
     expect(sourceFromHost("www.perplexity.ai")).toBe("perplexity");
     expect(sourceFromHost("chat.deepseek.com")).toBe("deepseek");
     expect(sourceFromHost("grok.com")).toBe("grok");
+    expect(sourceFromHost("x.com")).toBe("grok");
     expect(sourceFromHost("copilot.com")).toBe("copilot");
     expect(sourceFromHost("m365.cloud.microsoft")).toBe("copilot");
     expect(sourceFromHost("www.meta.ai")).toBe("meta");

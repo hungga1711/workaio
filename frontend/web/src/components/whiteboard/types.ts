@@ -83,6 +83,20 @@ export interface Whiteboard extends WhiteboardSummary {
   links: WbLink[];
 }
 
+/** A comment on a board (`GET …/comments`): a thread's first comment has the pin, its replies have `parentId`. */
+export interface BoardComment {
+  id: string;
+  parentId: string | null;
+  authorId: string;
+  body: string;
+  pin: { elementId: string | null; x: number; y: number; dx: number; dy: number } | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  createdAt: string;
+  /** When its author last changed the text; null for a comment never edited. */
+  editedAt: string | null;
+}
+
 export const TEMPLATES = ["blank", "brainstorm", "retro", "kanban", "flowchart", "user-journey", "swot", "meeting"] as const;
 export type TemplateKey = (typeof TEMPLATES)[number];
 

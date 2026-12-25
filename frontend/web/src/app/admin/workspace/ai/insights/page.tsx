@@ -21,7 +21,7 @@ export default async function AiInsightsAdminPage() {
     if (!f.monitoring) notFound();
     const [topics, imports, report] = await Promise.all([
       gw<{ topics: AiTopic[] }>("/api/ai/insights/topics").catch(() => null),
-      gw<{ imports: AiImportLog[] }>("/api/ai/insights/imports").catch(() => ({ imports: [] })),
+      gw<{ imports: AiImportLog[]; truncated?: boolean }>("/api/ai/insights/imports").catch(() => ({ imports: [], truncated: false })),
       gw<ReportSettings>("/api/ai/insights/report/settings").catch(() => null),
     ]);
     return { topics, imports, report };
@@ -36,7 +36,7 @@ export default async function AiInsightsAdminPage() {
         <>
           {r.data.topics ? <AiTopicsAdmin topics={r.data.topics.topics} /> : <LoadFailed />}
           {r.data.report ? <AiReportEmailAdmin settings={r.data.report} /> : <LoadFailed />}
-          <AiImportAdmin history={r.data.imports.imports} />
+          <AiImportAdmin history={r.data.imports.imports} historyTruncated={r.data.imports.truncated} />
         </>
       )}
     </div>

@@ -12,8 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SavedPage() {
-  const r = await readPage(gw<{ messages: Message[] }>("/api/chat/saved"));
+  const r = await readPage(gw<{ messages: Message[]; nextCursor: string | null }>("/api/chat/saved"));
   if (!r.data) return <ReadFailed status={r.failed} />;
-  const { messages } = r.data;
-  return <SavedList messages={messages} />;
+  const { messages, nextCursor } = r.data;
+  return <SavedList messages={messages} nextCursor={nextCursor ?? null} />;
 }

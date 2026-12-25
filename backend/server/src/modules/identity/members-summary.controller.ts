@@ -13,6 +13,8 @@ export interface MemberSummary {
   avatarVersion: number;
   /** Their "Tên gọi" when they chose one; chat shows it. Absent while it is still the default (the last word of the name). */
   nickname?: string;
+  /** Their personal data was erased: the name is a placeholder the web translates ("Deleted member"). */
+  erased?: boolean;
 }
 
 type Row = Omit<MemberSummary, "nickname"> & { givenName: string | null };
@@ -28,7 +30,8 @@ export function withNickname<T extends Row>({ givenName, ...m }: T): Omit<T, "gi
   return given && given !== words[0] && given !== words.at(-1) && given !== m.displayName.trim() ? { ...m, nickname: given } : m;
 }
 
-const COLS = `m.user_id AS "userId", m.display_name AS "displayName", m.status, m.avatar_version AS "avatarVersion", u.given_name AS "givenName"`;
+const COLS = `m.user_id AS "userId", m.display_name AS "displayName", m.status, m.avatar_version AS "avatarVersion", u.given_name AS "givenName",
+  m.erased_at IS NOT NULL AS erased`;
 
 /**
  * The directory the web shell needs for names and avatars, without roles or e-mails and without loading every

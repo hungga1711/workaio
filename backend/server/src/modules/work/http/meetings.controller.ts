@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Query, Req } from "@nestjs/common";
-import { parse, requirePrincipal } from "@workaio/service-kit";
+import { BadRequestException, Body, Controller, Get, Param, Patch, Query, Req } from "@nestjs/common";
+import { decodeKeyCursor, encodeKeyCursor, parse, requirePrincipal } from "@workaio/service-kit";
 import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
@@ -9,14 +9,30 @@ import { WorkControllerBase } from "./base.controller.js";
 import { guard, iso } from "./common.js";
 import { resolveRef } from "../ref.js";
 
+/** A timestamptz as Postgres prints it (the cursor keeps its microseconds, which a JS date would drop). */
+const PG_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/;
+
 /** Meeting notes: agenda, minutes, action items. */
 @Controller()
 export class MeetingsController extends WorkControllerBase {
   // ---- meetings: agenda, minutes, action items ----
+  /** `when=past` lists latest first; `limit` (default 100) and `cursor` (the previous page's `nextCursor`) page either list. */
   @Get("meetings")
-  async meetings(@Req() req: Request, @Query("when") when?: string) {
+  async meetings(@Req() req: Request, @Query() query: Record<string, string>) {
     const p = requirePrincipal(req);
-    return guard(() => withTransaction(this.pool, async (c) => ({ meetings: await listMeetings(c, p, when === "past" ? "past" : "upcoming") })));
+    const q = parse(z.object({ when: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(100), cursor: z.string().min(1).max(400).optional() }), query);
+    let after: { startsAt: string; id: string } | null = null;
+    if (q.cursor) {
+      const [startsAt, id] = decodeKeyCursor(q.cursor, 2);
+      if (typeof startsAt !== "string" || typeof id !== "string" || !PG_TIMESTAMP.test(startsAt)) throw new BadRequestException("bad cursor");
+      after = { startsAt, id };
+    }
+    return guard(() =>
+      withTransaction(this.pool, async (c) => {
+        const r = await listMeetings(c, p, q.when === "past" ? "past" : "upcoming", { limit: q.limit, after });
+        return { meetings: r.meetings, nextCursor: r.next ? encodeKeyCursor(r.next.startsAt, r.next.id) : null };
+      }),
+    );
   }
 
   @Get("meetings/followups")

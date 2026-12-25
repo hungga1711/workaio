@@ -1,6 +1,6 @@
 # Agent workflows: a harness around the AI
 
-Rebuilt 2026-11-12. A workflow is not only a list of prompts. It is everything around the model that decides whether
+A workflow is not only a list of prompts. It is everything around the model that decides whether
 its work can be trusted: what it is given, where it runs, what it may read, how its result is checked, when it must
 stop, and where the result goes. Questions an AI step asks people are in [agent-questions.md](agent-questions.md).
 
@@ -96,6 +96,13 @@ artifacts handed back and the usage so far. Editing a workflow never rewrites a 
 States: `queued → running → done | failed | cancelled`, with `waiting_approval`, `waiting_input` and `paused` in
 between. A failed run can be run again from the step that failed.
 
+A run that a rule stopped is `failed` with `blocked` set, and reads as "Blocked by safety rule" everywhere a run's
+status is shown. Today one rule does this: the company's data safety net refusing what an AI step on the server would
+send ([AI Insights](../ai-insights.md#the-companys-own-ai)). The step keeps `blocked: { by: "safety", kinds }` until
+it runs again, `work.run.finished.v1` carries it with `recipientIds` (the person who started the run and the
+assignee), and home turns that into a "needs action" notification (`task.agent_blocked`) that links to the run.
+A run that fails for any other reason notifies nobody.
+
 What keeps a run honest:
 
 - **Checks send work back.** A failed check resets the step that made the result with the issues attached; that step
@@ -110,7 +117,7 @@ What keeps a run honest:
 
 ## Triggers: a workflow that starts by itself
 
-Added 2026-11-13. A run always starts when someone presses Run on a task (or, with `autoStart`, when the workflow is
+A run always starts when someone presses Run on a task (or, with `autoStart`, when the workflow is
 put on one). `config.triggers` (up to six) lets it also start by itself:
 
 | Kind | Fires when | The task it runs on |
@@ -159,7 +166,7 @@ workflow a check or an approval before anything it writes reaches people.
 
 ## What the agent is doing, live
 
-Added 2026-11-13. While a step runs, the pipeline shows what the agent does, a line per action, and keeps the lines
+While a step runs, the pipeline shows what the agent does, a line per action, and keeps the lines
 in the step's Log afterwards. They live in `task_agent_run_events` (`workflows/activity.ts`), not in the run's JSON:
 a coding agent takes hundreds of actions in one step, and the page asks only for the lines after the last one it has
 (`GET runs/:id/activity?step=<n>&after=<id>`, for anyone who may read the task). The latest 1,500 lines per step stay.
@@ -185,7 +192,7 @@ Where the lines come from:
   `workspace-connect.mjs --complete` passes Claude Code's own lines on this way (`::workspace-claude::`).
 - **The company's AI** (`assistant`). The work module sends the run and the step with `/workflows/step`; the ai module
   reports each tool call and its outcome at once and the answer being written every two seconds
-  (`POST work/internal/runs/:id/activity`, the ai module only). Lines for a step that is no longer at work are dropped.
+  (`POST work/internal/runs/:id/activity`, the ai module only). Lines for a step that has stopped working are dropped.
 
 `GET tasks/:ref/runs` adds `doing` to a run at work: the latest action, words or draft of its current attempt, which
 the task's card shows under the step.
@@ -246,7 +253,7 @@ The folder is removed when the run ends unless the workflow keeps it.
 
 ## Performance
 
-AI › Workflows › Performance and the line under a workflow's title (added 2026-11-13) answer what the workflows cost
+AI › Workflows › Performance and the line under a workflow's title answer what the workflows cost
 and where they lose time. `workflows/insights.ts` counts everything from the runs themselves, by rules, for a window of
 7, 30 or 90 days (`GET workflows/insights?days=&workflowId=`): one bounded read of the newest 3,000 runs, each step
 cut down in SQL to its figures (never its text), every run filtered by who may read its task.
@@ -265,7 +272,7 @@ cut down in SQL to its figures (never its text), every run filtered by who may r
 ## Templates
 
 `templates.ts` ships ready-made workflows for engineering, product, operations, marketing, sales, support, HR,
-finance, legal and research, in English and Vietnamese (Chinese and Spanish read the English text). They follow four
+finance, legal and research, in English and Vietnamese. They follow four
 rules, enforced by `templates.test.ts`:
 
 1. A later step reads what it needs with `{{steps.<key>}}`; nothing is carried along by "keep the text above".
@@ -274,6 +281,79 @@ rules, enforced by `templates.test.ts`:
 4. A check's criteria stand on their own. The judge also reads the workflow's reference material and the criteria may
    use `{{input.<key>}}`, but what must be compared with an earlier step's source is corrected first by an AI "verify"
    step that reads it.
+
+## Agent map
+
+A task's agent map (`/app/work/tasks/T-042/map`, "See on map" on the task's Agent card) draws everything that worked
+on the task as a tree, the way a deployment tool draws an application and its resources: who and what, in what state,
+for how long, and what was asked and answered on the way.
+
+```
+task ─┬─ subtask (+ Open: its own runs and steps, in place)
+      ├─ task it waits on (a dashed "waits on" line is drawn over the tree)
+      ├─ linked work (a pull request, an issue)
+      └─ agent run ─┬─ step ── question round
+                    └─ step
+```
+
+The task's last 20 runs come with every step and question round; each subtask's last five runs without their steps
+(+ Open merges the subtask's own map). At most 60 subtasks.
+
+### What travels
+
+`GET /api/work/tasks/:ref/agent-map` (`backend/server/src/modules/work/agent-map.ts`) sends the shape and the states
+only: titles, people, states, times (work time and time waiting for people, per step and per run), tokens, counts.
+What a step was given and gave back, its activity and the answers to its questions are read when a card is opened,
+through the run's own endpoints (`GET /api/work/runs/:id`, `/runs/:id/activity`, `/runs/:id/questions`), so the
+drawer shows exactly what the task's pipeline shows.
+
+Every task passes the same rule as a task read (`canReadTask`): a task the reader may not open is left out, and so
+are its runs and the edges to it.
+
+### The page
+
+`frontend/web/src/components/agent-map/`: `model.ts` (types, the left-to-right tidy-tree layout, merging a subtask's
+map, connectors; unit tested), `AgentMapView.tsx` (pan with drag or scroll, zoom with ctrl/⌘ + scroll or the buttons,
+find, collapse, a live refresh every 10 seconds while an agent works or waits), `NodeDetail.tsx` (the drawer, loaded on
+demand: a run's full log, a step's log, live activity, questions and answers and times). No graph library: the cards
+are HTML, the connectors one SVG.
+
+Tests: `backend/server/src/modules/work/agent-map.test.ts` (step times), `backend/server/test/work/agent-map.test.ts`
+(the tree, permissions), `frontend/web/src/components/agent-map/model.test.ts` (layout).
+
+## Processes
+
+AI › Processes (`/app/ai/processes`) is where a company redesigns its recurring work around AI and sees whether it
+helped. Buying ChatGPT or Claude seats changes nothing by itself; this is the loop that does
+([why](decisions.md#ai-integrated-first)):
+
+1. **Design.** A process is one recurring job ("Answer a customer ticket", "Launch post", "Fix a reported bug")
+   written as steps, each done by AI, by a person with AI, by a person, or an approval, optionally by a named person.
+   The steps before the redesign sit beside the new ones. Seven department templates (support, marketing,
+   engineering, finance, people, sales, legal) carry both, the words that find their tasks and the workflow template
+   that runs their AI part.
+2. **Assign.** A task is the process's work when it is said to be (`tasks.process_id`) or when it fits the rules
+   (a word of its title, one of its labels, optionally only in some projects). On such a task the Agent card says
+   "This looks like …" with who does each step and one button that marks it and hands it to the process's workflow.
+3. **Measure.** "Start the new way" sets `live_at`. From then on the tasks of the process finished since are
+   compared with as many days before (two weeks to a quarter): tasks done, median days to done and in progress, on
+   time, reopened (status back from done), done with AI (an agent run or the company AI's use before it was done),
+   tokens and sent-backs per AI task; per person; the latest tasks. Better is faster or more on time without more
+   reopened work; fewer than five tasks on either side is "too early to tell".
+
+Every number is read from the work itself; tasks the reader may not open (`canReadTask`) are not counted.
+
+### Code
+
+- `backend/server/src/modules/work/processes.ts`: templates, matching (`belongs`), the figures (`measure`,
+  `windows`, `verdict`, all unit tested), reading, editing, the task's process and handing it over.
+- `GET/POST /api/work/processes`, `GET/PUT/DELETE /api/work/processes/:id`, `POST /api/work/processes/:id/live`,
+  `GET /api/work/processes/templates`, `GET /api/work/tasks/:ref/process`, `POST /api/work/processes/:id/tasks/:ref`.
+- Owner or `ai.agent.manage` edits a process; `project.create` creates one; anyone with `task.read` reads.
+- `frontend/web/src/components/processes/`: the list and templates, the detail with its editor, the suggestion on a
+  task's Agent card (`TaskProcess.tsx`).
+- Tests: `processes.test.ts` (unit), `backend/server/test/work/processes.test.ts` (create, permissions, before and
+  after from backdated tasks, the task's process and handing over, archive).
 
 ## Changing it
 

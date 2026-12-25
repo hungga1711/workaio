@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { useCallback, useEffect, useState } from "react";
 import { useFormat, useLocale, useT } from "@/lib/i18n/client";
 import { INTL_TAG } from "@/lib/i18n/config";
@@ -67,7 +68,7 @@ export function AgentConnections() {
   const intlTag = INTL_TAG[useLocale()];
   const [grants, reloadGrants] = useLoad<{ grants: Grant[] }>("identity/me/oauth/grants");
   const [keys, reloadKeys] = useLoad<{ keys: Key[] }>("identity/me/api-keys");
-  const [activity, reloadActivity] = useLoad<{ calls: McpCall[] }>("identity/me/mcp/activity");
+  const [activity, reloadActivity] = useLoad<{ calls: McpCall[]; truncated?: boolean }>("identity/me/mcp/activity");
   const [error, setError] = useState(false);
 
   const revoke = async (name: string, path: string, reload: () => void) => {
@@ -191,6 +192,7 @@ export function AgentConnections() {
               ))}
             </ul>
           ) : null}
+          {activity.state === "ok" ? <CutNote cut={activity.data.calls.length > 20 || activity.data.truncated} count={Math.min(activity.data.calls.length, 20)} /> : null}
         </div>
       </PanelCard>
     </>

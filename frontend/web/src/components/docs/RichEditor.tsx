@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/core";
 import { useDirectory } from "@/lib/people";
+import { usePeopleSearch } from "@/lib/people-search";
 import { cx, menuItem, popover } from "@/lib/ui";
 import { Picker } from "@/components/ui/Picker";
 import { Toc, Toggle } from "./blocks";
@@ -215,11 +216,12 @@ export function RichEditor({
     };
   }, [editor, onEditor]);
 
+  const mentionable = usePeopleSearch(menu?.kind === "@" ? menu.q : "", { enabled: menu?.kind === "@" && !!menu.q });
   const items =
     menu?.kind === "/"
       ? COMMANDS.filter((c) => !menu.q || fold(t(c.label)).includes(fold(menu.q)) || c.key.includes(fold(menu.q)))
       : menu?.kind === "@"
-        ? [...dir.byId.values()].filter((p) => !menu.q || fold(p.displayName).includes(fold(menu.q))).slice(0, 8)
+        ? (menu.q ? mentionable.people : [...dir.byId.values()]).filter((p) => p.status !== "disabled").slice(0, 8)
         : [];
   const pick = (i: number) => {
     if (!editor || !menu) return;

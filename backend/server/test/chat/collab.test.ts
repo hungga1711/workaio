@@ -20,7 +20,10 @@ const pages: Record<string, { version: number; editors: string[] }> = { [DOC]: {
 let server: { url: string; close: () => Promise<void> };
 let rt: Realtime;
 const sockets: Socket[] = [];
-const pool = new pg.Pool({ connectionString: process.env.CHAT_DATABASE_URL ?? "postgres://workspace_chat:app_pw@localhost:5432/workaio_test", max: 2 });
+const pool = new pg.Pool({
+  connectionString: process.env.CHAT_DATABASE_URL ?? `postgres://workspace_chat:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+  max: 2,
+});
 const db = <R>(fn: (c: pg.PoolClient) => Promise<R>) => withTransaction(pool, fn);
 const stored = () => db(async (c) => (await c.query<{ u: Buffer }>("SELECT u FROM collab_updates WHERE doc_id = $1 ORDER BY seq", [DOC])).rows.map((r) => r.u));
 const draft = () =>

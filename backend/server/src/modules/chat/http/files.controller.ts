@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, Req } from "@nestjs/common";
-import { parse, requirePrincipal } from "@workaio/service-kit";
+import { decodeTimeCursor, pageSize, parse, requirePrincipal } from "@workaio/service-kit";
 import { withTransaction } from "@workaio/shared";
 import type { Request } from "express";
 import { z } from "zod";
@@ -30,9 +30,11 @@ export class FilesController extends ChatControllerBase {
     return guard(() => withTransaction(this.pool, (c) => chatDownloadUrl(c, this.storage, p, id, inline === "1")));
   }
 
+  /** A channel's files, newest first. Paged: `limit` (default 100, at most 200) and `cursor` (the previous answer's `nextCursor`). */
   @Get("channels/:id/files")
-  async files(@Req() req: Request, @Param("id") id: string) {
+  async files(@Req() req: Request, @Param("id") id: string, @Query("limit") limit?: string, @Query("cursor") cursor?: string) {
     const p = requirePrincipal(req);
-    return guard(() => withTransaction(this.pool, async (c) => ({ files: await channelFiles(c, p, id) })));
+    const after = decodeTimeCursor(cursor);
+    return guard(() => withTransaction(this.pool, (c) => channelFiles(c, p, id, pageSize(limit, 100, 200), after)));
   }
 }

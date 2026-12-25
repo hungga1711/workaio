@@ -285,15 +285,17 @@ export class WebhooksController {
   @Get(":id/deliveries")
   async deliveries(@Req() req: Request, @Param("id") id: string) {
     this.guard(req);
-    return withTransaction(this.pool, async (c) => ({
-      deliveries: (
+    // The latest 50 deliveries; `truncated` says when the webhook has older ones.
+    return withTransaction(this.pool, async (c) => {
+      const rows = (
         await c.query(
           `SELECT id, event_type AS "eventType", status, attempts, response_status AS "responseStatus", error, created_at AS "createdAt", delivered_at AS "deliveredAt", next_attempt_at AS "nextAttemptAt"
-          FROM webhook_deliveries WHERE webhook_id = $1 ORDER BY created_at DESC LIMIT 50`,
+          FROM webhook_deliveries WHERE webhook_id = $1 ORDER BY created_at DESC LIMIT 51`,
           [id],
         )
-      ).rows,
-    }));
+      ).rows;
+      return { deliveries: rows.slice(0, 50), truncated: rows.length > 50 };
+    });
   }
 
   @Post(":id/deliveries/:deliveryId/redeliver")

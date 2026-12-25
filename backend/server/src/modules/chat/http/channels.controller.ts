@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from "@nestjs/common";
+import { assertAllowed, decodeKeyCursor, pageByKey, pageSize, parse, requirePrincipal } from "@workaio/service-kit";
 import { authorize, withTransaction } from "@workaio/shared";
 import type { Request } from "express";
+import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
   assertCanRead,
@@ -12,6 +13,7 @@ import {
   Forbidden,
   getChannel,
   Invalid,
+  lockChannel,
   memberIds,
   membership,
   NotFound,
@@ -23,6 +25,43 @@ import {
 import { ChatControllerBase } from "./base.controller.js";
 import { guard } from "./common.js";
 
+/** Rows of the first page of "channels to join" and "archived" that `GET channels` carries. */
+const BROWSE_PAGE = 100;
+
+interface BrowseRow {
+  id: string;
+  name: string;
+  displayName: string | null;
+  topic: string;
+  memberCount: number;
+  lastMessageAt: Date | null;
+}
+
+/**
+ * One page of the channels a person can still open without being in them: public ones to join, or archived ones
+ * (public, or private ones they were in). By lower-cased name (channels_name_uq gives that order), then id.
+ */
+async function browsePage(c: PoolClient, userId: string, archived: boolean, q: string | null, after: [string, string] | null, size: number) {
+  const scope = archived
+    ? `ch.archived AND ch.kind IN ('public', 'private') AND (ch.kind = 'public' OR EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = ch.id AND cm.user_id = $1))`
+    : `ch.kind = 'public' AND NOT ch.archived AND NOT EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = ch.id AND cm.user_id = $1)`;
+  const match = `($2::text IS NULL OR ch.name ILIKE $2 OR ch.display_name ILIKE $2 OR ch.topic ILIKE $2)`;
+  const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
+  const rows = (
+    await c.query<BrowseRow & { k: string }>(
+      `SELECT ch.id, ch.name, ch.display_name AS "displayName", ch.topic, ch.member_count AS "memberCount", ch.last_message_at AS "lastMessageAt", lower(ch.name) AS k
+         FROM channels ch WHERE ${scope} AND ${match}
+          AND ($3::text IS NULL OR (lower(ch.name), ch.id) > ($3, $4))
+        ORDER BY lower(ch.name), ch.id LIMIT $5`,
+      [userId, like, after?.[0] ?? null, after?.[1] ?? null, size + 1],
+    )
+  ).rows;
+  const total = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM channels ch WHERE ${scope} AND ${match}`, [userId, like])).rows[0]!.n;
+  // The key is Postgres's own lower(name): JavaScript lower-cases a few letters differently.
+  const page = pageByKey(rows, size, (r) => r.id);
+  return { ...page, total };
+}
+
 /** Channels and DMs: list, create, join, members, settings and per-person notification preferences. */
 @Controller()
 export class ChannelsController extends ChatControllerBase {
@@ -31,37 +70,53 @@ export class ChannelsController extends ChatControllerBase {
     const p = requirePrincipal(req);
     assertAllowed(p, "channel.read");
     return withTransaction(this.pool, async (c) => {
-      // Unread mentions are only counted where there is something unread at all: a person's channel list is mostly
-      // channels they are up to date with, and counting walks the channel's history from last_read_seq.
+      // Nothing here is counted per channel: unread is the distance between two sequence numbers, and mentions, the
+      // member count and the last message's time are kept on the rows this already joins (migration
+      // 003_channel_counters.sql keeps them by trigger). A DM's other person is the other half of its `dm_key`.
       const mine = await c.query(
         `SELECT ch.id, ch.kind, ch.name, ch.display_name AS "displayName", ch.topic, ch.last_seq::bigint AS "lastSeq", cm.last_read_seq::bigint AS "lastReadSeq",
-                (ch.last_seq - cm.last_read_seq)::int AS unread,
-                CASE WHEN ch.last_seq > cm.last_read_seq
-                     THEN (SELECT count(*)::int FROM messages m WHERE m.channel_id = ch.id AND m.seq > cm.last_read_seq AND m.mentions @> ARRAY[$1]::text[])
-                     ELSE 0 END AS mentions,
-                CASE WHEN ch.kind = 'dm' THEN (SELECT user_id FROM channel_members o WHERE o.channel_id = ch.id AND o.user_id <> $1 LIMIT 1) END AS "dmUserId",
+                (ch.last_seq - cm.last_read_seq)::int AS unread, cm.unread_mentions AS mentions,
+                CASE WHEN ch.kind <> 'dm' THEN NULL
+                     WHEN starts_with(ch.dm_key, $1::text || ':') THEN substr(ch.dm_key, length($1::text) + 2)
+                     WHEN right(ch.dm_key, length($1::text) + 1) = ':' || $1::text THEN left(ch.dm_key, -(length($1::text) + 1)) END AS "dmUserId",
                 cm.starred, (cm.muted OR coalesce(cm.muted_until > now(), false) OR coalesce(cm.notify, '') = 'none') AS muted, cm.notify, cm.muted_until AS "mutedUntil",
-                (SELECT count(*)::int FROM channel_members x WHERE x.channel_id = ch.id) AS "memberCount",
-                (SELECT m.created_at FROM messages m WHERE m.channel_id = ch.id AND m.thread_root_id IS NULL ORDER BY m.seq DESC LIMIT 1) AS "lastMessageAt"
+                ch.member_count AS "memberCount", ch.last_message_at AS "lastMessageAt"
            FROM channel_members cm JOIN channels ch ON ch.id = cm.channel_id
           WHERE cm.user_id = $1 AND NOT ch.archived ORDER BY ch.kind, ch.name NULLS LAST`,
         [p.id],
       );
-      const browse = await c.query(
-        `SELECT id, name, display_name AS "displayName", topic, (SELECT count(*)::int FROM channel_members x WHERE x.channel_id = ch.id) AS "memberCount",
-                (SELECT m.created_at FROM messages m WHERE m.channel_id = ch.id AND m.thread_root_id IS NULL ORDER BY m.seq DESC LIMIT 1) AS "lastMessageAt"
-           FROM channels ch WHERE kind = 'public' AND NOT archived
-            AND NOT EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = ch.id AND cm.user_id = $1) ORDER BY name LIMIT 200`,
-        [p.id],
-      );
-      // Archived channels the person was in (or public ones), so they can still be found and restored.
-      const archived = await c.query(
-        `SELECT id, name, display_name AS "displayName", topic FROM channels ch WHERE archived AND kind IN ('public', 'private')
-            AND (kind = 'public' OR EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = ch.id AND cm.user_id = $1)) ORDER BY name LIMIT 200`,
-        [p.id],
-      );
-      return { channels: mine.rows.map((r) => ({ ...r, lastSeq: Number(r.lastSeq), lastReadSeq: Number(r.lastReadSeq) })), browsable: browse.rows, archived: archived.rows };
+      // Channels to join and archived ones come a page at a time: the first page here, the rest (and a search over
+      // all of them) from `GET channels/browse`.
+      const [browse, archived] = [await browsePage(c, p.id, false, null, null, BROWSE_PAGE), await browsePage(c, p.id, true, null, null, BROWSE_PAGE)];
+      return {
+        channels: mine.rows.map((r) => ({ ...r, lastSeq: Number(r.lastSeq), lastReadSeq: Number(r.lastReadSeq) })),
+        browsable: browse.items,
+        browsableNextCursor: browse.nextCursor,
+        browsableTotal: browse.total,
+        archived: archived.items,
+        archivedNextCursor: archived.nextCursor,
+        archivedTotal: archived.total,
+      };
     });
+  }
+
+  /**
+   * Public channels the caller is not in (`archived=1`: archived channels they were in, or public ones), by name.
+   * Paged: `limit` (default 100, at most 200) and `cursor` (the previous answer's `nextCursor`, null on the last
+   * page); `q` narrows by name or topic over every channel, not only the page on screen. `total` counts them all.
+   */
+  @Get("channels/browse")
+  async browse(@Req() req: Request, @Query("archived") archived?: string, @Query("q") q?: string, @Query("limit") limit?: string, @Query("cursor") cursor?: string) {
+    const p = requirePrincipal(req);
+    assertAllowed(p, "channel.read");
+    const after = cursor ? decodeKeyCursor(cursor, 2) : null;
+    if (after && (typeof after[0] !== "string" || typeof after[1] !== "string")) throw new Invalid("bad cursor");
+    return guard(() =>
+      withTransaction(this.pool, async (c) => {
+        const page = await browsePage(c, p.id, archived === "1", q?.trim().slice(0, 80) || null, after as [string, string] | null, pageSize(limit, BROWSE_PAGE, 200));
+        return { channels: page.items, nextCursor: page.nextCursor, total: page.total };
+      }),
+    );
   }
 
   @Post("channels")
@@ -123,7 +178,10 @@ export class ChannelsController extends ChatControllerBase {
       withTransaction(this.pool, async (c) => {
         const ch = await getChannel(c, id);
         if (ch.kind !== "public") throw new NotFound("channel not found");
-        await c.query("INSERT INTO channel_members (channel_id, user_id, last_read_seq) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [id, p.id, ch.last_seq]);
+        // Locked before its last_seq is read: a message posted in between would otherwise count as unread at once.
+        await lockChannel(c, id);
+        const at = (await getChannel(c, id)).last_seq;
+        await c.query("INSERT INTO channel_members (channel_id, user_id, last_read_seq) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [id, p.id, at]);
         await emit(c, "chat.channel.member_added.v1", "chat.channel", id, { channelId: id, userIds: [p.id] });
       }),
     );
@@ -143,6 +201,7 @@ export class ChannelsController extends ChatControllerBase {
         const m = await membership(c, id, p.id);
         if (m?.role !== "admin" && !authorize(p, "channel.manage").allowed) throw new Forbidden("channel admin required");
         await assertKnownMembers(c, b.userIds);
+        await lockChannel(c, id);
         for (const u of b.userIds) {
           await c.query("INSERT INTO channel_members (channel_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [id, u]);
         }
@@ -227,6 +286,7 @@ export class ChannelsController extends ChatControllerBase {
         if (ch.kind === "dm") throw new Invalid("cannot leave a DM");
         const m = await membership(c, id, p.id);
         if (userId !== p.id && m?.role !== "admin" && !authorize(p, "channel.manage").allowed) throw new Forbidden("channel admin required");
+        await lockChannel(c, id);
         await c.query("DELETE FROM channel_members WHERE channel_id = $1 AND user_id = $2", [id, userId]);
         await emit(c, "chat.channel.member_removed.v1", "chat.channel", id, { channelId: id, userId });
       }),

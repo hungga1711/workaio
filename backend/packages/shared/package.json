@@ -24,7 +24,6 @@
     "ulid": "2.4.0"
   },
   "devDependencies": {
-    "@types/pg": "8.23.1",
-    "@workaio/tsconfig": "workspace:*"
+    "@types/pg": "8.23.1"
   }
 }

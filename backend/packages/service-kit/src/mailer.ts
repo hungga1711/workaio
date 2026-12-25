@@ -163,9 +163,9 @@ export async function readOutbox(to: string, dir = process.env.MAIL_OUTBOX_DIR):
 }
 
 /** Plain, accessible email layout in the product's "Graphite" look (DESIGN.md), in the reader's language. */
-export function emailLayout(title: string, body: string, action?: { label: string; url: string }, lang: "vi" | "en" | "zh" | "es" = "vi"): { html: string; text: string } {
+export function emailLayout(title: string, body: string, action?: { label: string; url: string }, lang: "vi" | "en" = "vi"): { html: string; text: string } {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-  const orOpen = { vi: "Hoặc mở:", en: "Or open:", zh: "或打开:", es: "O abre:" }[lang];
+  const orOpen = { vi: "Hoặc mở:", en: "Or open:" }[lang];
   // Email clients drop inline SVG, so the mark comes from the web app's PNG icon.
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
   const html = `<!doctype html><html lang="${lang}"><body style="margin:0;background:#fafafa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0a0a0a">

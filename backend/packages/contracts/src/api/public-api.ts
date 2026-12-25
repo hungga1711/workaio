@@ -464,9 +464,20 @@ export const PUBLIC_API: ApiOperation[] = [
     path: "/api/work/approvals",
     tag: "Approvals",
     summary: "Requests waiting for my decision, or the ones I sent",
-    description: "The newest 100. Without `role`: requests where the caller is the approver.",
-    query: z.object({ role: z.enum(["approver", "requester"]).optional() }),
-    response: z.object({ approvals: z.array(loose("id, code, title, details, requesterId, approverId, status, kind, amount, currency, fields, createdAt, decidedAt")) }),
+    description:
+      "A page at a time. Without `role`: requests where the caller is the approver. `status=pending` lists the longest-waiting first, `status=decided` the latest decision first; without it, the newest first. The first page also carries `total` and, for pending requests, `amounts` per currency.",
+    query: z.object({
+      role: z.enum(["approver", "requester"]).optional(),
+      status: z.enum(["pending", "decided"]).optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(100),
+      cursor: z.string().max(400).optional().describe("nextCursor of the previous page"),
+    }),
+    response: z.object({
+      approvals: z.array(loose("id, code, title, details, requesterId, approverId, status, kind, amount, currency, fields, createdAt, decidedAt")),
+      nextCursor: z.string().nullable(),
+      total: z.number().int().optional(),
+      amounts: z.array(z.object({ currency: z.string(), total: z.number() })).optional(),
+    }),
   },
   {
     operationId: "getApproval",
@@ -500,6 +511,27 @@ export const PUBLIC_API: ApiOperation[] = [
     params: idParam,
     body: approvalDecisionBody,
     response: z.null(),
+  },
+  {
+    operationId: "decideApprovals",
+    method: "POST",
+    path: "/api/work/approvals/decisions",
+    tag: "Approvals",
+    summary: "Approve or reject several requests at once",
+    description:
+      "Each id is decided on its own, by the same rules as deciding one; the answer says what happened to each. A request already decided the same way answers `ok` with `already`.",
+    body: approvalDecisionBody.extend({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) }),
+    response: z.object({
+      results: z.array(
+        z.object({
+          id: z.string(),
+          ok: z.boolean(),
+          already: z.boolean().optional(),
+          error: z.enum(["not_found", "forbidden", "already_decided"]).optional(),
+          status: z.string().optional(),
+        }),
+      ),
+    }),
   },
 
   // ---------- calendar and meetings ----------
@@ -554,8 +586,16 @@ export const PUBLIC_API: ApiOperation[] = [
     path: "/api/work/meetings",
     tag: "Calendar",
     summary: "My meetings, upcoming or past, with whether they have notes",
-    query: z.object({ when: z.enum(["upcoming", "past"]).optional() }),
-    response: z.object({ meetings: z.array(loose("id, code, title, startsAt, endsAt, organizerId, location, response, attendeeIds, hasAgenda, hasNotes, actionItems")) }),
+    description: "Upcoming: soonest first. Past: latest first. A page at a time.",
+    query: z.object({
+      when: z.enum(["upcoming", "past"]).optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(100),
+      cursor: z.string().max(400).optional().describe("nextCursor of the previous page"),
+    }),
+    response: z.object({
+      meetings: z.array(loose("id, code, title, startsAt, endsAt, organizerId, location, response, attendeeIds, hasAgenda, hasNotes, actionItems")),
+      nextCursor: z.string().nullable(),
+    }),
   },
   {
     operationId: "getMeeting",

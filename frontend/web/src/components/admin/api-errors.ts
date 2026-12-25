@@ -13,8 +13,20 @@ export function adminErrorText(tx: T, e: unknown, fallback: string): string {
       return tx("admin.apiErrors.owner_cannot_be_disabled");
     case "member_invited":
       return tx("admin.apiErrors.member_invited");
+    case "member_erased":
+      return tx("admin.apiErrors.member_erased");
+    case "member_not_disabled":
+      return tx("admin.apiErrors.member_not_disabled");
+    case "handover_required":
+      return tx("admin.apiErrors.handover_required");
+    case "confirmation_mismatch":
+      return tx("admin.apiErrors.confirmation_mismatch");
+    case "owner_cannot_be_erased":
+      return tx("admin.apiErrors.owner_cannot_be_erased");
     case "role_not_allowed":
       return tx("admin.apiErrors.role_not_allowed");
+    case "recipient_inactive":
+      return tx("admin.apiErrors.recipient_inactive");
     case "module_off":
       return tx("admin.apiErrors.module_off");
   }

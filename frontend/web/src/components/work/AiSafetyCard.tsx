@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
+import { safetyOriginLabel } from "@/lib/ai-labels";
 import { cx } from "@/lib/ui";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Segmented } from "@/components/ui/Segmented";
@@ -18,17 +19,19 @@ interface Safety {
   total: Counts;
   people: (Counts & { userId: string; name: string; department: string | null })[];
   departments: (Counts & { department: string | null })[];
+  /** Where it happened: a feature of the company's AI, the browser extension, the AI on a computer. */
+  origins?: (Counts & { origin: string })[];
 }
 
 /**
- * Công việc › AI › the safety net at work: how many sends the extension warned about, redacted or blocked in the
- * window, per department and person. Counts only (the text never reaches workspace). Loaded on its own so the
+ * Công việc › AI › the safety net at work: how many sends (to the company's AI or to an AI chat site) were warned
+ * about, redacted or blocked in the window, per department, person and place. Counts only (the text never reaches workspace). Loaded on its own so the
  * page does not wait for it; hidden when nothing happened.
  */
 export function AiSafetyCard({ days }: { days: number }) {
   const t = useT();
   const [s, setS] = useState<Safety | null>(null);
-  const [view, setView] = useState<"dept" | "person">("dept");
+  const [view, setView] = useState<"dept" | "person" | "origin">("dept");
   useEffect(() => {
     let live = true;
     api<Safety>(`ai/oversight/safety?days=${days}`)
@@ -75,6 +78,7 @@ export function AiSafetyCard({ days }: { days: number }) {
           options={[
             { value: "dept", label: t("aiSafety.card.byDept") },
             { value: "person", label: t("aiSafety.card.byPerson") },
+            { value: "origin", label: t("aiSafety.card.byOrigin") },
           ]}
         />
         <InfoTip text={t("aiSafety.card.lead")} label={t("aiSafety.card.title")} align="right" />
@@ -87,6 +91,16 @@ export function AiSafetyCard({ days }: { days: number }) {
             <li key={d.department ?? ""} className={cx(cols, "py-1.5 text-sm")}>
               <span className="truncate">{d.department ?? t("follow.deptNone")}</span>
               {cells(d)}
+            </li>
+          ))}
+        </ul>
+      ) : view === "origin" ? (
+        <ul className="divide-hairline m-0 grid list-none divide-y p-0" aria-label={t("aiSafety.card.byOrigin")}>
+          {head(t("aiSafety.card.byOrigin"))}
+          {(s.origins ?? []).map((o) => (
+            <li key={o.origin} className={cx(cols, "py-1.5 text-sm")}>
+              <span className="truncate">{safetyOriginLabel(t, o.origin)}</span>
+              {cells(o)}
             </li>
           ))}
         </ul>

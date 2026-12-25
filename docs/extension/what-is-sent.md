@@ -15,6 +15,28 @@ the policy templates: [docs/ai-insights.md](../ai-insights.md).
   perplexity.ai, chat.deepseek.com, grok.com, meta.ai, poe.com, chat.qwen.ai, kimi.com (kimi.ai, kimi.moonshot.cn),
   doubao.com, you.com, huggingface.co/chat, chat.z.ai, duck.ai. On every other site the extension has no content
   script and reads nothing.
+- **Grok inside X (`x.com/i/grok`) only if the person turns it on.** It is off after install and x.com is not among
+  the sites above. Ticking "Also record Grok inside X" on the options page makes the browser ask for x.com (a browser
+  grants a whole host, never one path, so the prompt names x.com). With that granted:
+  - the content script is registered for `https://x.com/i/grok*` only, so a page loaded anywhere else on X never
+    gets it;
+  - X moves between its pages without reloading, so the script checks the address again at every key press, click
+    and send, and when the page is not `/i/grok` it reads nothing, shows no notice and sends nothing. It wakes up
+    again if the person comes back to Grok;
+  - on the Grok page itself, the message drawer, the post box and search are never treated as the composer;
+  - the background worker is told by the browser when an x.com tab changes address. It uses that for one thing: to
+    load the script when a tab that started elsewhere on X arrives at `/i/grok`. The address is not stored or sent.
+
+  Grok inside X is **best effort**: X needs a sign-in, so the extension's knowledge of that page was never checked
+  against the live site, and X changes it without notice. When the extension cannot find the message box, or a
+  message leaves without passing through it, the notice on the page turns orange and says so instead of claiming the
+  page is recorded and checked; a message with sensitive data is checked at any button next to the message box, and
+  one that still gets out is reported to the company as sent with a warning. To report a break, tell your Workaio
+  admin or open an issue at <https://github.com/hungga1711/workaio/issues> (browser, extension version, what the
+  notice says; no prompt text). Details: [the extension's README](../../frontend/browser-extension/README.md#best-effort-and-what-happens-when-x-changes-its-page).
+
+  Unticking the box (or *Disconnect*) gives the x.com permission back and unregisters the script; open Grok pages
+  stop at once. The same happens if the permission is removed in the browser's own extension settings.
 - **Only after the person connects it.** Until a connection code from workspace › Me › My AI is pasted into the
   extension, nothing is queued or sent. The code is `<company server URL>#aim_…`; it is stored in the browser's
   extension storage and nowhere else.
@@ -37,7 +59,7 @@ The project maintainers run no server and receive nothing.
 ```jsonc
 {
   "url": "https://chatgpt.com/c/abc123",          // the page address without the #fragment
-  "conversation": "/c/abc123",                     // the page path; one conversation per page id
+  "conversation": "/c/abc123",                     // the page path; one conversation per page id (Grok inside X: "/i/grok?conversation=<id>")
   "prompt": "Draft a reply to the customer about…", // the text as it was actually sent, at most 20 000 characters
   "response": null,                                // the answer, only if the company policy keeps answers (see below)
   "model": "",                                     // always empty today
@@ -102,6 +124,8 @@ means the code was revoked or the server changed, and the extension marks itself
 
 - Page content other than the prompt the person sent: other messages, the sidebar, documents, images, files.
 - Keystrokes, drafts that were not sent, clipboard contents, time on page, idle time, screenshots.
+- Anything from X outside `/i/grok`: posts, the timeline, messages, profiles, search, and the address of any X page
+  other than the Grok conversation a prompt was sent in.
 - Anything from other tabs or other sites. The optional task hint reads one value (`workspace.lastTaskSeen`) from
   the company's own workspace page and only after the person granted that origin on the options page.
 - The parts removed by redaction, or any text at all from a warned or blocked prompt.
@@ -115,7 +139,7 @@ means the code was revoked or the server changed, and the extension marks itself
   the topic and a one-line summary written by AI. Nobody but the person can read their prompts.
 - Retention is set by the company (default 180 days); older records are pruned hourly on the server.
 - **Disconnect**: open the extension and press *Disconnect*. That removes the server address, the code, the queue,
-  the policy and the task hint from the browser; the pill on AI pages then says it is not connected. Creating a new
+  the policy, the task hint and the Grok-inside-X option (with the x.com permission) from the browser; the pill on AI pages then says it is not connected. Creating a new
   code in Me › My AI revokes the old one. Removing the extension from the browser removes its storage with it.
 
 Privacy policy for the store listing: [privacy-policy.md](privacy-policy.md).
@@ -126,6 +150,11 @@ Privacy policy for the store listing: [privacy-policy.md](privacy-policy.md).
 
 - **Chỉ chạy** trên các trang chat AI liệt kê trong `manifest.json` (ChatGPT, Claude, Gemini, Copilot, Perplexity,
   DeepSeek, Grok, Meta AI, Poe, Qwen, Kimi, Doubao, You.com, HuggingChat, Z.ai, Duck.ai). Trang khác không có script nào của tiện ích.
+- **Grok trong X (`x.com/i/grok`) chỉ khi bạn tự bật** ở trang tuỳ chọn của tiện ích; mặc định tắt. Trình duyệt sẽ hỏi
+  quyền với x.com (trình duyệt cấp quyền theo cả trang web, không theo từng trang con). Script chỉ được đăng ký cho
+  `x.com/i/grok`; X chuyển trang không tải lại nên script kiểm tra địa chỉ ở mỗi lần gõ phím, bấm và gửi, và ngoài
+  `/i/grok` thì không đọc, không hiện thông báo, không gửi gì (bảng tin, bài đăng, tin nhắn, hồ sơ đều không bị đụng
+  tới). Bỏ chọn hoặc *Ngắt kết nối* là trả lại quyền và gỡ script.
 - **Chỉ sau khi bạn tự kết nối** bằng mã lấy ở workspace › AI › Kết nối, và **chỉ lúc bạn bấm gửi**. Gõ, sửa, dán
   mà chưa gửi thì không ghi. Trang nào đang ghi đều có thông báo ở góc dưới bên phải.
 - **Chỉ gửi về một nơi**: máy chủ workspace của công ty trong mã kết nối. Người làm dự án không nhận gì.

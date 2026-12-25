@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
+import { sensitiveBlocked, type SafetyNotice } from "@/lib/ai-spend";
 import { api } from "@/lib/client";
 import { useFormat, useT } from "@/lib/i18n/client";
 import { dueOn, splitDue } from "@/components/work/taskChatText";
 import { useDirectory } from "@/lib/people";
 import { taskHref } from "@/lib/links";
 import { btn, btnPrimary, btnSm, cx, input, textarea } from "@/lib/ui";
+import { useWorkWeek } from "@/lib/work-week-context";
 import { Picker } from "@/components/ui/Picker";
 import { AssigneeSelect } from "@/components/work/TaskFields";
 import { CheckIcon, PlayIcon, SparkleIcon } from "@/components/app/icons";
@@ -36,6 +39,14 @@ export function TaskProposal({ text, source, onDone }: { text: string; source?: 
   const dir = useDirectory();
   const [p, setP] = useState<Proposal | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The company's safety net refused the request (sensitive data): said in place of the generic failure. */
+  const [refused, setRefused] = useState<unknown>(null);
+  const [safety, setSafety] = useState<SafetyNotice | null>(null);
+  const safetyNotice = useSafetyNotice();
+  // Parts the safety net hid from the AI (or a warning): said once, when the proposal arrives.
+  useEffect(() => {
+    if (safety) safetyNotice({ safety });
+  }, [safety, safetyNotice]);
   const [assignee, setAssignee] = useState<string | null>(dir.me);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ id: string; code: string; ran: boolean } | null>(null);
@@ -43,26 +54,32 @@ export function TaskProposal({ text, source, onDone }: { text: string; source?: 
   // "… by Friday" in the proposed title becomes the due date (as the task's Ask AI subtasks do).
   const [dueAt, setDueAt] = useState<string | null>(null);
   const { longDate } = useFormat();
+  const week = useWorkWeek();
   useEffect(() => {
     let live = true;
     api<Proposal>("ai/tasks/propose", { method: "POST", body: { text } })
       .then((x) => {
         if (!live) return;
-        const d = splitDue(x.title, new Date(), undefined, text);
+        const d = splitDue(x.title, new Date(), undefined, text, week);
         setDueAt((x.dueDate ? dueOn(x.dueDate) : null) ?? d.dueAt);
         if (x.assigneeId) setAssignee(x.assigneeId);
         setP({ ...x, title: d.title });
+        setSafety((x as { safety?: SafetyNotice }).safety ?? null);
       })
-      .catch(() => live && setFailed(true));
+      .catch((e: unknown) => {
+        if (!live) return;
+        setRefused(e);
+        setFailed(true);
+      });
     return () => {
       live = false;
     };
-  }, [text]);
+  }, [text, week]);
 
   if (failed)
     return (
       <div role="alert" className="bg-block-wash text-block rounded-xl px-4 py-3 text-sm">
-        {t("workflows.propose.failed")}
+        {sensitiveBlocked(t, refused) ?? t("workflows.propose.failed")}
       </div>
     );
   if (!p)

@@ -1,7 +1,8 @@
 "use client";
 
-import { aiProblem, budgetMessage } from "@/lib/ai-spend";
-import { useEffect, useRef, useState } from "react";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
+import { aiProblem, budgetMessage, sensitiveBlocked } from "@/lib/ai-spend";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/client";
 import { useAiEnabled } from "@/lib/ai-context";
@@ -13,11 +14,26 @@ import { useDirectory } from "@/lib/people";
 import { btn, btnGhost, btnSm, cx, skeleton } from "@/lib/ui";
 import { CheckIcon, CloseIcon, CopyIcon, FlagIcon, CheckCircleIcon, LinkIcon, PencilIcon, PinIcon, SparkleIcon, TrashIcon } from "@/components/app/icons";
 import { Drawer, drawerTool } from "@/components/ui/Drawer";
+import { MoreRows } from "@/components/ui/MoreRows";
+import type { MoreState } from "@/components/ui/usePaged";
 import type { Message } from "./Conversation";
 import { uploadChatFile, type Attachment } from "./attachments";
 import { AiTurnView, answered, askMention, decideMention, rid, type AiTurn } from "./AiTurn";
 import { Composer } from "./Composer";
 import { ThreadLinks, type ThreadLink } from "./ThreadLinks";
+
+/** Replies shown when a thread opens, and fetched by each "Show earlier replies". */
+const REPLY_PAGE = 50;
+type ThreadPage = { root: Message; replies: Message[]; links?: ThreadLink[]; nextCursor?: string | null };
+
+/** The nearest ancestor that scrolls (the drawer's body, or the docked pane). */
+function scroller(el: HTMLElement | null): HTMLElement | null {
+  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === "auto" || o === "scroll") return p;
+  }
+  return null;
+}
 
 interface Proposals {
   summary: string;
@@ -61,7 +77,8 @@ export function ThreadPanel({
   const names = dir.names;
   const [root, setRoot] = useState<Message | null>(null);
   const [replies, setReplies] = useState<Message[]>([]);
-  const [ai, setAi] = useState<{ state: "idle" | "loading" | "error" | "quota" | "ready"; data?: Proposals }>({ state: "idle" });
+  const safetyNotice = useSafetyNotice();
+  const [ai, setAi] = useState<{ state: "idle" | "loading" | "error" | "quota" | "blocked" | "ready"; data?: Proposals; why?: string }>({ state: "idle" });
   // The summary appears below the replies; bring it into view when it starts and when it is ready.
   const aiRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -72,21 +89,69 @@ export function ThreadPanel({
 
   const aiOn = useAiEnabled();
   const [links, setLinks] = useState<ThreadLink[]>([]);
+  // A thread opens on its newest replies; the ones before them come a page at a time, on request.
+  const [earlier, setEarlier] = useState<string | null>(null);
+  const [moreState, setMoreState] = useState<MoreState>("idle");
+  const opened = useRef(rootId);
+  opened.current = rootId;
   const load = () =>
-    api<{ root: Message; replies: Message[]; links?: ThreadLink[] }>(`chat/messages/${rootId}/thread`)
+    api<ThreadPage>(`chat/messages/${rootId}/thread?latest=1&limit=${REPLY_PAGE}`)
       .then((t) => {
+        shown.current = new Set(t.replies.flatMap((r) => (r.clientMsgId ? [r.id, `c:${r.clientMsgId}`] : [r.id])));
         setRoot(t.root);
         setReplies(t.replies);
         setLinks(t.links ?? []);
+        setEarlier(t.nextCursor ?? null);
+        setMoreState("idle");
       })
       .catch(() => setError(t("chat.thread.loadError")));
   useEffect(() => {
     void load();
   }, [rootId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Rows added above must not push what is being read down: the view keeps its distance from the bottom.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const hold = useRef<{ el: HTMLElement; fromBottom: number; focus: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const h = hold.current;
+    if (!h) return;
+    hold.current = null;
+    h.el.scrollTop = h.el.scrollHeight - h.fromBottom;
+    // The last earlier page takes the button away: whoever pressed it lands on the replies, not on nothing.
+    if (h.focus) listRef.current?.focus({ preventScroll: true });
+  }, [replies]);
+  const loadEarlier = () => {
+    if (!earlier || moreState === "loading") return;
+    setMoreState("loading");
+    api<ThreadPage>(`chat/messages/${rootId}/thread?limit=${REPLY_PAGE}&cursor=${encodeURIComponent(earlier)}`).then(
+      (page) => {
+        if (opened.current !== rootId) return;
+        const el = scroller(listRef.current);
+        const onButton = !!document.activeElement?.closest("[data-more-rows]");
+        if (el) hold.current = { el, fromBottom: el.scrollHeight - el.scrollTop, focus: onButton && !page.nextCursor };
+        setReplies((have) => {
+          const ids = new Set(have.map((x) => x.id));
+          return [...page.replies.filter((r) => !ids.has(r.id)), ...have];
+        });
+        setEarlier(page.nextCursor ?? null);
+        setMoreState("idle");
+      },
+      () => opened.current === rootId && setMoreState("failed"),
+    );
+  };
+  /** A reply that was not on screen yet: after the others, and counted (the root's total came with the first read). */
+  const shown = useRef(new Set<string>());
+  const append = (m: Message) => {
+    // Checked here, not inside the state update: the same reply comes back from the POST and over the socket.
+    if (shown.current.has(m.id) || (m.clientMsgId && shown.current.has(`c:${m.clientMsgId}`))) return;
+    shown.current.add(m.id);
+    if (m.clientMsgId) shown.current.add(`c:${m.clientMsgId}`);
+    setReplies((r) => (r.some((x) => x.id === m.id) ? r : [...r, m]));
+    setRoot((x) => (x ? { ...x, replyCount: x.replyCount + 1 } : x));
+  };
   // Live replies from others arrive through the conversation's socket; dedupe by id / clientMsgId.
   useEffect(() => {
     if (!incoming || incoming.threadRootId !== rootId) return;
-    setReplies((r) => (r.some((x) => x.id === incoming.id || (incoming.clientMsgId && x.clientMsgId === incoming.clientMsgId)) ? r : [...r, incoming]));
+    append(incoming);
   }, [incoming, rootId]);
   useEffect(() => {
     if (!previews) return;
@@ -130,7 +195,7 @@ export function ThreadPanel({
         method: "POST",
         body: { body, attachments: files.map((f) => f.fileId), threadRootId: rootId, clientMsgId: `t${Date.now()}${Math.random().toString(36).slice(2, 8)}` },
       });
-      setReplies((r) => (r.some((x) => x.id === m.id) ? r : [...r, m])); // realtime may have delivered it first
+      append(m); // realtime may have delivered it first
     } catch {
       setError(t("chat.thread.replyFailed"));
     }
@@ -145,9 +210,12 @@ export function ThreadPanel({
       /* ignore */
     }
     try {
-      setAi({ state: "ready", data: await api<Proposals>(`ai/threads/${rootId}/summarize`, { method: "POST" }) });
+      const data = await api<Proposals & { safety?: { action: "warn" | "redact"; kinds: string[] } }>(`ai/threads/${rootId}/summarize`, { method: "POST" });
+      setAi({ state: "ready", data });
+      safetyNotice(data);
     } catch (e) {
-      setAi({ state: budgetMessage(t, e) ? "quota" : "error" });
+      const why = sensitiveBlocked(t, e);
+      setAi(why ? { state: "blocked", why } : { state: budgetMessage(t, e) ? "quota" : "error" });
     }
   };
   useEffect(() => {
@@ -259,6 +327,7 @@ export function ThreadPanel({
             label={t("chat.thread.reply")}
             placeholder={t("chat.thread.replyPlaceholder")}
             draftKey={`t:${rootId}`}
+            searchPeople
             candidates={[
               ...dir.people.filter((p) => p.userId !== me).map((p) => ({ id: p.userId, name: p.displayName })),
               ...(aiOn ? [{ id: "ai", name: "AI", agent: true }] : []),
@@ -286,11 +355,16 @@ export function ThreadPanel({
         )}
         {replies.length > 0 ? (
           <div className="flex items-center gap-3 px-4 py-1">
-            <span className="text-ink-2 text-xs">{t("chat.thread.replies", { count: replies.length })}</span>
+            {/* With earlier replies still on the server, the count is the thread's, not what is loaded. */}
+            <span className="text-ink-2 text-xs">{t("chat.thread.replies", { count: earlier ? Math.max(root?.replyCount ?? 0, replies.length) : replies.length })}</span>
             <span className="bg-hairline h-px flex-1" />
           </div>
         ) : null}
-        {replies.map(msg)}
+        {/* Asked for, never fetched on scroll: the panel opens at these replies, and rows arriving above would move them. */}
+        <MoreRows hasMore={earlier !== null} state={moreState} onMore={loadEarlier} auto={false} label={t("chat.thread.showEarlier")} className="py-2" />
+        <div ref={listRef} tabIndex={-1} className="outline-none">
+          {replies.map(msg)}
+        </div>
         {aiTurns.length ? (
           <div ref={turnsRef} className="grid scroll-mb-4 gap-3 px-4 py-3">
             {aiTurns.map((x) => (
@@ -327,6 +401,7 @@ export function ThreadPanel({
                 {t("chat.thread.or")} <Link href="/app/work/tasks?new=task">{t("chat.thread.manualTask")}</Link>.
               </p>
             ) : null}
+            {ai.state === "blocked" ? <p>{ai.why}</p> : null}
             {ai.state === "quota" ? (
               <p>
                 {t("chat.thread.quota")} <Link href="/app/work/tasks?new=task">{t("chat.thread.manualTask")}</Link>.

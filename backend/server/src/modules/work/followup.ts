@@ -52,32 +52,42 @@ const brief = (t: TaskRow, now: number) => ({
 });
 export type TaskBrief = ReturnType<typeof brief>;
 
-/** Tasks I handed to others: open ones first (late, then quiet, then by due date), then recently done. */
+/** Rows of "what I handed to others": the most recently updated ones. */
+const DELEGATED_SHOWN = 300;
+/** Tasks read per person for "my team": their most recently updated ones. */
+const TEAM_TASKS_EACH = 200;
+
+/**
+ * Tasks I handed to others: open ones first (late, then quiet, then by due date), then recently done. The list is
+ * the DELEGATED_SHOWN most recently updated (`truncated` says when there are more); the summary's open, late, quiet,
+ * blocked and done figures are counted over all of them, whatever the list shows.
+ */
 export async function delegated(c: PoolClient, p: Principal) {
   const now = Date.now();
-  const rows = (
-    await c.query<TaskRow>(
-      `SELECT ${TASK_COLS} FROM tasks
-        WHERE owner_id = $1 AND assignee_id IS NOT NULL AND assignee_id <> $1
-          AND (status IN ('todo','in_progress','review') OR (status = 'done' AND completed_at > now() - interval '14 days'))
-        ORDER BY updated_at DESC LIMIT 300`,
-      [p.id],
-    )
-  ).rows;
-  const tasks = rows.map((t) => brief(t, now));
+  const scope = `owner_id = $1 AND assignee_id IS NOT NULL AND assignee_id <> $1
+          AND (status IN ('todo','in_progress','review') OR (status = 'done' AND completed_at > now() - interval '14 days'))`;
+  const loaded = (await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE ${scope} ORDER BY updated_at DESC LIMIT $2`, [p.id, DELEGATED_SHOWN + 1])).rows;
+  const truncated = loaded.length > DELEGATED_SHOWN;
+  const tasks = loaded.slice(0, DELEGATED_SHOWN).map((t) => brief(t, now));
   const rank = (t: TaskBrief) => (t.status === "done" ? 4 : t.overdue ? 0 : t.atRisk ? 1 : t.stale ? 2 : 3);
   tasks.sort((a, b) => rank(a) - rank(b) || (a.dueAt?.getTime() ?? Infinity) - (b.dueAt?.getTime() ?? Infinity));
   const open = tasks.filter((t) => t.status !== "done");
+  const all = (
+    await c.query<{ open: number; overdue: number; stale: number; blocked: number; done14: number }>(
+      `SELECT count(*) FILTER (WHERE status <> 'done')::int AS open,
+              count(*) FILTER (WHERE status <> 'done' AND due_at < now())::int AS overdue,
+              count(*) FILTER (WHERE status <> 'done' AND updated_at < now() - make_interval(days => $2))::int AS stale,
+              count(*) FILTER (WHERE status <> 'done' AND blocked_reason IS NOT NULL)::int AS blocked,
+              count(*) FILTER (WHERE status = 'done')::int AS done14
+         FROM tasks WHERE ${scope}`,
+      [p.id, STALE_DAYS],
+    )
+  ).rows[0]!;
   return {
-    summary: {
-      open: open.length,
-      overdue: open.filter((t) => t.overdue).length,
-      stale: open.filter((t) => t.stale).length,
-      blocked: open.filter((t) => t.blockedReason).length,
-      atRisk: open.filter((t) => t.atRisk).length,
-      done14: tasks.length - open.length,
-    },
+    // "At risk" is worked out row by row (atRisk), so it covers the rows listed.
+    summary: { ...all, atRisk: open.filter((t) => t.atRisk).length },
     tasks,
+    truncated,
   };
 }
 
@@ -88,10 +98,12 @@ export async function delegated(c: PoolClient, p: Principal) {
 export async function teamStatus(c: PoolClient, p: Principal, people: Person[]) {
   const now = Date.now();
   const ids = people.map((x) => x.userId).filter((id) => id !== p.id);
-  if (!ids.length) return { people: [], departments: [], totals: { open: 0, overdue: 0, atRisk: 0, stale: 0, blocked: 0, done7: 0, donePrev7: 0, overdueWeekAgo: 0 } };
-  // Up to 200 recent tasks per person (not 3,000 for the whole team): one busy person cannot push a colleague's work
-  // out of the window, and the total stays people × 200 whatever the workspace's size.
-  const rows = (
+  if (!ids.length)
+    return { people: [], truncated: false, departments: [], totals: { open: 0, overdue: 0, atRisk: 0, stale: 0, blocked: 0, done7: 0, donePrev7: 0, overdueWeekAgo: 0 } };
+  // Up to TEAM_TASKS_EACH recent tasks per person (not 3,000 for the whole team): one busy person cannot push a
+  // colleague's work out of the window, and the total stays people × that whatever the workspace's size. One row
+  // more is read per person, to say whose figures cover their latest tasks only (`truncated` on the person).
+  const loaded = (
     await c.query<TaskRow>(
       `SELECT t.* FROM unnest($1::text[]) AS u(user_id)
          CROSS JOIN LATERAL (
@@ -100,10 +112,18 @@ export async function teamStatus(c: PoolClient, p: Principal, people: Person[]) 
               AND (status IN ('todo','in_progress','review') OR (status = 'done' AND completed_at > now() - interval '28 days'))
               -- a report's own private to-dos stay private
               AND NOT (project_id IS NULL AND owner_id = assignee_id)
-            ORDER BY updated_at DESC LIMIT 200) t`,
-      [ids],
+            ORDER BY updated_at DESC LIMIT $2) t`,
+      [ids, TEAM_TASKS_EACH + 1],
     )
   ).rows;
+  const loadedOf = new Map<string, number>();
+  const cutPeople = new Set<string>();
+  const rows = loaded.filter((t) => {
+    const n = (loadedOf.get(t.assignee_id!) ?? 0) + 1;
+    loadedOf.set(t.assignee_id!, n);
+    if (n > TEAM_TASKS_EACH) cutPeople.add(t.assignee_id!);
+    return n <= TEAM_TASKS_EACH;
+  });
   // The latest progress note ("📍 Tiến độ …") on each open task: what the person said, not only the %.
   const openIds = rows.filter((t) => OPEN.includes(t.status)).map((t) => t.id);
   const notes = new Map<string, { text: string; at: Date }>();
@@ -151,6 +171,8 @@ export async function teamStatus(c: PoolClient, p: Principal, people: Person[]) 
       const last = tasks.reduce<Date | null>((m, t) => (!m || t.updatedAt > m ? t.updatedAt : m), null);
       return {
         ...x,
+        // Their figures cover their TEAM_TASKS_EACH most recently updated tasks only.
+        truncated: cutPeople.has(x.userId),
         open: open.length,
         inProgress: open.filter((t) => t.status === "in_progress" || t.status === "review").length,
         overdue: open.filter((t) => t.overdue).length,
@@ -188,6 +210,8 @@ export async function teamStatus(c: PoolClient, p: Principal, people: Person[]) 
   const sum = (k: "open" | "overdue" | "overdueWeekAgo" | "atRisk" | "stale" | "blocked" | "done7") => out.reduce((n, x) => n + x[k], 0);
   return {
     people: out,
+    // True when someone's figures (and so the totals) cover only their latest tasks.
+    truncated: cutPeople.size > 0,
     departments: departmentRollup(out),
     totals: {
       open: sum("open"),

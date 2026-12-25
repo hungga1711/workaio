@@ -26,8 +26,20 @@ Local projection of the platform workspace config (one row, `singleton` key).
 | `locale` | text | NULL | Workspace language (`vi`/`en`) for text written with no request behind it, e.g. the calendar feed (`workspaceLocale()`) |
 | `version` | integer | NOT NULL | Platform config version; older events ignored (`settings.ts`) |
 
+### `work_calendar`
+The company's working days of the week (one row, `singleton` key; no row means Monday to Friday), copied from the
+employee module's settings by `employee.settings.work_week_changed.v1` (`settings.ts`, `workspaceWorkWeek()`). A task or
+a meeting series that repeats on `weekdays` repeats on these days. Every count and check of working days goes through
+`backend/packages/shared/src/work-week.ts`.
+
+| Column | Type | Null / default | Meaning |
+|---|---|---|---|
+| `singleton` | boolean | PK, DEFAULT true, CHECK `singleton` | One row |
+| `work_week` | smallint[] | NOT NULL DEFAULT `{1,2,3,4,5}` | ISO weekdays, 1 = Monday … 7 = Sunday |
+| `changed_at` | timestamptz | NOT NULL DEFAULT now() | When the change was made; an older event arriving late is ignored |
+
 ### `code_counters`
-Transactional counters for human-readable codes (`nextCode`, `codes.ts`).
+Transactional counters for human-readable codes (`nextCode`, and `nextCodes` for an import's block of codes, `codes.ts`).
 `entity` text (`CodeEntity`: `task`, `project`, `document`, `employee`, `request`, `meeting`, `whiteboard`), `period`
 text (`''` or the year when the format has `{yyyy}`), `value` bigint. PK `(entity, period)`.
 
@@ -72,11 +84,10 @@ Kanban columns of a project.
 | `position` | integer | NOT NULL | Order |
 | `wip_limit` | integer | NULL, CHECK > 0 | |
 
-Each column stands for one status (`007_board_column_status.sql`, reversing the free lanes of `003`, which had
-dropped `status` and the sync). The trigger `tasks_column_sync` keeps them in step (see [`tasks`](#tasks)). A new
+Each column stands for one status (`007_board_column_status.sql`). The trigger `tasks_column_sync` keeps them in step (see [`tasks`](#tasks)). A new
 column without a status gets the one its name or position says (`columnStatusFor`, `projects.ts`); changing a
-column's status re-statuses its cards. `work_repair_column_drift()` (out `by_column`, `by_status`) repaired the
-free-lanes drift once (whichever of column move and status change came last wins) and can be rerun; it is tested in
+column's status re-statuses its cards. `work_repair_column_drift()` (out `by_column`, `by_status`) repairs a card whose
+column and status disagree (whichever of column move and status change came last wins) and can be rerun; it is tested in
 `backend/server/test/work/work.test.ts`. `work_column_for(project, status)` picks the leftmost column of a status
 (review falls back to in progress, cancelled to done, anything else to the first to-do column). Index
 `board_columns_project (project_id, position)`.
@@ -113,10 +124,10 @@ false. PK `(entity, key)`.
 | `version` | integer | NOT NULL DEFAULT 1 | |
 | `created_at`, `updated_at` | timestamptz | NOT NULL DEFAULT now() | |
 | `blocked_reason` | text | NULL | Blocker flag; cleared when the task is done or cancelled |
-| `recurrence` | text | NULL, CHECK `daily`/`weekdays`/`weekly`/`biweekly`/`monthly` | |
+| `recurrence` | text | NULL, CHECK `daily`/`weekdays`/`weekly`/`biweekly`/`monthly` | `weekdays`: the company's working days (`work_calendar`) |
 | `progress` | smallint | NULL, CHECK 0–100 | Check-in |
 | `eta_at`, `checkin_at` | timestamptz | NULL | Check-in |
-| `checkin_prompted_at` | timestamptz | NULL | Unused: the automatic check-in prompts were replaced by `project_updates` |
+| `checkin_prompted_at` | timestamptz | NULL | Unused: check-ins are `project_updates` |
 | `column_id` | text | NULL | Board column (no FK) |
 | `start_at` | timestamptz | NULL | Gantt start |
 | `workflow_id` | text | NULL | FK `→ agent_workflows` ON DELETE SET NULL (002): the workflow the task is handed to |
@@ -277,6 +288,9 @@ My Drive root), `owner_id`, `file_id` (→ `files.id` for kind `file`, no FK), `
 `content_type` DEFAULT '', `visibility` (DEFAULT `private`, CHECK `private`/`workspace`), `shared_with` text[],
 `editors` text[], `trashed_at`, `created_at`, `updated_at`. PK `id`. Indexes
 `drive_items_parent (parent_id, kind, name)`, `drive_items_owner (owner_id, updated_at DESC)`, `drive_items_kind_idx (kind)`.
+A folder and My Drive's top level are listed a page at a time (folders, then files, by name in Vietnamese order, then
+`id`) straight from `drive_items_folder_listing (parent_id, kind, name COLLATE "vi-x-icu", id) WHERE trashed_at IS NULL`
+and `drive_items_root_listing (owner_id, kind, name COLLATE "vi-x-icu", id) WHERE parent_id IS NULL AND trashed_at IS NULL`.
 
 `drive_stars`: `item_id`, `user_id`. PK `(item_id, user_id)`; no FK.
 
@@ -309,8 +323,7 @@ carry grants (migration `004_whiteboard_folders.sql`; `whiteboard-access.ts`, `w
 Saves merge per element (`mergeScenes`): the higher `version` wins, then the lower `versionNonce`; deletions arrive as
 `isDeleted: true` and merge the same way. Indexes: `whiteboards_updated_idx (updated_at DESC) WHERE archived_at IS NULL`,
 `whiteboards_project_idx (project_id) WHERE project_id IS NOT NULL`, `whiteboards_owner_idx (owner_id)`,
-`whiteboards_folder_idx (folder_id) WHERE folder_id IS NOT NULL`. The baseline's `visibility` column (and its checks)
-was dropped by 004 after being turned into grants (below).
+`whiteboards_folder_idx (folder_id) WHERE folder_id IS NOT NULL`. Who may open a board is in its grants (below).
 
 ### `whiteboard_folders`
 `id` PK, `name` (CHECK 1–120 chars), `parent_id` (FK self, no ON DELETE action, NULL at the top level; CHECK
@@ -336,6 +349,47 @@ Sticky notes turned into tasks. `whiteboard_id` (FK, cascade), `element_id` (the
 `tasks`, cascade: a deleted task drops its link), `created_by`, `created_at`. PK `(whiteboard_id, element_id)`; index
 `whiteboard_task_links_task_idx (task_id)`. The task's `source` is `{type: "whiteboard", whiteboardId, code, elementId}`.
 
+### `whiteboard_comments`
+Comments on a board (migrations `021_whiteboard_comments.sql`, `024_whiteboard_comment_edited.sql`;
+`whiteboard-comments.ts`), built like `doc_comments`:
+threads of one level, resolved to tidy up, `<@userId>` mentions. A thread's first comment carries a pin.
+
+| Column | Type | Null / default | Meaning |
+|---|---|---|---|
+| `id` | text | NOT NULL | PK (ULID) |
+| `whiteboard_id` | text | NOT NULL, FK `whiteboards` ON DELETE CASCADE | |
+| `parent_id` | text | NULL, FK self ON DELETE CASCADE | The thread's first comment; NULL for that comment itself |
+| `author_id` | text | NOT NULL | |
+| `body` | text | NOT NULL, CHECK 1–10,000 chars | |
+| `element_id` | text | NULL | The Excalidraw element the pin sits on; NULL for a point on the empty canvas |
+| `x`, `y` | double precision | NULL; CHECK set exactly when `parent_id` is NULL | The pin, in scene coordinates |
+| `dx`, `dy` | double precision | NOT NULL DEFAULT 0 | The pin's offset from its element's top-left corner |
+| `resolved_at`, `resolved_by` | timestamptz, text | NULL | Set on the thread's first comment |
+| `created_at` | timestamptz | NOT NULL DEFAULT now() | |
+| `edited_at` | timestamptz | NULL | When its author last changed the text ("edited" beside the comment) |
+
+Indexes: `whiteboard_comments_board_idx (whiteboard_id, created_at)`, `whiteboard_comments_parent_idx (parent_id) WHERE
+parent_id IS NOT NULL`. A pin on an element is drawn at the element's corner plus the offset, so it moves with the
+element; every save that changes the scene writes that point back to `x`, `y` (`followPins`), from the element's
+tombstone too, so a pin whose element is deleted stays where the element last was. Anyone who can open the board
+reads and writes comments; the thread's author and the board's editors resolve; a comment's author and the board's
+managers delete (a thread's first comment takes its replies with it); only a comment's author edits its text (`PATCH
+whiteboards/:ref/comments/:commentId`, which sets `edited_at`). A board holds at most 2,000 comments. Each new
+comment emits `work.whiteboard.commented.v1`; resolving, reopening, editing and deleting emit
+`work.whiteboard.comment_changed.v1` (an edit names the people its new text mentions for the first time, who are
+notified).
+
+### Images on a board
+A board's images are `files` rows with `attached_type = 'whiteboard'`; `scene.files` maps the editor's image id (the
+hash of the bytes, so the same picture has the same id on every board) to the file. `POST whiteboards/:ref/images
+{ids}` (`files.ts` `adoptBoardImages`) answers for elements pasted from another board: the board's own file when its
+scene already names the id, else a copy made inside the object store (≤ 10 MB, image types only) from the most
+recently changed board the caller can open whose scene names the id and whose file is attached to that same board;
+`missing` lists the rest, which the browser uploads from the bytes it holds. The id is not taken on trust: the server
+reads the copy's bytes back from the store and keeps it only when their SHA-1 is the id asked for (a scene is written
+by whoever edits its board, so a board could file other bytes under a picture's id). An image the editor shrank before
+storing it has the hash of its original as id, so it never verifies and is uploaded by the browser instead.
+
 ## Calendar and meetings aggregate
 
 ### `calendar_events`
@@ -355,7 +409,7 @@ Sticky notes turned into tasks. `whiteboard_id` (FK, cascade), `element_id` (the
 | `updated_at` | timestamptz | NOT NULL DEFAULT now() | |
 | `version` | integer | NOT NULL DEFAULT 1 | |
 | `series_id` | text | NULL | Recurring series |
-| `recurrence` | text | NULL, CHECK `daily`/`weekdays`/`weekly`/`biweekly`/`monthly` | |
+| `recurrence` | text | NULL, CHECK `daily`/`weekdays`/`weekly`/`biweekly`/`monthly` | `weekdays`: the company's working days (`work_calendar`) |
 
 Indexes `calendar_events_starts_idx (starts_at)`, `calendar_events_series (series_id, starts_at) WHERE series_id IS NOT
 NULL`. Occurrences of a series are stored as ordinary rows.
@@ -666,14 +720,13 @@ the file name, not the number.
   logical only.
 - Day boundaries (delegations still active, on-time and weekly outcomes, recurring tasks and events, the admin
   activity chart, schedule triggers) use `workspace_settings.timezone`.
+- An import (`POST projects/:id/import`, `importTasks` in `tasks.ts`) writes its tasks, their activity rows and their
+  `work.task.created.v1` events in batches of a few hundred rows inside one transaction, and takes its codes as one
+  block from `code_counters`; the rows are what creating the tasks one by one writes (order, ranks, codes, parents).
 
 ![Work schema: projects, tasks, goals, workflows](../diagrams/db-work.svg)
 
-<sub>[Open the full-size diagram](../diagrams/db-work.html)</sub>
-
 ![Work schema: documents, files, whiteboards, calendar, approvals](../diagrams/db-work-docs.svg)
-
-<sub>[Open the full-size diagram](../diagrams/db-work-docs.html)</sub>
 
 Core tables for the ER diagram:
 

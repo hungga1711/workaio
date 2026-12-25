@@ -19,7 +19,7 @@ pnpm build:packages
   - Styling is Tailwind CSS v4 with the design tokens in `frontend/web/src/styles/globals.css`.
   - Don't use raw hex values, new `.css` files or `style={{}}` for static styling.
 - **Text**
-  - Every user-facing string lives in `frontend/web/src/lib/i18n/messages/`. `en.ts` is the source catalog (its keys are the type); add a key there first, then to `vi.ts`, `zh.ts` and `es.ts`. A missing key falls back to English.
+  - Every user-facing string lives in `frontend/web/src/lib/i18n/messages/`. `en.ts` is the source catalog (its keys are the type); add a key there first, then to `vi.ts`. A missing key falls back to English.
   - Modules that send text, such as emails, follow the recipient's language.
 - **Modules**
   - Each module owns its folder and its schema (its Postgres role cannot read another's), and never imports another module's code (`pnpm lint` refuses it). Cross-module data goes through the module's HTTP API with the caller's principal (in memory, `ServiceClient`), or through events (transactional outbox → in-process delivery).

@@ -154,9 +154,10 @@ const READ: Tool[] = [
       const to = input.to ?? today;
       const who = input.person ? await person(ctx, input.person) : null;
       const q = `from=${from}&to=${to}${input.department ? `&department=${enc(input.department)}` : ""}${who ? `&userId=${enc(who.userId)}` : ""}`;
-      const r = await employee<{
+      interface Summary {
         scope: "company" | "team" | "self";
         workingDays: number;
+        nextCursor: string | null;
         people: {
           userId: string;
           displayName: string;
@@ -170,7 +171,14 @@ const READ: Tool[] = [
           absentDays: number;
           absentOn: string[];
         }[];
-      }>(ctx, "GET", `/attendance/summary?${q}`);
+      }
+      // Every page: the totals in the answer ("12 absences") are the company's, not the first 500 names'.
+      const r = await employee<Summary>(ctx, "GET", `/attendance/summary?${q}&limit=500`);
+      for (let next = r.nextCursor; next;) {
+        const more = await employee<Summary>(ctx, "GET", `/attendance/summary?${q}&limit=500&cursor=${enc(next)}`);
+        r.people.push(...more.people);
+        next = more.nextCursor;
+      }
       const E = en(ctx);
       if (!r.people.length) return { ok: true, content: E ? "No attendance you may see matches." : "Không có dữ liệu chấm công bạn được xem khớp với yêu cầu.", sources: [] };
       // Nobody checked in at all: the company does not keep attendance here (or not yet), so "absent every day" for

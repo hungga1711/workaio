@@ -18,6 +18,7 @@ import { useAskOutcome } from "@/components/workflows/AskHistory";
 import { Quoted, RunStatusChip, StepBar } from "@/components/workflows/bits";
 import { RunSteps } from "@/components/workflows/RunSteps";
 import { useApproverWait } from "@/components/workflows/run/approver";
+import { blockedKinds } from "@/components/workflows/run/helpers";
 import { RunLogButton } from "@/components/workflows/run/RunLogButton";
 import { ACTIVE, MAX_ASK_ROUNDS, type AskQuestion, type AskRound, type AskThread } from "@/components/workflows/types";
 import { useToast } from "@/components/ui/Toast";
@@ -669,7 +670,13 @@ export function AskConversation({ runId, initial }: { runId: string; initial: As
             aria-hidden="true"
             className={cx(
               "grid size-5 shrink-0 place-items-center rounded-full [&_svg]:size-3",
-              run.status === "done" ? "bg-ok-wash text-ok" : run.status === "failed" ? "bg-block-wash text-block" : "bg-hover text-ink-2",
+              run.status === "done"
+                ? "bg-ok-wash text-ok"
+                : run.status === "failed"
+                  ? run.blocked
+                    ? "bg-warn-wash text-warn"
+                    : "bg-block-wash text-block"
+                  : "bg-hover text-ink-2",
             )}
           >
             {run.status === "done" ? <CheckIcon /> : <StopIcon />}
@@ -677,14 +684,16 @@ export function AskConversation({ runId, initial }: { runId: string; initial: As
           {run.status === "done"
             ? t("workflows.ask.finished")
             : run.status === "failed"
-              ? t("workflows.ask.failedRun")
+              ? t(run.blocked ? "workflows.ask.blockedRun" : "workflows.ask.failedRun")
               : run.status === "paused"
                 ? t("workflows.status.paused")
                 : t("workflows.ask.cancelled")}
         </p>
         <p className="text-ink-2 m-0 mt-1 break-words">
           {run.status === "failed"
-            ? run.error || <Quoted text={t("workflows.ask.failedHint", { step: run.steps.find((s) => s.state === "failed")?.title ?? current?.title ?? "" })} />
+            ? run.blocked
+              ? t("workflows.run.fail.safetyHint", { kinds: blockedKinds(t, run.blocked.kinds) })
+              : run.error || <Quoted text={t("workflows.ask.failedHint", { step: run.steps.find((s) => s.state === "failed")?.title ?? current?.title ?? "" })} />
             : run.status === "done"
               ? t("workflows.ask.doneHint")
               : t("workflows.ask.closed")}
@@ -793,7 +802,7 @@ export function AskConversation({ runId, initial }: { runId: string; initial: As
             </p>
           </div>
           <span className="max-sm:hidden">
-            <RunStatusChip status={run.status} />
+            <RunStatusChip status={run.status} blocked={run.blocked} />
           </span>
           <RunLogButton taskId={task.id} runId={run.id} className="shrink-0" />
           <Link href={taskHref({ id: task.id, code: task.code })} className={cx(btn, btnSm, "shrink-0")}>

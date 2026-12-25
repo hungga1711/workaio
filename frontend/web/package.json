@@ -26,6 +26,7 @@
     "@dnd-kit/sortable": "10.0.0",
     "@excalidraw/excalidraw": "0.18.1",
     "@livekit/components-react": "2.9.25",
+    "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-virtual": "3.14.26",
     "@tiptap/core": "2.27.3",
     "@tiptap/extension-collaboration": "2.27.3",

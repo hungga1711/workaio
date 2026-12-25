@@ -1,5 +1,7 @@
 "use client";
 
+import { usePaged } from "@/components/ui/usePaged";
+import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -28,7 +30,12 @@ export interface McpConnections {
   }[];
   keys: { id: string; name: string; prefix: string; permissions: string[]; userId: string; userName: string | null; createdAt: string; lastUsedAt: string | null }[];
   canRevoke: boolean;
+  /** Both lists come a page at a time: the cursor of the next apps, and of the next keys (absent: all are here). */
+  nextCursor?: string | null;
+  keysNextCursor?: string | null;
 }
+type Grant = McpConnections["grants"][number];
+type Key = McpConnections["keys"][number];
 export interface McpActivity {
   days: number;
   totals: { calls: number; failed: number; people: number; apps: number };
@@ -247,8 +254,28 @@ function Connections({ c }: { c: McpConnections }) {
   const { ago } = useFormat();
   const router = useRouter();
   const [error, setError] = useState(false);
+  // Apps and keys are two paged lists shown as one, most recently used first: "more" brings the next page of each.
+  const grants = usePaged<Grant>({
+    initial: { items: c.grants, nextCursor: c.nextCursor ?? null },
+    fetchPage: async (cursor) => {
+      const r = await api<McpConnections>(`identity/oauth/grants?cursor=${encodeURIComponent(cursor)}`);
+      return { items: r.grants, nextCursor: r.nextCursor ?? null };
+    },
+    keyOf: (g) => g.id,
+    resetKey: c,
+  });
+  const keys = usePaged<Key>({
+    initial: { items: c.keys, nextCursor: c.keysNextCursor ?? null },
+    fetchPage: async (cursor) => {
+      const r = await api<McpConnections>(`identity/oauth/grants?keysCursor=${encodeURIComponent(cursor)}`);
+      return { items: r.keys, nextCursor: r.keysNextCursor ?? null };
+    },
+    keyOf: (k) => k.id,
+    resetKey: c,
+  });
+  const moreState = grants.state === "loading" || keys.state === "loading" ? "loading" : grants.state === "failed" || keys.state === "failed" ? "failed" : "idle";
   const rows = [
-    ...c.grants.map((g) => ({
+    ...grants.items.map((g) => ({
       id: g.id,
       kind: "oauth" as const,
       name: g.clientName,
@@ -257,7 +284,7 @@ function Connections({ c }: { c: McpConnections }) {
       lastUsedAt: g.lastUsedAt,
       path: `identity/oauth/grants/${g.id}`,
     })),
-    ...c.keys.map((k) => ({
+    ...keys.items.map((k) => ({
       id: k.id,
       kind: "key" as const,
       name: k.name,
@@ -312,6 +339,14 @@ function Connections({ c }: { c: McpConnections }) {
         ) : (
           <p className="text-ink-2 m-0 text-sm">{t("mcpServer.admin.connectionsEmpty")}</p>
         )}
+        <MoreRows
+          hasMore={grants.hasMore || keys.hasMore}
+          state={moreState}
+          onMore={() => {
+            grants.loadMore();
+            keys.loadMore();
+          }}
+        />
       </section>
     </>
   );

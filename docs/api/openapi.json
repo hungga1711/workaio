@@ -3994,7 +3994,7 @@
           "Approvals"
         ],
         "summary": "Requests waiting for my decision, or the ones I sent",
-        "description": "The newest 100. Without `role`: requests where the caller is the approver.",
+        "description": "A page at a time. Without `role`: requests where the caller is the approver. `status=pending` lists the longest-waiting first, `status=decided` the latest decision first; without it, the newest first. The first page also carries `total` and, for pending requests, `amounts` per currency.",
         "parameters": [
           {
             "name": "role",
@@ -4007,6 +4007,39 @@
                 "requester"
               ]
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "decided"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "description": "nextCursor of the previous page"
           }
         ],
         "responses": {
@@ -4025,10 +4058,39 @@
                         "additionalProperties": true,
                         "description": "id, code, title, details, requesterId, approverId, status, kind, amount, currency, fields, createdAt, decidedAt"
                       }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "amounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "total"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
-                    "approvals"
+                    "approvals",
+                    "nextCursor"
                   ],
                   "additionalProperties": false
                 }
@@ -4306,6 +4368,139 @@
         "responses": {
           "204": {
             "description": "Done, no body"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/work/approvals/decisions": {
+      "post": {
+        "operationId": "decideApprovals",
+        "tags": [
+          "Approvals"
+        ],
+        "summary": "Approve or reject several requests at once",
+        "description": "Each id is decided on its own, by the same rules as deciding one; the answer says what happened to each. A request already decided the same way answers `ok` with `already`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approved",
+                      "rejected"
+                    ]
+                  },
+                  "comment": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                },
+                "required": [
+                  "decision",
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "already": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string",
+                            "enum": [
+                              "not_found",
+                              "forbidden",
+                              "already_decided"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "ok"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/Error"
@@ -4715,6 +4910,7 @@
           "Calendar"
         ],
         "summary": "My meetings, upcoming or past, with whether they have notes",
+        "description": "Upcoming: soonest first. Past: latest first. A page at a time.",
         "parameters": [
           {
             "name": "when",
@@ -4727,6 +4923,27 @@
                 "past"
               ]
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "description": "nextCursor of the previous page"
           }
         ],
         "responses": {
@@ -4745,10 +4962,17 @@
                         "additionalProperties": true,
                         "description": "id, code, title, startsAt, endsAt, organizerId, location, response, attendeeIds, hasAgenda, hasNotes, actionItems"
                       }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
-                    "meetings"
+                    "meetings",
+                    "nextCursor"
                   ],
                   "additionalProperties": false
                 }

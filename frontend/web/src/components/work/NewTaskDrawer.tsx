@@ -18,7 +18,7 @@ import { useDirectory } from "@/lib/people";
 import { PropertyList, PropertyRow } from "@/components/ui/PropertyRow";
 import { at } from "./calTime";
 import { AssigneeSelect, CustomFieldInputs, LabelsInput, PrioritySelect } from "./TaskFields";
-import { REPEAT } from "./recurrence";
+import { useRepeatLabels } from "./recurrence";
 import { MarkdownToolbar, continueListOnEnter, markdownShortcut } from "@/components/ui/MarkdownToolbar";
 import type { FieldDef, Project } from "./types";
 import { taskHref } from "@/lib/links";
@@ -55,6 +55,7 @@ export function NewTaskDrawer({
   onClose: () => void;
 }) {
   const tx = useT();
+  const repeatLabels = useRepeatLabels();
   const router = useRouter();
   const dir = useDirectory();
   const toast = useToast();
@@ -323,7 +324,7 @@ export function NewTaskDrawer({
       requestAnimationFrame(() => descRef.current?.focus());
     },
   });
-  const repeatOptions = [{ value: "", label: tx("work.newtaskdrawer.khong_lap_lai") }, ...Object.entries(REPEAT(tx)).map(([k, v]) => ({ value: k, label: v }))];
+  const repeatOptions = [{ value: "", label: tx("work.newtaskdrawer.khong_lap_lai") }, ...Object.entries(repeatLabels).map(([k, v]) => ({ value: k, label: v }))];
 
   const titleInput = (
     <textarea

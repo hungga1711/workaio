@@ -240,7 +240,7 @@ const PROJECTS = [
         "medium",
         -10,
         {
-          desc: "Default locale is English; vi, zh and es catalogs complete with fallback to en for missing keys. First-run setup and the web shell respect the choice.",
+          desc: "Default locale is English; the Vietnamese catalog is complete, with fallback to English for missing keys. First-run setup and the web shell respect the choice.",
         },
       ],
       [
@@ -368,13 +368,13 @@ const PROJECTS = [
         },
       ],
       [
-        "README in vi, zh and es",
+        "README in Vietnamese",
         "done",
         "phong",
         "medium",
         -7,
         {
-          desc: "README.vi.md, README.zh.md, README.es.md mirror the English install and feature summary. Links from the main README language list.",
+          desc: "README.vi.md mirrors the English install and feature summary. Linked from the main README language list.",
         },
       ],
     ],
@@ -506,7 +506,7 @@ const HISTORY = [
       ["Doc comments: replace O(n²) grouping", "anh", "Doc comment threads group in linear time; large pages stay responsive."],
       ["LiveKit room join token expiry", "minh", "Join tokens expire in 2 hours; renew from the meeting page without dropping the room."],
       ["Extension site registry: 16 AI sites", "quang", "Browser extension knows 16 AI product hosts for prompt capture with the notice."],
-      ["English-first i18n fallback", "phong", "Missing vi/zh/es keys fall back to English instead of showing the key path."],
+      ["English-first i18n fallback", "phong", "Missing Vietnamese keys fall back to English instead of showing the key path."],
       ["Goals flat-list interim fix", "anh", "Goals tab readable until the full redesign; owners and progress visible."],
       ["Restore script on empty volumes", "quang", "restore.sh works when data/ volumes are empty (fresh VPS), not only on replace."],
       ["Task peek refresh storm", "anh", "Opening task peek no longer refetches the whole board on every keystroke."],
@@ -521,8 +521,8 @@ const HISTORY = [
       ["Good first issues labels pass 1", "phong", "First pass of good-first-issue labels before the full set of 15."],
       ["Social preview HTML mock", "anh", "HTML mock for the OG image layout before the final export."],
       ["Launch calendar week 1", "trinh", "Week-1 slice of the two-week launch calendar (channels and owners)."],
-      ["Translate README keys for zh", "phong", "Chinese strings for the README feature summary and install section."],
-      ["Translate README keys for es", "phong", "Spanish strings for the README feature summary and install section."],
+      ["Translate README feature summary", "phong", "Vietnamese strings for the README feature summary."],
+      ["Translate README install section", "phong", "Vietnamese strings for the README install section."],
       ["Show HN draft outline", "trinh", "Outline for the Show HN first comment before the full draft task."],
       ["Extension store listing copy", "trinh", "Draft store listing: what the extension records, the notice, and how to disconnect."],
       ["Demo seed refresh button copy", "phong", "Admin copy for the demo clock / seed refresh control on a demo workspace."],
@@ -921,7 +921,7 @@ Take option 1 for v1.0. Revisit option 2 in phase 2 if install support volume ju
 - Restore on clean VPS (4 minutes).
 - Playwright 96/110.
 - Launch calendar for every channel.
-- README in vi, zh and es.
+- README in Vietnamese.
 
 ## Next
 - Upgrade script.
@@ -1011,7 +1011,7 @@ export const CHAT = [
   ["marketing", "trinh", "Running the Marketing / Launch content workflow on the launch post. Hung, the draft will wait for you."],
   ["marketing", "owner", "Good. Lead with the approval step — no revolutionary, please 🙂"],
   ["marketing", "anh", "Desktop screenshots for the README are in progress; I'll drop them in the doc when ready."],
-  ["marketing", "phong", "README vi/zh/es is done for the keys we had last week."],
+  ["marketing", "phong", "The Vietnamese README is done for the keys we had last week."],
   ["roadmap", "minh", "One server holds a million rows fine. I'd keep scale-out for phase 4."],
   ["roadmap", "phong", "Collecting the top requests from early issues — table draft in the roadmap doc."],
   ["roadmap", "quang", "Capacitor shells are phase 2; I won't start until v1.0 ships."],

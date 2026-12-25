@@ -1,3 +1,4 @@
+import { allMembers } from "@/lib/all-members";
 import { gw, GatewayError } from "@/lib/gateway";
 import type { T } from "@/lib/i18n/core";
 import { getT } from "@/lib/i18n/server";
@@ -25,12 +26,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     const [board, members, project, teams, defs] = await Promise.all([
       gw<{ project: { code: string; name: string }; columns: { name: string; tasks: Task[] }[] }>(`/api/work/projects/${id}/board?limit=500`),
-      gw<{ members: { userId: string; displayName: string; email: string }[] }>("/api/identity/members").catch(() => ({ members: [] })),
+      allMembers().catch(() => []),
       gw<{ teamId?: string | null }>(`/api/work/projects/${id}`).catch(() => ({ teamId: null })),
       gw<{ teams: { id: string; name: string }[] }>("/api/identity/teams").catch(() => ({ teams: [] })),
       gw<{ fields: { entity: string; key: string; label: string }[] }>("/api/work/custom-fields").catch(() => ({ fields: [] })),
     ]);
-    const name = new Map(members.members.map((m) => [m.userId, m.displayName]));
+    const name = new Map(members.map((m) => [m.userId, m.displayName]));
     const team = teams.teams.find((t) => t.id === project.teamId)?.name ?? "";
     // The workspace's own task fields come after the fixed columns, one column each, in the admin's order.
     const custom = defs.fields.filter((f) => f.entity === "task");

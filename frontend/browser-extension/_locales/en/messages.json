@@ -183,5 +183,43 @@
   },
   "statusPaused": {
     "message": "Your company has switched AI Insights off. Nothing is recorded."
+  },
+  "optXGrok": {
+    "message": "Also record Grok inside X (x.com/i/grok)"
+  },
+  "optXGrokNote": {
+    "message": "Off unless you tick this. The browser will ask for access to x.com, because it gives access to a whole site, never to one page. The extension itself works only on x.com/i/grok: on every other X page (timeline, posts, messages, profiles) it reads nothing, shows nothing and sends nothing. Untick to give the access back."
+  },
+  "optXGrokDenied": {
+    "message": "The browser did not allow access to x.com, so Grok inside X is not recorded."
+  },
+  "noticeNoBox": {
+    "message": "AI Insights: could not find the message box on this page"
+  },
+  "noticeNoBoxMore": {
+    "message": "Nothing you send here is recorded or checked for sensitive data until it is found. Grok inside X is supported on a best-effort basis: the page may have changed."
+  },
+  "noticeUnchecked": {
+    "message": "AI Insights: a message here was sent without being checked"
+  },
+  "noticeUncheckedMore": {
+    "message": "The send button on this page was not recognised, so your message was recorded after it left and could not be checked for sensitive data first. Messages with sensitive data are still checked at the buttons next to the message box."
+  },
+  "noticeReport": {
+    "message": "Tell your Workaio admin, or"
+  },
+  "noticeReportLink": {
+    "message": "report it to the Workaio project"
+  },
+  "uncheckedTitle": {
+    "message": "This message was sent without a check"
+  },
+  "uncheckedBody": {
+    "message": "It seems to contain $kinds$, and it left before it could be checked: the send button on this page was not recognised. Your company has been told that it was sent. Tell your Workaio admin if this should not have gone out.",
+    "placeholders": {
+      "kinds": {
+        "content": "$1"
+      }
+    }
   }
 }

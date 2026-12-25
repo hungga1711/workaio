@@ -56,7 +56,9 @@ mv "$out/db.dump.part" "$out/db.dump"
 storage=$(in_app 'if [ -n "${S3_ENDPOINT:-}" ] && [ "${STORAGE_DRIVER:-}" != local ]; then echo s3; else echo local; fi' 2> /dev/null || echo unknown)
 if [ "$storage" = local ]; then
   echo "backup: files (local disk)"
-  in_app 'tar czf - -C /data/files .' > "$out/files.tgz"
+  # exports/: whole-workspace export archives waiting for download (Admin › Settings); they expire in a day and are
+  # made from this same data, so they are not backed up.
+  in_app 'tar czf - -C /data/files --exclude=./exports .' > "$out/files.tgz"
 elif dc ps --status running --services 2> /dev/null | grep -qx s3; then
   echo "backup: files (bundled S3)"
   dc exec -T s3 tar czf - -C /data . > "$out/files.tgz"

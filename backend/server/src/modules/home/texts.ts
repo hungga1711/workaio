@@ -5,8 +5,8 @@ import type { PoolClient } from "pg";
  * in that person's UI language. The web app records the language in user_prefs.locale whenever it calls
  * Home (x-locale header), so text created later follows the language the person last used.
  */
-export type Locale = "vi" | "en" | "zh" | "es";
-export const isLocale = (v: unknown): v is Locale => v === "vi" || v === "en" || v === "zh" || v === "es";
+export type Locale = "vi" | "en";
+export const isLocale = (v: unknown): v is Locale => v === "vi" || v === "en";
 
 /**
  * A due time kept as data ({ at, tz }) is written in the reader's language when shown; older rows kept the text as it
@@ -16,7 +16,7 @@ export interface DueAt {
   at: string;
   tz: string;
 }
-const TAG: Record<Locale, string> = { vi: "vi-VN", en: "en-US", zh: "zh-CN", es: "es-ES" };
+const TAG: Record<Locale, string> = { vi: "vi-VN", en: "en-US" };
 export const dueAt = (at: Date | string, tz: string): DueAt => ({ at: new Date(at).toISOString(), tz });
 function fmtDue(when: unknown, lang: Locale): string {
   if (typeof when === "string") return when;
@@ -78,8 +78,10 @@ const vi = {
     "leave.requested": "Có đơn nghỉ phép cần bạn duyệt",
     "decision.proposed": "Có quyết định cần bạn chốt",
     "task.mention": "Bạn được nhắc tên trong một việc",
+    "whiteboard.mention": "Bạn được nhắc tên trên một bảng trắng",
     "task.agent_ask": "AI cần bạn trả lời vài câu hỏi",
     "task.agent_approval": "Có kết quả của AI cần bạn duyệt",
+    "task.agent_blocked": "Quy tắc an toàn dữ liệu đã chặn một bước AI",
   } as Record<string, string>,
   pushDefault: "Có việc cần bạn",
   pushDm: "Bạn có tin nhắn riêng mới",
@@ -110,6 +112,12 @@ const vi = {
     `Dữ liệu nhạy cảm (${kinds.map((k) => AI_KIND_VI[k] ?? k).join(", ")}) vừa được gửi vào ${AI_SOURCE_VI[source] ?? source}`,
   aiFlaggedBody: "Xem ai đã gửi và gửi ở đâu trong AI › Áp dụng AI › Mức sử dụng. Thông báo này không kèm nội dung đã gửi.",
   aiPolicy: "Công ty vừa đổi chính sách ghi nhận việc dùng AI",
+  newDevice: (browser: string | null, os: string | null): string =>
+    browser || os ? `Tài khoản của bạn vừa đăng nhập trên thiết bị mới: ${[browser, os].filter(Boolean).join(" · ")}` : "Tài khoản của bạn vừa đăng nhập trên thiết bị mới",
+  passkeyAdded: (name: string) => `Một passkey vừa được thêm vào tài khoản của bạn: ${name}`,
+  passkeyAddedBody: "Passkey đăng nhập được mà không cần mật khẩu. Nếu không phải bạn thêm, hãy gỡ nó trong Của tôi › Bảo mật rồi đổi mật khẩu.",
+  newDeviceBody: (ip: string | null, local: boolean): string =>
+    `${ip ? (local ? `Từ mạng nội bộ (${ip}). ` : `Từ địa chỉ IP ${ip}. `) : ""}Nếu không phải bạn, hãy đổi mật khẩu và đăng xuất khỏi mọi thiết bị.`,
   announcement: (t: string) => `Thông báo mới: ${t}`,
   leaveReminder: (name: string, days: number) => `Nhắc: đơn nghỉ ${days} ngày của ${name} vẫn chờ bạn duyệt`,
   aiExtension: "Công ty đề nghị bạn cài tiện ích Workaio AI",
@@ -124,6 +132,8 @@ const vi = {
   docCreated: (t: string) => `Tài liệu mới: ${t}`,
   docUpdated: (t: string) => `${t} vừa được cập nhật`,
   docCommented: (t: string) => `Bình luận mới ở trang ${t}`,
+  wbCommented: (t: string) => `Bình luận mới trên bảng trắng ${t}`,
+  wbMention: (code: string) => `Bạn được nhắc tên trên bảng trắng ${code}`,
   agentAnswered: (agent: string, prompt: string) => `${agent} đã trả lời: ${prompt}`,
   dueSoon: (when: unknown, t: string) => `Sắp đến hạn (${fmtDue(when, "vi")}): ${t}`,
   overdue: (when: unknown, t: string) => `Đã quá hạn (${fmtDue(when, "vi")}): ${t}`,
@@ -132,6 +142,9 @@ const vi = {
   reminderPush: "Bạn có một lời nhắc",
   agentAsked: (code: string, n: number) => `AI đang hỏi ở ${code}: ${n} câu hỏi cần bạn trả lời`,
   agentApproval: (code: string, step: string) => `Kết quả của AI ở ${code} chờ bạn duyệt: ${step}`,
+  agentBlocked: (code: string, step: string) => `Quy tắc an toàn dữ liệu đã chặn AI ở ${code}: ${step}`,
+  agentBlockedBody: (workflow: string, kinds: string[]): string =>
+    `Quy trình “${workflow}” dừng ở bước này vì chỉ dẫn của bước hoặc nội dung việc có dữ liệu nhạy cảm (${kinds.map((k) => AI_KIND_VI[k] ?? k).join(", ") || "dữ liệu nhạy cảm"}). Công ty chặn gửi dữ liệu này cho AI. Hãy bỏ phần đó rồi chạy lại từ bước này.`,
   quickApprove: "Duyệt",
   quickOpen: "Mở",
   quickDone: "Đã ghi nhận. AI tiếp tục làm.",
@@ -172,8 +185,10 @@ const en: Texts = {
     "leave.requested": "A leave request needs your approval",
     "decision.proposed": "A decision is waiting for you",
     "task.mention": "You were mentioned in a task",
+    "whiteboard.mention": "You were mentioned on a whiteboard",
     "task.agent_ask": "The AI needs a few answers from you",
     "task.agent_approval": "An AI result is waiting for your approval",
+    "task.agent_blocked": "A data safety rule stopped an AI step",
   },
   pushDefault: "Something needs your attention",
   pushDm: "You have a new direct message",
@@ -203,6 +218,12 @@ const en: Texts = {
   aiFlagged: (kinds: string[], source: string): string => `Sensitive data (${kinds.map((k) => AI_KIND_EN[k] ?? k).join(", ")}) was just sent to ${AI_SOURCE_EN[source] ?? source}`,
   aiFlaggedBody: "See who sent it and where in AI › AI adoption › Usage. This notification does not include what was sent.",
   aiPolicy: "Your company changed how AI use is recorded",
+  newDevice: (browser, os) =>
+    browser || os ? `Your account was signed in to on a new device: ${[browser, os].filter(Boolean).join(" · ")}` : "Your account was signed in to on a new device",
+  passkeyAdded: (name) => `A passkey was added to your account: ${name}`,
+  passkeyAddedBody: "A passkey signs in without your password. If you did not add it, remove it in Me › Security, then change your password.",
+  newDeviceBody: (ip, local) =>
+    `${ip ? (local ? `From the local network (${ip}). ` : `From IP address ${ip}. `) : ""}If this was not you, change your password and sign out of all devices.`,
   announcement: (t: string) => `New announcement: ${t}`,
   leaveReminder: (name: string, days: number) => `Reminder: ${name}'s ${days}-day leave request is still waiting for you`,
   aiExtension: "Your company asks you to install the Workaio AI extension",
@@ -217,6 +238,8 @@ const en: Texts = {
   docCreated: (t) => `New doc: ${t}`,
   docUpdated: (t) => `${t} was updated`,
   docCommented: (t) => `New comment on ${t}`,
+  wbCommented: (t) => `New comment on the whiteboard ${t}`,
+  wbMention: (code) => `You were mentioned on the whiteboard ${code}`,
   agentAnswered: (agent, prompt) => `${agent} answered: ${prompt}`,
   dueSoon: (when, t) => `Due soon (${fmtDue(when, "en")}): ${t}`,
   overdue: (when, t) => `Overdue since ${fmtDue(when, "en")}: ${t}`,
@@ -225,6 +248,9 @@ const en: Texts = {
   reminderPush: "You have a reminder",
   agentAsked: (code, n) => `The AI is asking on ${code}: ${n === 1 ? "1 question" : `${n} questions`} for you`,
   agentApproval: (code, step) => `The AI's work on ${code} is waiting for your approval: ${step}`,
+  agentBlocked: (code, step) => `A data safety rule stopped the AI on ${code}: ${step}`,
+  agentBlockedBody: (workflow, kinds) =>
+    `The workflow “${workflow}” stopped at this step: its instructions or the task hold sensitive data (${kinds.map((k) => AI_KIND_EN[k] ?? k).join(", ") || "sensitive data"}), which your company blocks from being sent to AI. Remove it, then run again from this step.`,
   quickApprove: "Approve",
   quickOpen: "Open",
   quickDone: "Done. The AI carries on.",
@@ -249,201 +275,7 @@ const en: Texts = {
   },
 };
 
-const AI_SOURCE_ZH: Record<string, string> = { ...AI_SOURCE, company: "公司 AI 助手", import: "导入的服务商数据", other: "其他 AI 工具" };
-const AI_SOURCE_ES: Record<string, string> = { ...AI_SOURCE, company: "el asistente de la empresa", import: "datos importados del proveedor", other: "otra herramienta de IA" };
-const AI_KIND_ZH: Record<string, string> = {
-  personal_id: "身份证/护照号",
-  card: "银行卡号",
-  secret: "密码/API 密钥",
-  contacts: "联系人列表",
-  bank_account: "银行账号",
-  keyword: "公司设定的关键词",
-};
-const AI_KIND_ES: Record<string, string> = {
-  personal_id: "número de identidad",
-  card: "número de tarjeta",
-  secret: "contraseña/clave de API",
-  contacts: "lista de contactos",
-  bank_account: "cuenta bancaria",
-  keyword: "palabra clave de la empresa",
-};
-
-const zh: Texts = {
-  lang: "zh",
-  push: {
-    "task.assigned": "你被分配了一个任务",
-    "approval.requested": "有一个申请需要你审批",
-    mention: "有人在对话中提到了你",
-    "leave.requested": "有一个休假申请需要你审批",
-    "decision.proposed": "有一个决定等你确认",
-    "task.mention": "有人在任务中提到了你",
-    "task.agent_ask": "AI 需要你回答几个问题",
-    "task.agent_approval": "有一份 AI 的结果等你审批",
-  },
-  pushDefault: "有事需要你处理",
-  pushDm: "你有一条新私信",
-  pushChannel: (name: string) => (name ? `#${name} 有新消息` : "频道有新消息"),
-  pushOpen: "打开 Workaio 查看",
-  taskAssigned: (t) => `分配给你：${t}`,
-  taskByAi: (t) => `AI 创建了任务：${t}`,
-  taskFromChat: (t) => `来自对话的新任务：${t}`,
-  done: (t) => `已完成：${t}`,
-  blocked: (t) => `${t} 被阻塞`,
-  commented: (code, t) => `${code} 有新评论：${t}`,
-  taskMention: (code) => `你在 ${code} 中被提及`,
-  approvalOnBehalf: "代休假的同事审批",
-  approvalWaiting: "等待你审批",
-  approvalNeeded: (t) => `待审批：${t}`,
-  approvalDecided: (approved, t) => `${approved ? "已批准" : "已拒绝"}：${t}`,
-  approvalCommented: (t) => `申请有新留言：${t}`,
-  message: "消息",
-  mentioned: "你被提及",
-  dmWaiting: "等待你回复",
-  meeting: (rescheduled, recurrence, t) =>
-    `${rescheduled ? "会议有变动" : recurrence !== null ? `${({ daily: "每日", weekdays: "工作日", weekly: "每周", biweekly: "每两周", monthly: "每月" } as Record<string, string>)[recurrence] ?? "周期"}会议邀请` : "会议邀请"}：${t}`,
-  leaveItem: (name, days) => `休假：${name}（${days} 天）`,
-  leaveRange: (a, b) => `${ddmm(a)} → ${ddmm(b)}`,
-  leaveRequested: (name, days) => `${name} 申请休假 ${days} 天`,
-  leaveDecided: (approved) => (approved ? "你的休假申请已批准" : "你的休假申请被拒绝"),
-  aiFlagged: (kinds: string[], source: string): string => `敏感数据（${kinds.map((k) => AI_KIND_ZH[k] ?? k).join("、")}）刚被发送到 ${AI_SOURCE_ZH[source] ?? source}`,
-  aiFlaggedBody: "在 AI › AI 采用 › 用量 中查看是谁、发送到哪里。本通知不包含发送的内容。",
-  aiPolicy: "公司更改了 AI 使用的记录方式",
-  announcement: (t: string) => `新公告：${t}`,
-  leaveReminder: (name: string, days: number) => `提醒：${name} 的 ${days} 天休假申请仍在等你审批`,
-  aiExtension: "公司请你安装 Workaio AI 浏览器扩展",
-  aiExtensionBody: "大约一分钟：下载扩展，再粘贴 AI › 连接 中的连接码。你随时可以查看它记录的全部内容。",
-  aiPolicyBody: (detail, answers, days) =>
-    `管理者可见：${detail === "topic" ? "仅主题" : detail === "summary" ? "主题和摘要" : "管理员可阅读全文"}；${answers ? "保存" : "不保存"} AI 的回答；数据 ${days} 天后删除。详情见 我的 › AI。`,
-  quota: (pct) => (pct >= 100 ? "本月 AI 额度已用完" : `本月 AI 额度已使用 ${pct}%`),
-  quotaBody: "额度在下月 1 日重置；如需更多，请联系管理员提高额度。",
-  decisionWaiting: "等待你确认",
-  decisionNeeded: (t) => `需要你确认：${t}`,
-  decided: (t) => `已确认：${t}`,
-  docCreated: (t) => `新文档：${t}`,
-  docUpdated: (t) => `${t} 已更新`,
-  docCommented: (t) => `${t} 有新评论`,
-  agentAnswered: (agent, prompt) => `${agent} 已回答：${prompt}`,
-  dueSoon: (when, t) => `即将到期（${fmtDue(when, "zh")}）：${t}`,
-  overdue: (when, t) => `已逾期（${fmtDue(when, "zh")}）：${t}`,
-  dueSoonPush: "你的一个任务即将到期",
-  reminder: (t) => `提醒：${t}`,
-  reminderPush: "你有一条提醒",
-  agentAsked: (code, n) => `AI 在 ${code} 提问：有 ${n} 个问题需要你回答`,
-  agentApproval: (code, step) => `AI 在 ${code} 的结果等你审批：${step}`,
-  quickApprove: "批准",
-  quickOpen: "打开",
-  quickDone: "已记录，AI 继续进行。",
-  today: "今天",
-  tomorrow: "明天",
-  dayTitle: "你的今天",
-  dayCounts: (tasks, meetings, approvals) => `${tasks} 个任务 · ${meetings} 个会议 · ${approvals} 个审批`,
-  briefTitle: "今日概览",
-  digest: {
-    kind: { approval: "审批", decision: "待确认的决定", blocker: "被阻塞的任务", mention: "提到你", dm: "待回复的消息", task: "任务" },
-    body: (n, meetings) => `有 ${n} 项需要你处理${meetings ? ` · 今天 ${meetings} 个会议` : ""}。`,
-    heading: "今天需要你处理",
-    open: "打开 Workaio",
-    subject: (n, meetings) => `今天：${n} 项待处理${meetings ? `，${meetings} 个会议` : ""}`,
-    teamHeading: "本周团队情况",
-    team: (overdue, stale, blocked, done, risk = 0) =>
-      `${overdue} 个逾期 · ${risk ? `${risk} 个有逾期风险 · ` : ""}${stale} 个长期未更新 · ${blocked} 个被阻塞 · 近 7 天完成 ${done} 个。`,
-    teamWhy: { late: "逾期", risk: "有逾期风险", stale: "长期未更新", blocked: "被阻塞" },
-    teamSubject: (overdue) => (overdue ? `本周：团队有 ${overdue} 个逾期任务` : "本周：团队进度正常"),
-    teamOpen: "打开首页",
-    myWeek: (done, doing, late) => `上周你完成了 ${done} 个任务 · ${doing} 个进行中${late ? ` · ${late} 个逾期` : ""}。`,
-  },
-};
-
-const es: Texts = {
-  lang: "es",
-  push: {
-    "task.assigned": "Te asignaron una tarea",
-    "approval.requested": "Una solicitud necesita tu aprobación",
-    mention: "Te mencionaron en una conversación",
-    "leave.requested": "Una solicitud de ausencia necesita tu aprobación",
-    "decision.proposed": "Una decisión te espera",
-    "task.mention": "Te mencionaron en una tarea",
-    "task.agent_ask": "La IA necesita algunas respuestas tuyas",
-    "task.agent_approval": "Un resultado de la IA espera tu aprobación",
-  },
-  pushDefault: "Algo necesita tu atención",
-  pushDm: "Tienes un mensaje directo nuevo",
-  pushChannel: (name: string) => (name ? `Mensajes nuevos en #${name}` : "Mensajes nuevos en un canal"),
-  pushOpen: "Abre Workaio para verlo",
-  taskAssigned: (t) => `Asignada a ti: ${t}`,
-  taskByAi: (t) => `La IA creó una tarea: ${t}`,
-  taskFromChat: (t) => `Nueva tarea de una conversación: ${t}`,
-  done: (t) => `Terminada: ${t}`,
-  blocked: (t) => `${t} está bloqueada`,
-  commented: (code, t) => `Nuevo comentario en ${code}: ${t}`,
-  taskMention: (code) => `Te mencionaron en ${code}`,
-  approvalOnBehalf: "Apruebas en nombre de alguien ausente",
-  approvalWaiting: "Pendiente de tu aprobación",
-  approvalNeeded: (t) => `Aprobación necesaria: ${t}`,
-  approvalDecided: (approved, t) => `${approved ? "Aprobada" : "Rechazada"}: ${t}`,
-  approvalCommented: (t) => `Nuevo mensaje en una solicitud: ${t}`,
-  message: "Mensaje",
-  mentioned: "Te mencionaron",
-  dmWaiting: "Esperando tu respuesta",
-  meeting: (rescheduled, recurrence, t) =>
-    `${rescheduled ? "Reunión modificada" : recurrence !== null ? `Invitación a reunión ${({ daily: "diaria", weekdays: "de lunes a viernes", weekly: "semanal", biweekly: "quincenal", monthly: "mensual" } as Record<string, string>)[recurrence] ?? "periódica"}` : "Invitación a reunión"}: ${t}`,
-  leaveItem: (name, days) => `Ausencia: ${name} (${days} ${days === 1 ? "día" : "días"})`,
-  leaveRange: (a, b) => `${ddmm(a)} → ${ddmm(b)}`,
-  leaveRequested: (name, days) => `${name} pidió ${days} ${days === 1 ? "día" : "días"} libres`,
-  leaveDecided: (approved) => (approved ? "Tu solicitud de ausencia fue aprobada" : "Tu solicitud de ausencia fue rechazada"),
-  aiFlagged: (kinds: string[], source: string): string =>
-    `Se acaban de enviar datos sensibles (${kinds.map((k) => AI_KIND_ES[k] ?? k).join(", ")}) a ${AI_SOURCE_ES[source] ?? source}`,
-  aiFlaggedBody: "Mira quién lo envió y dónde en IA › Adopción de IA › Uso. Esta notificación no incluye lo enviado.",
-  aiPolicy: "Tu empresa cambió cómo se registra el uso de IA",
-  announcement: (t: string) => `Nuevo anuncio: ${t}`,
-  leaveReminder: (name: string, days: number) => `Recordatorio: la solicitud de ausencia de ${days} ${days === 1 ? "día" : "días"} de ${name} sigue esperando tu aprobación`,
-  aiExtension: "Tu empresa te pide instalar la extensión de IA de Workaio",
-  aiExtensionBody: "Lleva un minuto: descárgala y pega el código de conexión de IA › Conectar. Siempre puedes ver todo lo que registra.",
-  aiPolicyBody: (detail, answers, days) =>
-    `Los responsables ven: ${detail === "topic" ? "solo temas" : detail === "summary" ? "temas y resúmenes" : "los administradores pueden leer el texto completo"}; las respuestas de la IA ${answers ? "se guardan" : "no se guardan"}; los datos se borran a los ${days} días. Detalles en Yo › IA.`,
-  quota: (pct) => (pct >= 100 ? "Se agotó la cuota de IA de este mes" : `Usado el ${pct}% de la cuota de IA de este mes`),
-  quotaBody: "La cuota se renueva el día 1 del próximo mes; si necesitas más antes, pide a un administrador que la amplíe.",
-  decisionWaiting: "Esperando tu decisión",
-  decisionNeeded: (t) => `Necesitamos tu decisión: ${t}`,
-  decided: (t) => `Decidido: ${t}`,
-  docCreated: (t) => `Documento nuevo: ${t}`,
-  docUpdated: (t) => `${t} se actualizó`,
-  docCommented: (t) => `Nuevo comentario en ${t}`,
-  agentAnswered: (agent, prompt) => `${agent} respondió: ${prompt}`,
-  dueSoon: (when, t) => `Vence pronto (${fmtDue(when, "es")}): ${t}`,
-  overdue: (when, t) => `Vencida desde ${fmtDue(when, "es")}: ${t}`,
-  dueSoonPush: "Una de tus tareas vence pronto",
-  reminder: (t) => `Recordatorio: ${t}`,
-  reminderPush: "Tienes un recordatorio",
-  agentAsked: (code, n) => `La IA pregunta en ${code}: ${n === 1 ? "1 pregunta" : `${n} preguntas`} para ti`,
-  agentApproval: (code, step) => `El trabajo de la IA en ${code} espera tu aprobación: ${step}`,
-  quickApprove: "Aprobar",
-  quickOpen: "Abrir",
-  quickDone: "Hecho. La IA continúa.",
-  today: "hoy",
-  tomorrow: "mañana",
-  dayTitle: "Tu día",
-  dayCounts: (tasks, meetings, approvals) =>
-    `${tasks} ${tasks === 1 ? "tarea" : "tareas"} · ${meetings} ${meetings === 1 ? "reunión" : "reuniones"} · ${approvals} ${approvals === 1 ? "aprobación" : "aprobaciones"}`,
-  briefTitle: "Hoy de un vistazo",
-  digest: {
-    kind: { approval: "Aprobación", decision: "Decisión pendiente", blocker: "Tarea bloqueada", mention: "Te mencionaron", dm: "Mensaje sin responder", task: "Tarea" },
-    body: (n, meetings) =>
-      `${n} ${n === 1 ? "asunto necesita" : "asuntos necesitan"} tu atención${meetings ? ` · ${meetings} ${meetings === 1 ? "reunión" : "reuniones"} hoy` : ""}.`,
-    heading: "Necesita tu atención hoy",
-    open: "Abrir Workaio",
-    subject: (n, meetings) => `Hoy: ${n} ${n === 1 ? "asunto" : "asuntos"} por atender${meetings ? `, ${meetings} ${meetings === 1 ? "reunión" : "reuniones"}` : ""}`,
-    teamHeading: "Tu equipo esta semana",
-    team: (overdue, stale, blocked, done, risk = 0) =>
-      `${overdue} vencidas · ${risk ? `${risk} en riesgo · ` : ""}${stale} sin actualizar hace tiempo · ${blocked} bloqueadas · ${done} terminadas en los últimos 7 días.`,
-    teamWhy: { late: "vencida", risk: "en riesgo", stale: "sin actualizar", blocked: "bloqueada" },
-    teamSubject: (overdue) => (overdue ? `Esta semana: ${overdue} ${overdue === 1 ? "tarea vencida" : "tareas vencidas"} en tu equipo` : "Esta semana: tu equipo va al día"),
-    teamOpen: "Abrir Inicio",
-    myWeek: (done, doing, late) => `La semana pasada terminaste ${done} ${done === 1 ? "tarea" : "tareas"} · ${doing} en curso${late ? ` · ${late} vencidas` : ""}.`,
-  },
-};
-
-const TEXTS: Record<Locale, Texts> = { vi, en, zh, es };
+const TEXTS: Record<Locale, Texts> = { vi, en };
 export const texts = (l: unknown): Texts => TEXTS[isLocale(l) ? l : "en"];
 
 /**

@@ -65,12 +65,33 @@ export class ProfilesController extends EmployeeControllerBase {
    * Directory: public fields only (no phone, no hire date, no salary). Paged by name (`after` = the `nextCursor` of
    * the previous page, `limit` ≤ 200). `all=1` returns every active employee in one answer for callers that need the
    * whole company (follow-up, AI oversight, admin screens): a workspace is one company, so that stays a few thousand
-   * rows at most.
+   * rows at most. `ids` (comma-separated, up to 200) returns just those people: the rows a paged screen shows.
    */
   @Get("employees")
-  async directory(@Req() req: Request, @Query("q") q?: string, @Query("after") after?: string, @Query("limit") limit?: string, @Query("all") all?: string) {
+  async directory(
+    @Req() req: Request,
+    @Query("q") q?: string,
+    @Query("after") after?: string,
+    @Query("limit") limit?: string,
+    @Query("all") all?: string,
+    @Query("ids") ids?: string,
+  ) {
     const p = requirePrincipal(req);
     assertAllowed(p, "employee.profile.read");
+    if (ids !== undefined) {
+      const wanted = [...new Set(ids.split(",").filter(Boolean))].slice(0, 200);
+      return withTransaction(this.pool, async (c) => ({
+        employees: (
+          await c.query(
+            `SELECT e.user_id AS "userId", e.code, e.display_name AS "displayName", e.title, d.name AS department, e.manager_id AS "managerId"
+               FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+              WHERE e.active AND e.user_id = ANY($1::text[]) ORDER BY e.display_name, e.user_id`,
+            [wanted],
+          )
+        ).rows,
+        nextCursor: null,
+      }));
+    }
     const everyone = all === "1";
     const size = everyone ? null : Math.min(Math.max(Number(limit) || 100, 1), 200);
     const cursor = after ? decodeNameCursor(after) : null;

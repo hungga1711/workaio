@@ -39,9 +39,13 @@ async function call(p: Principal, method: string, path: string, body?: unknown) 
 
 beforeAll(async () => {
   await resetTestDatabase();
-  await migrate("postgres://workspace_owner:owner_pw@localhost:5432/workaio_test", fileURLToPath(new URL("../../migrations/employee", import.meta.url)), "employee");
+  await migrate(
+    `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`,
+    fileURLToPath(new URL("../../migrations/employee", import.meta.url)),
+    "employee",
+  );
   app = await createEmployeeApp({
-    pool: new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 5 }),
+    pool: new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 5 }),
     internalSecret: SECRET,
   });
   await app.listen(0);
@@ -221,7 +225,7 @@ describe("leave", () => {
       const idNew = `new-${RUN.slice(-5)}`;
       await call(hr, "PUT", `/employees/${idNew}`, { displayName: "Người Mới", managerId: null, hireDate: "2027-07-20" });
       const { grantYearlyLeave } = await import("../../src/modules/employee/leave-grant.js");
-      const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
+      const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
       expect(await grantYearlyLeave(pool, new Date("2027-01-01T12:00:00Z"))).toBeGreaterThanOrEqual(1);
       expect(await grantYearlyLeave(pool, new Date("2027-01-02T12:00:00Z"))).toBe(0); // idempotent per year
       await pool.end();
@@ -231,6 +235,37 @@ describe("leave", () => {
       expect(b.employees.find((e: { userId: string }) => e.userId === "lan")).toMatchObject({ entitled: 12 });
     } finally {
       await reset();
+    }
+  });
+
+  it("a Sunday–Thursday week counts Sunday and not Friday, and tells the other modules", async () => {
+    const policy = { autoGrant: false, typeCode: "annual", defaultDays: 12, prorate: true, seniority: false, carryOverMax: 0 };
+    try {
+      expect((await call(hr, "PUT", "/settings", { workWeek: [7, 1, 2, 3, 4], shift: null, leavePolicy: policy })).body.workWeek).toEqual([1, 2, 3, 4, 7]);
+      // Friday 9 and Saturday 10 Oct 2026 are the days off; Sunday 11 is worked.
+      expect((await call(huy, "POST", "/leave", { type: "unpaid", startDate: "2026-10-09", endDate: "2026-10-10" })).body).toMatchObject({ error: "no_working_days" });
+      const leave = await call(huy, "POST", "/leave", { type: "unpaid", startDate: "2026-10-08", endDate: "2026-10-12" });
+      expect(leave.body.days).toBe(3); // Thu, Sun, Mon
+      await call(huy, "POST", `/leave/${leave.body.id}/cancel`);
+      // August 2026 has 22 Sunday–Thursday days (21 Monday–Friday ones).
+      expect((await call(hr, "GET", "/attendance/report?month=2026-08")).body.workingDays).toBe(22);
+      const db = new pg.Client({ connectionString: `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}` });
+      await db.connect();
+      try {
+        const events = await db.query<{ payload: { payload: { workWeek: number[] } } }>(
+          "SELECT payload FROM employee.outbox WHERE type = 'employee.settings.work_week_changed.v1' ORDER BY id DESC LIMIT 1",
+        );
+        expect(events.rows[0]?.payload.payload.workWeek).toEqual([1, 2, 3, 4, 7]);
+        // Saving the same week again says nothing new.
+        const n = async () => Number((await db.query("SELECT count(*) AS n FROM employee.outbox WHERE type = 'employee.settings.work_week_changed.v1'")).rows[0].n);
+        const before = await n();
+        await call(hr, "PUT", "/settings", { workWeek: [1, 2, 3, 4, 7], shift: null, leavePolicy: policy });
+        expect(await n()).toBe(before);
+      } finally {
+        await db.end();
+      }
+    } finally {
+      await call(hr, "PUT", "/settings", { workWeek: [1, 2, 3, 4, 5], shift: null, leavePolicy: policy });
     }
   });
 });
@@ -328,7 +363,7 @@ describe("master data projection", () => {
   it("applies newer full snapshots, ignores older ones, heals gaps, and validates leave types", async () => {
     const { applySnapshot, resyncMasterData } = await import("../../src/modules/employee/masterdata.js");
     const { ServiceClient } = await import("@workaio/service-kit");
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
     await resyncMasterData(pool, new ServiceClient(moduleUrl("platform"), SECRET, "test", []));
     const kind = `test_kind_${RUN.slice(-6).toLowerCase()}`;
     const c = await pool.connect();
@@ -372,6 +407,21 @@ describe("offboarding handover (HR side)", () => {
 
     expect((await call(minh, "GET", `/handover/${id("qly")}`)).status).toBe(403);
     expect((await call(hr, "GET", `/handover/${id("qly")}`)).body).toEqual({ leaveApprovals: 2, reports: 2 });
+    // A recipient who is deactivated (or erased: the profile is inactive either way), or nobody the directory knows,
+    // is refused by name and nothing moves.
+    await put("cuu", null);
+    const owner = new pg.Client({ connectionString: `postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}` });
+    await owner.connect();
+    // What identity.member.disabled.v1 (and an erasure) does to the profile.
+    await owner.query("UPDATE employee.employees SET active = false WHERE user_id = $1", [id("cuu")]).finally(() => owner.end());
+    const refused = await call(hr, "POST", `/handover/${id("qly")}`, { toUserId: id("cuu") });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ error: "recipient_inactive", userIds: [id("cuu")] });
+    expect((await call(hr, "POST", `/handover/${id("qly")}`, { to: { reports: id("nv2"), leaveApprovals: "khong-co-ai" } })).body).toMatchObject({
+      error: "recipient_inactive",
+      userIds: ["khong-co-ai"],
+    });
+    expect((await call(hr, "GET", `/handover/${id("qly")}`)).body).toEqual({ leaveApprovals: 2, reports: 2 });
     expect((await call(hr, "POST", `/handover/${id("qly")}`, { toUserId: id("nv2") })).body).toEqual({ leaveApprovals: 2, reports: 2 });
     expect((await call(hr, "GET", `/handover/${id("qly")}`)).body).toEqual({ leaveApprovals: 0, reports: 0 });
 
@@ -386,7 +436,7 @@ describe("offboarding handover (HR side)", () => {
 
 describe("leave approvals follow out-of-office delegation", () => {
   it("routes new leave to the manager's delegate, who may decide it; never to the requester", async () => {
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
     const id = (s: string) => `${s}-d${RUN.slice(-5)}`;
     await call(hr, "PUT", `/employees/${id("boss")}`, { displayName: "Sếp", managerId: null });
     await call(hr, "PUT", `/employees/${id("vice")}`, { displayName: "Phó", managerId: id("boss") });
@@ -429,7 +479,7 @@ describe("leave approvals follow out-of-office delegation", () => {
 
 describe("monthly attendance report (HR)", () => {
   it("counts days, hours, missing check-outs and approved leave per employee; HR only", async () => {
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
     const id = (s: string) => `${s}-r${RUN.slice(-5)}`;
     await call(hr, "PUT", `/employees/${id("an")}`, { displayName: "An Báo Cáo", managerId: null });
     await runWithContext({ actorId: "test", requestId: newId() }, () =>
@@ -499,7 +549,7 @@ describe("attendance: shifts, overnight and self-service corrections", () => {
     expect(out.body.id).toBe(first.body.id);
     expect((await call(who, "POST", "/attendance/check-in")).status).toBe(201); // a second entry the same day
     await call(who, "POST", "/attendance/check-out");
-    const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
+    const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
     const openSince = (hours: number) =>
       runWithContext({ actorId: "test", requestId: newId() }, () =>
         withTransaction(pool, (c) =>
@@ -592,7 +642,7 @@ describe("leave balances for everyone (HR)", () => {
     await call(hr, "PUT", `/employees/${id("junior")}`, { displayName: "Mới Vào", managerId: null, hireDate: "2024-06-01" });
     await call(hr, "PUT", `/leave/balances/${id("junior")}`, { type: "annual", year: 2026, entitledDays: 12 });
     await runWithContext({ actorId: "test", requestId: newId() }, async () => {
-      const pool = new pg.Pool({ connectionString: "postgres://workspace_employee:app_pw@localhost:5432/workaio_test", max: 1 });
+      const pool = new pg.Pool({ connectionString: `postgres://workspace_employee:app_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}`, max: 1 });
       await withTransaction(pool, (c) => c.query("UPDATE leave_balances SET used_days = 9 WHERE user_id = $1 AND year = 2026", [id("junior")]));
       await pool.end();
     });

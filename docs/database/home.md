@@ -126,16 +126,13 @@ DM push throttle (at most once per conversation per 10 minutes). `user_id`,
 | `last_digest_date` | date | NULL | |
 | `muted` | text[] | NOT NULL DEFAULT '{}' | Muted categories |
 | `quiet_start`, `quiet_end` | smallint | NULL, CHECK 0–23 | Quiet hours |
-| `locale` | text | NULL, CHECK `vi`/`en`/`zh`/`es` (002) | UI language last used; NULL falls back to `workspace_settings.locale` |
+| `locale` | text | NULL, CHECK (002) | UI language last used (the app writes `vi` or `en`); NULL falls back to `workspace_settings.locale` |
 | `dnd_until` | timestamptz | NULL | Do not disturb (the projector skips queuing pushes while it lasts) |
 
 ### `workspace_settings`
 The workspace's time zone and language, projected from platform events (`projector.ts`): new `user_prefs` rows and
 texts for people who never opened the app follow them. PK `singleton`; `timezone`, `version`, `locale` (DEFAULT
 `'vi'`).
-
-Telegram and Zalo channels (`notify_channels`, `notify_links`, `notify_link_codes`) were dropped in
-`006_drop_chat_notify.sql`.
 
 ## Job functions
 
@@ -163,8 +160,6 @@ Retention functions, SECURITY DEFINER and owned by `workspace_maintenance`, call
 `outbox`, `processed_events` and `dead_events` have the standard shapes ([README §4](README.md#4-outbox-and-idempotent-consumers)).
 
 ![Home schema](../diagrams/db-home.svg)
-
-<sub>[Open the full-size diagram](../diagrams/db-home.html)</sub>
 
 Core tables for the ER diagram (all keyed by `(user_id, …)`; no declared FKs in this schema):
 

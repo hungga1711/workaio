@@ -298,7 +298,7 @@ function WorkApp() {
                 </li>
               ))}
             </ul>
-            <p className="text-ink-4 mt-5 text-sm">English · Tiếng Việt · 中文 · Español</p>
+            <p className="text-ink-4 mt-5 text-sm">English · Tiếng Việt</p>
           </Reveal>
           <Reveal delay={100}>
             <p className="text-ink mb-4 text-[15px]">

@@ -1,8 +1,9 @@
 "use client";
 
-import { budgetMessage } from "@/lib/ai-spend";
+import { aiRefused } from "@/lib/ai-spend";
 import { useT } from "@/lib/i18n/client";
 import { useState } from "react";
+import { useSafetyNotice } from "@/components/ai/useSafetyNotice";
 import { api } from "@/lib/client";
 import { Markdown } from "@/lib/markdown";
 import { useDirectory } from "@/lib/people";
@@ -48,6 +49,7 @@ export function DocAiPanel({
   const [instruction, setInstruction] = useState("");
   const [created, setCreated] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const safetyNotice = useSafetyNotice();
   const run = async (action: R["kind"], extra: Record<string, unknown> = {}) => {
     setBusy(action);
     setError(null);
@@ -59,9 +61,10 @@ export function DocAiPanel({
         body: { action, people: dir.people.map((p) => ({ id: p.userId, name: p.displayName })), ...extra },
       });
       setR({ kind: action, ...x } as R);
+      safetyNotice(x);
     } catch (e) {
       const s = (e as { status?: number }).status;
-      setError(budgetMessage(tx, e) ?? (s === 403 ? tx("work.docaipanel.workspace_chua_bat_ai") : tx("work.docaipanel.ai_chua_tra_loi")));
+      setError(aiRefused(tx, e) ?? (s === 403 ? tx("work.docaipanel.workspace_chua_bat_ai") : tx("work.docaipanel.ai_chua_tra_loi")));
     } finally {
       setBusy(null);
     }

@@ -84,6 +84,21 @@ For a pilot, self-host the package: build `workspace-ai.zip` (`pnpm --filter @wo
 manifest URL in `ExtensionInstallForcelist` instead of the store URL. Chrome on Windows and macOS only accepts
 self-hosted extensions on managed (enrolled) devices.
 
+## Grok inside X (x.com)
+
+Force-installing does not turn this on. x.com is an optional permission that each person grants from the extension's
+options page ("Also record Grok inside X"); the extension reads no managed policy, so it cannot be switched on for
+everyone from the admin console. Until a person ticks it, the extension has no access to x.com at all.
+
+To make sure it can never be turned on, block the host for the extension with `ExtensionSettings`
+(`runtime_blocked_hosts`, Chrome and Edge):
+
+```json
+{ "ExtensionSettings": { "<EXTENSION_ID>": { "installation_mode": "force_installed", "update_url": "https://clients2.google.com/service/update2/crx", "runtime_blocked_hosts": ["*://x.com"] } } }
+```
+
+Use either `ExtensionInstallForcelist` or the `ExtensionSettings` entry above for the install, not both.
+
 ## Checking it worked
 
 `chrome://policy` (or `edge://policy`) lists `ExtensionInstallForcelist` with status OK, and `chrome://extensions`

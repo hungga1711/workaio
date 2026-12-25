@@ -11,6 +11,7 @@ import { readFileTexts } from "./knowledge.js";
 import { sweepRecordings } from "./rooms.js";
 import { applySettingsEvent } from "./settings.js";
 import { applyTeamEvent, TEAM_TOPICS } from "./teams.js";
+import { applyMemberEvent, MEMBER_TOPICS } from "./erasure.js";
 import { applyAiUsageEvent } from "./ai-assists.js";
 import { syncDeps } from "./task-sync/deps.js";
 import { runAll as runTaskSync } from "./task-sync/sync.js";
@@ -33,8 +34,10 @@ export async function startWork(ctx: ModuleContext): Promise<RequestListener> {
   await app.init();
   const bus = ctx.bus;
   await startEvents({ pool: deps.pool, bus, listenUrl: ctx.ownerUrl, retentionDays: envInt("EVENT_RETENTION_DAYS", 3) });
-  await startConsumer({ bus, groupId: "work-settings", topics: ["workspace.platform.workspace"], pool: deps.pool, handle: applySettingsEvent });
+  await startConsumer({ bus, groupId: "work-settings", topics: ["workspace.platform.workspace", "workspace.employee.settings"], pool: deps.pool, handle: applySettingsEvent });
   await startConsumer({ bus, groupId: "work-teams", topics: TEAM_TOPICS, pool: deps.pool, handle: applyTeamEvent });
+  // A former member's erasure (erasure.ts): their stars, watches, feed link and reader-list entries go.
+  await startConsumer({ bus, groupId: "work-members", topics: MEMBER_TOPICS, pool: deps.pool, handle: applyMemberEvent });
   // Tasks the company AI helped with, for Công việc › AI's with/without-AI comparison (ADR 0011).
   await startConsumer({ bus, groupId: "work-ai-assists", topics: ["workspace.ai.usage"], pool: deps.pool, handle: applyAiUsageEvent });
   scheduleJob("file-sweep", envInt("FILE_SWEEP_INTERVAL_MS", 10 * 60_000), () => sweepPendingFiles(deps.pool, deps.storage), { pool: deps.pool });

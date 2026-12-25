@@ -1,9 +1,9 @@
 "use client";
 
+import { usePeopleSearch } from "@/lib/people-search";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { useDirectory } from "@/lib/people";
 import { useT } from "@/lib/i18n/client";
 import { docHref, meetingHref, projectHref, taskHref } from "@/lib/links";
 import { cx, menuItem, menuLabel, popover } from "@/lib/ui";
@@ -282,7 +282,8 @@ export function MentionMenu({
   keys: React.MutableRefObject<((e: React.KeyboardEvent) => boolean) | null>;
 }) {
   const t = useT();
-  const dir = useDirectory();
+  // People by name: those on the page, plus the server's matches in a workspace larger than the directory's first page.
+  const { people: matched } = usePeopleSearch(query);
   const [options, setOptions] = useState<Option[]>([]);
   const [sel, setSel] = useState(0);
   // Projects, meetings and channels are short lists: read once per menu and filtered here.
@@ -347,12 +348,7 @@ export function MentionMenu({
           const exact = (list: Option[], n: number) => list.filter(has).slice(0, n);
           // One section per kind, in the order people reach for them; the list below is drawn with a heading per section.
           // People from the directory the app already holds; only once something is typed (a list of everyone is noise).
-          const people = q
-            ? dir.people
-                .filter((p) => p.displayName.toLowerCase().includes(q) || (p.nickname ?? "").toLowerCase().includes(q))
-                .slice(0, 3)
-                .map((p): Option => ({ kind: "person", id: p.userId, label: p.displayName }))
-            : [];
+          const people = q ? matched.slice(0, 3).map((p): Option => ({ kind: "person", id: p.userId, label: p.displayName })) : [];
           setOptions([
             ...best(
               found.filter((o) => o.kind === "task"),
@@ -378,7 +374,7 @@ export function MentionMenu({
       live = false;
       clearTimeout(timer);
     };
-  }, [query, myTasks, dir.people]);
+  }, [query, myTasks, matched]);
 
   // Above the composer where there is room; on the welcome screen the composer sits near the top, so it opens below.
   const box = useRef<HTMLDivElement>(null);

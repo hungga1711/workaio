@@ -26,6 +26,9 @@ frontend/web/public/downloads/
 frontend/web/public/excalidraw/**/*.woff2
 
 
+# Store screenshots of the extension (EXT_SHOTS=1 pnpm --filter @workaio/web test:ext)
+docs/extension/screenshots/
+
 # Demo seed credentials (tooling/scripts/seed-demo.mjs)
 .seed-demo.json
 

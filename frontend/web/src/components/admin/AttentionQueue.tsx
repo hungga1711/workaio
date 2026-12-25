@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import Link from "next/link";
 import { useFormat, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/core";
@@ -29,6 +30,8 @@ export interface AttentionItem {
 export interface AttentionSource {
   key: AttentionSourceKey;
   items: AttentionItem[] | null;
+  /** True when the module listed only its latest items that need someone. */
+  truncated?: boolean;
 }
 
 type Cta = "fix" | "open" | "check" | "review" | "connect";
@@ -137,6 +140,7 @@ export function AttentionQueue({ sources }: { sources: AttentionSource[] }) {
           {t("admin.needs.clear")}
         </p>
       )}
+      <CutNote cut={sources.some((s) => s.truncated)} count={items.length} />
       {/* A part that could not be read is not "fine": it is named, with a way to try again. */}
       {failed.map((s) => (
         <LoadFailed key={s.key} what={t("admin.needs.failedSource", { what: t(`admin.needs.source.${s.key}`) })} className="pt-1" />

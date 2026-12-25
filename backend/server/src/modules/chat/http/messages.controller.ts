@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
-import { assertAllowed, parse, requirePrincipal } from "@workaio/service-kit";
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
+import { assertAllowed, decodeKeyCursor, encodeKeyCursor, parse, requirePrincipal } from "@workaio/service-kit";
 import { authorize, recordAudit, withTransaction } from "@workaio/shared";
 import type { Request, Response } from "express";
 import { z } from "zod";
@@ -39,17 +39,39 @@ export class MessagesController extends ChatControllerBase {
     );
   }
 
+  /**
+   * A thread: its root, the links made from it and a page of replies, oldest first.
+   * `latest=1` gives the newest `limit` replies and `nextCursor` for the page before them (`cursor=`), which is
+   * how the thread panel opens a long thread; without either it reads forward from `after` (a seq), as tools do.
+   */
   @Get("messages/:id/thread")
-  async thread(@Req() req: Request, @Param("id") id: string, @Query("after") after?: string) {
+  async thread(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Query("after") after?: string,
+    @Query("limit") limit?: string,
+    @Query("cursor") cursor?: string,
+    @Query("latest") latest?: string,
+  ) {
     const p = requirePrincipal(req);
     assertAllowed(p, "message.read");
+    const n = Math.min(Math.max(Number(limit ?? 200) || 200, 1), 200);
+    const before = cursor ? Number(decodeKeyCursor(cursor, 1)[0]) : null;
+    if (before !== null && !Number.isFinite(before)) throw new BadRequestException("bad cursor");
+    const backwards = before !== null || latest === "1" || latest === "true";
     return guard(() =>
       withTransaction(this.pool, async (c) => {
         const root = await loadMessage(c, id, p.id);
         await assertCanRead(c, p, root.channelId);
-        const replies = await selectMessages(c, "m.thread_root_id = $1 AND m.seq > $2", [id, Number(after ?? 0) || 0], p.id, "m.seq ASC", 200);
         const links = (await c.query(`SELECT kind, ref_id AS "refId", title, created_by AS "createdBy" FROM thread_links WHERE root_id = $1 ORDER BY created_at`, [id])).rows;
-        return { root, replies, links };
+        if (!backwards) {
+          const replies = await selectMessages(c, "m.thread_root_id = $1 AND m.seq > $2", [id, Number(after ?? 0) || 0], p.id, "m.seq ASC", n);
+          return { root, replies, links, nextCursor: null };
+        }
+        // One more than asked tells whether anything older is left.
+        const rows = await selectMessages(c, "m.thread_root_id = $1 AND ($2::bigint IS NULL OR m.seq < $2)", [id, before], p.id, "m.seq DESC", n + 1);
+        const replies = rows.slice(0, n).reverse();
+        return { root, replies, links, nextCursor: rows.length > n ? encodeKeyCursor(replies[0]!.seq) : null };
       }),
     );
   }
@@ -161,12 +183,14 @@ export class MessagesController extends ChatControllerBase {
         if (m.authorId !== p.id && !authorize(p, "message.delete_any").allowed) throw new Forbidden("cannot delete this message");
         await c.query("UPDATE messages SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL", [id]);
         await emit(c, "chat.message.deleted.v1", "chat.message", id, { messageId: id, channelId: m.channelId });
-        // A moderator removing someone else's message goes to the audit trail (ADR 0025): never the text, and a
-        // private conversation only by its kind. People deleting their own messages are not traced.
-        if (m.authorId !== p.id) {
-          const ch = (await c.query<{ kind: string; name: string | null }>("SELECT kind, name FROM channels WHERE id = $1", [m.channelId])).rows[0];
+        // Deletions go to the audit trail (ADR 0025) with who deleted whose message: never the text, and a private
+        // conversation only by its kind. A moderator removing someone else's message is always recorded; a person
+        // deleting their own is recorded in channels only (in a DM or group it would say who talks to whom).
+        const ch = (await c.query<{ kind: string; name: string | null }>("SELECT kind, name FROM channels WHERE id = $1", [m.channelId])).rows[0];
+        const own = m.authorId === p.id;
+        if (!own || ch?.kind === "public" || ch?.kind === "private") {
           await recordAudit(c, {
-            action: "chat.message.deleted",
+            action: own ? "chat.message.deleted_own" : "chat.message.deleted",
             targetType: "message",
             targetId: id,
             targetLabel: ch?.kind === "public" && ch.name ? `#${ch.name}` : null,

@@ -90,11 +90,11 @@ export async function sendDigests(
 
 /** Categories a person can mute; each maps to notification kinds. "action" approvals cannot be muted. */
 export const MUTE_GROUPS: Record<string, string[]> = {
-  mention: ["mention", "task.mention"],
+  mention: ["mention", "task.mention", "whiteboard.mention"],
   dm: [],
   task: ["task.assigned", "task.completed", "task.commented", "task.due"],
   meeting: ["meeting.invited", "meeting.updated"],
   decision: ["decision.proposed", "decision.decided"],
   leave: ["leave.decided"],
-  doc: ["doc.updated", "doc.commented"],
+  doc: ["doc.updated", "doc.commented", "whiteboard.commented"],
 };

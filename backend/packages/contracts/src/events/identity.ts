@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineEvent, id, ids } from "./define.js";
+import { defineEvent, id, ids, timestamp } from "./define.js";
 
 const member = z.object({ userId: id, email: z.string(), displayName: z.string() });
 
@@ -33,6 +33,32 @@ export const identityEvents = {
     summary: "A member was offboarded: sessions end, profile becomes inactive",
     intent: "projection",
     payload: z.object({ userId: id }),
+  }),
+  "identity.member.erased.v1": defineEvent({
+    aggregateType: "identity.member",
+    summary: "A former member's personal data was erased (a privacy request); every module removes what it holds about them. Carries the id only, never the name or email",
+    intent: "projection",
+    payload: z.object({ userId: id }),
+  }),
+  "identity.member.signed_in_new_device.v1": defineEvent({
+    aggregateType: "identity.member",
+    summary: "An account was signed in to from a device it had not used before; the person is told (never for the account's first sign-in)",
+    intent: "projection",
+    payload: z.object({
+      userId: id,
+      browser: z.string().nullable(),
+      os: z.string().nullable(),
+      // The address the sign-in came from as the server saw it; no place is looked up for it.
+      ip: z.string().nullable(),
+      localNetwork: z.boolean(),
+      at: timestamp,
+    }),
+  }),
+  "identity.member.passkey_added.v1": defineEvent({
+    aggregateType: "identity.member",
+    summary: "A passkey was added to an account; the person is told, since a passkey signs in without the password",
+    intent: "projection",
+    payload: z.object({ userId: id, passkeyId: id, name: z.string() }),
   }),
   "identity.team.deleted.v1": defineEvent({
     aggregateType: "identity.team",

@@ -12,10 +12,11 @@ you want to announce.
 - [ ] `manifest.json` › `version` equals the workspace release being launched (`1.0.0`); the release workflow bumps it with the other manifests (`tooling/scripts/release.mjs`).
 - [ ] `pnpm --filter @workaio/web ext:zip` → `frontend/web/public/downloads/workspace-ai.zip` (upload this).
 - [ ] `pnpm --filter @workaio/web test:ext` green.
-- [ ] Screenshots 1280×800 (Chrome accepts 1280×800 or 640×400; Firefox any size up to 2400×1800) from
-      `docs/extension/screenshots/` (regenerate: `EXT_SHOTS=1 pnpm --filter @workaio/web test:ext`; see
-      [screenshots/README.md](screenshots/README.md)).
-- [ ] Promo tile 440×280 (Chrome, optional but shown in search): crop of `docs/assets/social-preview.png` with the
+- [ ] Screenshots 1280×800 (Chrome accepts 1280×800 or 640×400; Firefox any size up to 2400×1800):
+      `EXT_SHOTS=1 pnpm --filter @workaio/web test:ext` writes them to `docs/extension/screenshots/` (not committed;
+      `frontend/web/e2e-extension/screenshots.spec.ts` takes them on a neutral stand-in chat page): the notice, redact
+      mode, the "Did AI help?" chip, block mode, the options page, the task-link chip.
+- [ ] Promo tile 440×280 (Chrome, optional but shown in search): a crop of `website/public/og.png` with the
       extension name; marquee 1400×560 optional.
 - [ ] Privacy policy URL live: `https://github.com/hungga1711/workaio/blob/main/docs/extension/privacy-policy.md`.
 - [ ] Support URL: `https://github.com/hungga1711/workaio/discussions`.
@@ -32,8 +33,8 @@ you want to announce.
 
 **Category:** Productivity › Workflow & Planning (fallback: Productivity › Tools)
 
-**Language:** English (the extension's default locale is `en`); add Vietnamese, Simplified Chinese and Spanish as
-listing languages with the fields at the end of this page. The package ships `_locales/en`, `vi`, `zh_CN` and `es`.
+**Language:** English (the extension's default locale is `en`); add Vietnamese as a listing
+language with the fields at the end of this page. The package ships `_locales/en` and `vi`.
 
 **Detailed description:**
 
@@ -52,6 +53,9 @@ What it does
   shows you the text that will be sent, with the sensitive parts replaced by [ID], [CARD], [SECRET], [EMAIL], [IBAN]…
 • One tap after an answer: "Did AI help? Yes / Partly / No".
 • Optional: link a conversation to the workspace task you had open, which you confirm in workspace.
+• Optional, off until you turn it on: Grok inside X (x.com/i/grok). The browser then asks for x.com; the extension
+  works on the Grok page only and does nothing on the rest of X. Best effort: if X changes that page, the notice
+  on it says the page is not being checked.
 
 What it never does
 • Nothing is recorded before you paste the connection code from workspace › Me › My AI, and nothing before you press
@@ -77,7 +81,7 @@ after the person connects it, with a filter for sensitive data.
 | Permission | Why |
 |---|---|
 | `storage` | Keeps the server address and connection code the person pasted, the queue of unsent events (at most 500), the company's policy (keep answers, sensitive-data mode, keyword list) and the "Did AI help?" asked list. Nothing is synced. |
-| `scripting` | Registers the optional task-hint script (`hint.js`) on the company's own workspace origin, only after the person ticks the option and the browser grants that origin; unregisters it when the option is cleared or the extension is disconnected. |
+| `scripting` | Registers two optional scripts, each only after the person ticks its option and the browser grants the host, and unregisters them when the option is cleared, the permission is removed or the extension is disconnected: the task-hint script (`hint.js`) on the company's own workspace origin, and the same content script the AI sites use on `https://x.com/i/grok*` (Grok inside X). Also loads that content script into an x.com tab that reaches `/i/grok` without a page load (X is a single-page app), which a registered script cannot do. |
 | Host `https://chatgpt.com/*`, `https://chat.openai.com/*` | Runs the content script on ChatGPT to catch the send action, read the prompt at that moment, show the notice and the safety-net panel. |
 | Host `https://claude.ai/*` | Same, on Claude. |
 | Host `https://gemini.google.com/*` | Same, on Gemini. |
@@ -95,6 +99,7 @@ after the person connects it, with a filter for sensitive data.
 | Host `https://huggingface.co/chat/*` | Same, on HuggingChat (only the chat, not the rest of Hugging Face). |
 | Host `https://chat.z.ai/*` | Same, on Z.ai. |
 | Host `https://duck.ai/*` | Same, on Duck.ai. |
+| Optional host `https://x.com/i/grok*` | Grok is also offered inside X at `x.com/i/grok`. X is a social network, not a chat site, so it is not a required host: it is requested only when the person ticks "Also record Grok inside X" on the options page, and removed when they untick it. Chrome grants hosts, not paths, so the prompt and the granted permission read x.com; the extension limits itself to the path: the content script is registered for `https://x.com/i/grok*`, re-checks the address at every key press, click and send, and outside `/i/grok` reads nothing, shows nothing and sends nothing. The tab address the browser reports for x.com tabs is used only to load the script when a tab arrives at `/i/grok` without a page load. |
 | Optional host `https://*/*`, `http://*/*` | The company's workspace server has a different address for every company, unknown in advance. The extension never requests the wildcard: when the person ticks "Suggest the task I have open in workspace", it requests **only the one origin** from the connection code (`https://work.example.com/*`), and that origin is used solely to read the id of the last opened task. `http://*/*` covers a server on the company network without HTTPS (e.g. `http://192.168.1.20`) and local development; again only that one origin is ever requested. Without the option ticked, no optional permission is ever requested. |
 
 **Remote code:** No. All code ships in the package; nothing is fetched or evaluated at runtime.
@@ -145,6 +150,10 @@ It talks to exactly one server: the one in the connection code the user pastes o
    code as invalid after one POST to example.com, which demonstrates the only network call it makes.
 The optional host permission (https://*/*) is never requested as a wildcard; the options page requests one origin
 (the user's company server) only when the "task hint" box is ticked (options.js, chrome.permissions.request).
+The optional host https://x.com/i/grok* is requested only when the "Also record Grok inside X" box is ticked. The
+content script is registered for that path only (background.js, syncOptionalSites) and checks the path again at
+every send (content.js, active); `pnpm --filter @workaio/web test:ext` (grok-x.spec.ts) shows it inert on other
+x.com pages, including after in-page navigation.
 Field-by-field list of what is sent: docs/extension/what-is-sent.md.
 ```
 
@@ -156,18 +165,13 @@ Field-by-field list of what is sent: docs/extension/what-is-sent.md.
 Microsoft Partner Center accepts the Chrome package unchanged. Reuse the Chrome fields; the privacy policy URL and
 the permission justifications are asked in the same form.
 
-## Other listing languages
+## Vietnamese listing
 
 The detailed description keeps the three parts of the English one ("What it does", "What it never does",
 "Transparency"); translate it from the English text above.
 
 **Tiếng Việt · Tóm tắt:** Xem đội của bạn dùng ChatGPT, Claude, Gemini và Copilot thế nào trong công việc, có thông
 báo rõ ràng và bộ lọc chặn dữ liệu nhạy cảm.
-
-**简体中文 · 摘要：** 了解团队在工作中如何使用 ChatGPT、Claude、Gemini 和 Copilot：页面上有明显提示，敏感数据在发送前被拦截。
-
-**Español · Resumen:** Descubre cómo tu equipo usa ChatGPT, Claude, Gemini y Copilot en el trabajo, con un aviso
-visible y un filtro que detiene los datos sensibles.
 
 ## Company-wide install
 

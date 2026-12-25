@@ -1,8 +1,8 @@
+import { meAsMember } from "@/lib/all-members";
 import { gw } from "@/lib/gateway";
 import { PeopleDirectory } from "@/components/me/PeopleDirectory";
 import type { Metadata } from "next";
 import { getT } from "@/lib/i18n/server";
-import { readSession } from "@/lib/session";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -32,11 +32,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   // Only a one-person directory offers the invite link, so only then ask who may invite.
   let canInvite = false;
   if (!dept && employees.length === 1 && !nextCursor) {
-    const [session, { members }] = await Promise.all([
-      readSession(),
-      gw<{ members: { userId: string; isOwner: boolean; roles?: string[] }[] }>("/api/identity/members").catch(() => ({ members: [] })),
-    ]);
-    const me = members.find((m) => m.userId === session?.userId);
+    const me = await meAsMember().catch(() => null);
     canInvite = Boolean(me?.isOwner || me?.roles?.some((r) => r === "Owner" || r === "Admin"));
   }
   return (

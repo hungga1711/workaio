@@ -24,8 +24,6 @@ export function mergeCatalog(base: Messages, over: Catalog | undefined): Message
       if (typeof v === "string") out[k] = typeof ov === "string" && ov ? ov : v;
       else out[k] = ov && typeof ov === "object" ? merge(v as Record<string, unknown>, ov as Record<string, unknown>) : v;
     }
-    // Plural forms a language needs and English lacks (Spanish _many) are kept beside the merged keys.
-    for (const [k, v] of Object.entries(o)) if (!(k in out) && typeof v === "string" && /_(zero|one|two|few|many|other)$/.test(k)) out[k] = v;
     return out;
   };
   return merge(base as unknown as Record<string, unknown>, over as Record<string, unknown>) as unknown as Messages;

@@ -11,9 +11,8 @@ pool of 10, `backend/server/src/modules/identity/app.ts`). Baseline:
 One workspace ([README §2](README.md#2-one-workspace)): membership is a row in `members`; API keys are read
 directly from their table.
 
-Single sign-on and SCIM were removed in `006_drop_sso_scim.sql`: `sso_configs`, `sso_states` and `user_identities`
-are dropped, as are `members.external_id` (and its unique index), `users.sso_only`, `auth_sessions.idp` and the
-`member.provision` permission. People sign in with email and password only.
+People sign in with email and password only: there is no single sign-on or SCIM, and no `member.provision`
+permission.
 
 ## Membership aggregate
 
@@ -32,6 +31,7 @@ A person's membership in the workspace.
 | `created_at` | timestamptz | NOT NULL DEFAULT now() | |
 | `updated_at` | timestamptz | NOT NULL DEFAULT now() | |
 | `last_seen_at` | timestamptz | NULL | Last use, updated at most every 5 min (`repo.ts`) |
+| `erased_at` | timestamptz | NULL | Set when the member's personal data was erased (`007_member_erased.sql`, `erasure.ts`): the row stays under its id with `display_name` “Deleted member” and a placeholder `email` (`deleted-<id>@deleted.invalid`), `status` stays `disabled` and it can never be enabled again ([what is erased](../compliance.md#when-someone-leaves-hand-over-and-erasure)) |
 
 PK `(user_id)`; UNIQUE `(email)`.
 
@@ -82,8 +82,7 @@ A permission a role holds, at a scope.
 
 PK `(role_id, permission)`; FK `(role_id) → roles` ON DELETE CASCADE.
 Data migrations: `004_ai_prompt_manage.sql` gives `ai.prompt.manage` to every role that holds `ai.policy.manage`
-(same scope) and to the system `Manager` role at `DEPARTMENT`; `006_drop_sso_scim.sql` deletes `member.provision`
-from every role, agent and API key.
+(same scope) and to the system `Manager` role at `DEPARTMENT`.
 
 ### `member_roles`
 Columns `user_id`, `role_id` (text NOT NULL).
@@ -191,12 +190,14 @@ The identity module authenticates people itself ([why](../architecture/decisions
 | Table | Key | Holds |
 |---|---|---|
 | `users` | `id`, unique index `users_email_idx (lower(email))` | `email`, `given_name`, `family_name` (DEFAULT ''), `password_hash` (bcrypt, NULL until set), `password_changed_at`, `password_must_change` (a password someone else set must be replaced first; the gateway allows only the change-password screen), `enabled`, `auth_version` (DEFAULT 1, the `rv` claim; bumped by password change and sign-out-everywhere), `totp_secret_enc`, `totp_pending_enc`, `totp_enabled`, `totp_last_step` (replay guard), `created_at`, `updated_at` |
-| `auth_sessions` | `id` (the `sid` claim) | one sign-in on one device: `user_id` → `users` CASCADE, `method` (CHECK `password`), `mfa`, `ip`, `user_agent`, `created_at`, `last_seen_at`, absolute `expires_at` (`AUTH_SESSION_MAX_DAYS`, default 90), `revoked_at` + `revoke_reason`. Index `auth_sessions_user_idx (user_id) WHERE revoked_at IS NULL` |
+| `auth_sessions` | `id` (the `sid` claim) | one sign-in on one device: `user_id` → `users` CASCADE, `method` (CHECK `password` or `passkey`), `mfa` (true after a two-step code, and for every passkey sign-in), `ip`, `user_agent`, `created_at`, `last_seen_at`, absolute `expires_at` (`AUTH_SESSION_MAX_DAYS`, default 90), `revoked_at` + `revoke_reason`, `passkey_id` (the passkey that opened it, NULL for a password sign-in; no foreign key: removing a passkey ends its sessions with `revoke_reason = 'passkey_removed'`). Indexes `auth_sessions_user_idx (user_id) WHERE revoked_at IS NULL`, `auth_sessions_passkey_idx (passkey_id) WHERE passkey_id IS NOT NULL AND revoked_at IS NULL` |
 | `auth_refresh_tokens` | `token_hash` | refresh tokens of a session: `session_id` → `auth_sessions` CASCADE, `created_at`, `expires_at` (`AUTH_REFRESH_DAYS`, default 30), `used_at` once rotated; a used one presented again revokes the session. Index `auth_refresh_tokens_session_idx (session_id)` |
 | `auth_challenges` | `token_hash` | pending two-step sign-ins: `user_id` → `users` CASCADE, `ip`, `user_agent`, `attempts` (DEFAULT 0), `created_at`, `expires_at`, `used_at`; 5 minutes, 5 attempts, single use |
 | `auth_recovery_codes` | (`user_id`, `code_hash`) | ten single-use recovery codes, `user_id` → `users` CASCADE, `used_at` |
+| `auth_passkeys` | `id`, UNIQUE `credential_id` | a person's passkeys (WebAuthn, `auth/passkeys.ts`): `user_id` → `users` CASCADE, `credential_id` (base64url), `public_key` bytea (COSE; the private key never leaves the device), `counter` (the authenticator's signature counter, 0 for synced passkeys), `transports` text[], `device_type` (CHECK `singleDevice`, `multiDevice`), `backed_up`, `aaguid`, `name` (shown in Me › Security), `created_at`, `last_used_at`. Index `auth_passkeys_user_idx (user_id)`; at most 20 per account (code). Rows are deleted by the person (Me › Security), by a password reset (emailed link, an admin's link or temporary password), by an admin's two-step reset, by deactivating the member and by erasure; a password change made while signed in and "sign out everywhere" keep them |
+| `auth_devices` | (`user_id`, `device_hash`) | devices an account has signed in from, for the new-device notice (`auth/devices.ts`): `user_id` → `users` CASCADE, `device_hash` (SHA-256 of the web app's `wos_dev` cookie, or of the browser and system names when a client sends none), `label` ("Chrome · macOS"), `ip`, `first_seen_at`, `last_seen_at`; the 50 seen most recently are kept per account |
 | `auth_keys` | `kid` | Ed25519 signing keys: `private_enc`, `public_jwk` jsonb, `created_at`, `retires_at` (one day after the next key; rotated every `AUTH_KEY_ROTATE_DAYS`, default 30) |
-| `auth_events` | `id` bigint (sequence `auth_events_id_seq`) | sign-in history, 90 days: `at`, `type` (`LOGIN`, `LOGIN_ERROR`, `LOGOUT`, `UPDATE_PASSWORD`, `RESET_PASSWORD`, `MFA_ENABLED`, `MFA_DISABLED`, `REFRESH_TOKEN_REUSED`; not CHECKed), `user_id`, `email`, `ip`, `user_agent`, `error`. Indexes `(at DESC)`, `(lower(email), at DESC)`, `(user_id, at DESC)` |
+| `auth_events` | `id` bigint (sequence `auth_events_id_seq`) | sign-in history, 90 days: `at`, `type` (`LOGIN`, `LOGIN_ERROR`, `LOGOUT`, `UPDATE_PASSWORD`, `RESET_PASSWORD`, `MFA_ENABLED`, `MFA_DISABLED`, `PASSKEY_ADDED`, `PASSKEY_REMOVED`, `REFRESH_TOKEN_REUSED`; not CHECKed), `user_id`, `email`, `ip`, `user_agent`, `error`. Indexes `(at DESC)`, `(lower(email), at DESC)`, `(user_id, at DESC)` |
 
 Also part of sign-in: `workspace_settings.require_mfa` (Admin › Bảo mật › require two-step). The job `auth-prune`
 (every 6 h, `identity/start.ts`) deletes events older than 90 days, challenges a day after expiry, sessions 30 days
@@ -240,8 +241,7 @@ SMTP settings entered in Admin › Settings › Email, so email works without ed
 | `at` | timestamptz | NOT NULL DEFAULT now() | |
 
 PK `id`. Index `audit_log_at_idx (at DESC)`. No retention. New entries also go to platform's `audit_trail` as
-`audit.entry.recorded.v1` events (`repo.ts` `audit()`); `003_audit_trail_backfill.sql` put the earlier entries in
-the outbox once, keyed by the entry id.
+`audit.entry.recorded.v1` events (`repo.ts` `audit()`), keyed by the entry id.
 
 ### `outbox`, `processed_events`, `dead_events`
 Standard shapes ([README §4](README.md#4-outbox-and-idempotent-consumers)). Identity's relay publishes its events;
@@ -252,7 +252,7 @@ its one consumer group (`identity-org`, department mirror) dedupes in `processed
 
 - Enforced FKs (all inside identity, ON DELETE CASCADE): `team_members` → `teams`, `members`; `member_roles` →
   `members`, `roles`; `role_grants` → `roles`; `agent_grants` → `agents`; `member_avatars` → `members`;
-  `auth_sessions`, `auth_challenges`, `auth_recovery_codes` → `users`; `auth_refresh_tokens` → `auth_sessions`;
+  `auth_sessions`, `auth_challenges`, `auth_recovery_codes`, `auth_passkeys`, `auth_devices` → `users`; `auth_refresh_tokens` → `auth_sessions`;
   `oauth_grants` → `oauth_clients`; `oauth_codes`, `oauth_tokens` → `oauth_grants`.
 - Unenforced (by value): `members.user_id` → `users.id`, `agents.owner_user_id`, `api_keys.created_by`,
   `account_tokens.user_id`, `oauth_grants.user_id`, `mcp_calls.user_id`, `members.department_id` (employee).
@@ -261,8 +261,6 @@ its one consumer group (`identity-org`, department mirror) dedupes in `processed
 
 ![Identity schema](../diagrams/db-identity.svg)
 
-<sub>[Open the full-size diagram](../diagrams/db-identity.html)</sub>
-
 Core tables for the ER diagram:
 
 - `members` (PK user_id) → `users.id` (logical) ← `member_avatars`
@@ -270,6 +268,6 @@ Core tables for the ER diagram:
 - `roles` ← `role_grants`
 - `roles` ← `member_roles` → `members`
 - `agents` ← `agent_grants`
-- `users` ← `auth_sessions` ← `auth_refresh_tokens`; `users` ← `auth_challenges`, `auth_recovery_codes`
+- `users` ← `auth_sessions` ← `auth_refresh_tokens`; `users` ← `auth_challenges`, `auth_recovery_codes`, `auth_passkeys`, `auth_devices`
 - `oauth_clients` ← `oauth_grants` ← `oauth_codes`, `oauth_tokens`
 - `api_keys`, `account_tokens`, `mcp_calls`, `mail_settings`, `workspace_settings`, `audit_log` (standalone)

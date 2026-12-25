@@ -1,7 +1,7 @@
 # Agent questions: the AI asks before it acts
 
 An AI step of a task's agent workflow can stop and ask the people on the task what it needs, the way a coding agent
-asks before it changes code. Added 2026-11-05. Code: `backend/server/src/modules/work/agent-ask.ts` (the protocol, pure
+asks before it changes code. Code: `backend/server/src/modules/work/agent-ask.ts` (the protocol, pure
 functions), `workflows.ts` beside it (runs; the whole workflow model is in [agent-workflows.md](agent-workflows.md)),
 `frontend/web/src/components/workflows/Ask*.tsx`, `TaskAskCard.tsx`, `useOpenAsks.ts`, `components/chat/AskConversation.tsx`.
 
@@ -10,7 +10,7 @@ functions), `workflows.ts` beside it (runs; the whole workflow model is in [agen
 - **Chat sidebar**: while a run waits for answers or an approval, a small **Waiting for you** group (`AskNav.tsx`)
   lists one temporary item per open round or approval the reader may give, named by the task code ("T-142 · AI asks")
   with a dot. It opens `/app/chat/ask/<runId>`, a conversation built
-  from the run that reads like any chat (2026-11-11): the AI asks one question a message, its choices are pills under
+  from the run that reads like any chat: the AI asks one question a message, its choices are pills under
   the message (its own guess marked "Gợi ý", "Bỏ qua câu này" on an optional one), anything else is typed in the
   composer docked under the thread (Enter sends), and each answer shows as the reader's bubble, changeable until the
   round is sent. A typed last answer sends the round; a picked one waits for **Gửi trả lời**. **Để AI tự quyết** sits
@@ -25,7 +25,9 @@ functions), `workflows.ts` beside it (runs; the whole workflow model is in [agen
 - **AI › Workflow**: a run waiting for answers is highlighted in "Đang chạy và gần đây" with **Trả lời**; the
   "waiting" figure counts approvals and questions together.
 - **Inbox**: the starter and the assignee get a "needs action" notice (`task.agent_ask`, also pushed); it is settled
-  when anyone answers, lets the AI decide, or the run is cancelled.
+  when anyone answers, lets the AI decide, or the run is cancelled. The same two people get `task.agent_blocked` when
+  the data safety net stops a step (a run nobody is watching must not end without telling anyone); it opens this
+  conversation, which then says which rule stopped the run and what to do.
 
 ## No chat rows
 
@@ -59,14 +61,14 @@ line), or a reply that is only `{"ask": [...]}` / `{"questions": [...]}`; ordina
 At most 5 questions a round and 6 options a question; a "choice" needs two options.
 
 - **Server runner** (company AI): `driveServerRun` composes the step's prompt (`composePrompt`: the rendered
-  instruction, the answers so far, the hint), calls the ai module as before, and parses the reply. A question round
+  instruction, the answers so far, the hint), calls the ai module, and parses the reply. A question round
   parks the run; answering kicks the drive again as the person who answered (like approving).
-- **Runner** (`frontend/web/public/runner/workspace-runner.mjs`, protocol v2 since 2026-11-12): the server renders
+- **Runner** (`frontend/web/public/runner/workspace-runner.mjs`, protocol v2): the server renders
   every step's instruction for the runner too (`runner/runs/:id/next`), with the answers so far and the ask or decide
   hint already in it, so the runner adds nothing. The coding agent prints the block and exits; the runner reports the
   output as usual, the server sees the block and answers `{ status: "waiting_input" }`, and the runner goes back to
   polling. Once answered the run is `queued` again and a runner re-claims it at the same step.
-- **Cap** (2026-11-10; one round per run on the first AI step from 11-08 to 11-10): any AI step may ask, and ask again
+- **Cap**: any AI step may ask, and ask again
   after the answers, up to three rounds per step (`MAX_STEP_ROUNDS`) and six per run (`MAX_RUN_ROUNDS`). Over a cap,
   or after "Để AI tự quyết" on that step, the questions reach nobody: the step runs again with `DECIDE_HINT` (assume,
   say what you assumed, do the step); a step that still asks fails the run with "the AI kept asking questions".
@@ -102,7 +104,7 @@ All on the run (`workspace.work.run`, aggregate = run id):
 
 ## On the phone: notices, and acting from the notification
 
-Added 2026-11-13. A run that waits for a person tells exactly the people who can act, once per wait, in the inbox
+A run that waits for a person tells exactly the people who can act, once per wait, in the inbox
 ("Needs action") and as a push, and the notice is settled for everyone when anyone acts.
 
 | The run waits for | Who is told |

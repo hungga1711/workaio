@@ -2,7 +2,7 @@
 
 import { TASK_INTENT } from "@/components/workflows/intent";
 import { useToast } from "@/components/ui/Toast";
-import { aiProblem, budgetMessage } from "@/lib/ai-spend";
+import { aiProblem, aiRefused, safetyNote, type SafetyNotice } from "@/lib/ai-spend";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -222,8 +222,10 @@ export function Conversation({
   // "Gửi sau": my messages waiting to go out in this conversation.
   const [scheduled, setScheduled] = useState<{ id: string; body: string; at: string }[]>([]);
   useEffect(() => {
-    api<{ scheduled: { id: string; body: string; at: string }[] }>(`chat/scheduled?channelId=${channelId}`)
-      .then((r) => setScheduled(r.scheduled))
+    // Paged by the server; every page is read (lazyReads.ts, loaded on demand).
+    import("./lazyReads")
+      .then((m) => m.scheduledIn(channelId))
+      .then(setScheduled)
       .catch(() => undefined);
   }, [channelId]);
   // A scheduled message that went out leaves the list when it arrives.
@@ -268,8 +270,11 @@ export function Conversation({
     const to = locale === "vi" && vietnamese ? "en" : locale;
     setTranslations((cur) => ({ ...cur, [m.id]: { text: null, to } }));
     try {
-      const r = await api<{ text: string }>("ai/translate", { method: "POST", body: { text: text.slice(0, 4000), to } });
+      const r = await api<{ text: string; safety?: SafetyNotice }>("ai/translate", { method: "POST", body: { text: text.slice(0, 4000), to } });
       setTranslations((cur) => ({ ...cur, [m.id]: { text: r.text, to } }));
+      // Parts the company's safety net hid from the AI come back as placeholders in the translation: say why.
+      const hidden = safetyNote(t, r.safety);
+      if (hidden) setFlash(hidden);
     } catch (e) {
       setTranslations((cur) => {
         const n = { ...cur };
@@ -277,7 +282,7 @@ export function Conversation({
         return n;
       });
       const st = (e as { status?: number }).status;
-      setFlash(budgetMessage(t, e) ?? (st === 503 ? t("chat.translate.unavailable") : t("chat.translate.failed")));
+      setFlash(aiRefused(t, e) ?? (st === 503 ? t("chat.translate.unavailable") : t("chat.translate.failed")));
     }
   };
   const remind = async (m: Message, at: Date) => {
@@ -723,11 +728,13 @@ export function Conversation({
     atBottom.current = true;
     try {
       if (turn.agent) {
-        const r = await api<{ visibility: string; answer: string; note?: string }>(`ai/agents/${turn.agent.id}/invoke`, {
+        const r = await api<{ visibility: string; answer: string; note?: string; safety?: SafetyNotice }>(`ai/agents/${turn.agent.id}/invoke`, {
           method: "POST",
           body: { channelId, prompt: turn.question || "status" },
         });
         // A public agent answer is posted to the channel by the server and arrives over realtime.
+        const hidden = safetyNote(t, r.safety);
+        if (hidden) setFlash(hidden);
         if (r.visibility === "private") patch({ answer: `${r.answer}${r.note ? `\n\n${r.note}` : ""}` });
         else setAiTurns((cur) => cur.filter((t) => t.id !== turn.id));
       } else {

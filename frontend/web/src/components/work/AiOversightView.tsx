@@ -1,5 +1,6 @@
 "use client";
 
+import { CutNote } from "@/components/ui/CutNote";
 import { dateFormat } from "@/lib/intl";
 import { useToast } from "@/components/ui/Toast";
 import { topicLabel, topicLabels, sourceLabel, sensitiveLabel } from "@/lib/ai-labels";
@@ -96,6 +97,9 @@ export interface AiOversight {
   topicLabels?: { key: string; labelVi: string; labelEn: string }[];
   recent: AiConversation[];
   flagged: AiConversation[];
+  /** Both lists are the latest of the period: true when the period holds more. */
+  recentTruncated?: boolean;
+  flaggedTruncated?: boolean;
 }
 
 /** Work module followup/outcomes: what the same people got done (Theo dõi's numbers, per window). */
@@ -246,6 +250,7 @@ export function AiOversightView({ data, outcomes }: { data: AiOversight; outcome
             <InfoTip text={t("aiw.o.attentionLead")} label={t("aiw.o.attention")} align="right" />
           </PanelHead>
           <ConversationList items={data.flagged} people={data.people} compact custom={custom} />
+          <CutNote cut={data.flaggedTruncated} count={data.flagged.length} />
         </section>
       ) : null}
 
@@ -261,7 +266,12 @@ export function AiOversightView({ data, outcomes }: { data: AiOversight; outcome
                   id: "ai-recent",
                   title: t("aiw.o.recent"),
                   meta: String(data.recent.length),
-                  body: <ConversationList items={data.recent} people={data.people} custom={custom} />,
+                  body: (
+                    <>
+                      <ConversationList items={data.recent} people={data.people} custom={custom} />
+                      <CutNote cut={data.recentTruncated} count={data.recent.length} className="mt-2" />
+                    </>
+                  ),
                 },
               ]
             : []),
@@ -567,10 +577,10 @@ function PersonDrawer({ userId, name, days, onClose }: { userId: string; name: s
   const toast = useToast();
   const notDone = () => toast({ message: t("common.actionFailed") });
   const router = useRouter();
-  const [data, setData] = useState<{ conversations: AiConversation[] } | null>(null);
+  const [data, setData] = useState<{ conversations: AiConversation[]; conversationsTruncated?: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    api<{ conversations: AiConversation[] }>(`ai/oversight/people/${userId}?days=${days}`)
+    api<{ conversations: AiConversation[]; conversationsTruncated?: boolean }>(`ai/oversight/people/${userId}?days=${days}`)
       .then(setData)
       .catch(() => setFailed(true));
   }, [userId, days]);
@@ -609,7 +619,10 @@ function PersonDrawer({ userId, name, days, onClose }: { userId: string; name: s
       ) : data.conversations.length === 0 ? (
         <p className="text-ink-2 p-4 text-sm">{t("aiw.o.personEmpty", { count: days })}</p>
       ) : (
-        <ConversationList items={data.conversations} people={[{ userId, displayName: name }]} />
+        <>
+          <ConversationList items={data.conversations} people={[{ userId, displayName: name }]} />
+          <CutNote cut={data.conversationsTruncated} count={data.conversations.length} className="px-4 pb-4" />
+        </>
       )}
     </Drawer>
   );

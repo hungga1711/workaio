@@ -225,10 +225,16 @@ interface MessageDto {
 
 /** A channel by id, name (`general`, `#general`) or display name, among those the caller is in or may join. */
 async function channelRef(ctx: ToolContext, key: string) {
-  const r = await ok<{ channels: ChannelDto[]; browsable: ChannelDto[] }>(ctx.call("chat", "GET", "/channels"));
+  const r = await ok<{ channels: ChannelDto[]; browsable: ChannelDto[]; browsableNextCursor?: string | null }>(ctx.call("chat", "GET", "/channels"));
   const k = key.replace(/^#/, "").toLowerCase();
-  const all = [...r.channels.map((c) => ({ ...c, member: true })), ...r.browsable.map((c) => ({ ...c, member: false }))];
-  const hit = all.find((c) => c.id === key) ?? all.find((c) => c.name?.toLowerCase() === k) ?? all.find((c) => c.displayName?.toLowerCase() === k);
+  const find = (all: (ChannelDto & { member: boolean })[]) =>
+    all.find((c) => c.id === key) ?? all.find((c) => c.name?.toLowerCase() === k) ?? all.find((c) => c.displayName?.toLowerCase() === k);
+  let hit = find([...r.channels.map((c) => ({ ...c, member: true })), ...r.browsable.map((c) => ({ ...c, member: false }))]);
+  // `/channels` carries the first page of channels to join: one further down the alphabet is found by name.
+  if (!hit && r.browsableNextCursor && k) {
+    const more = await ok<{ channels: ChannelDto[] }>(ctx.call("chat", "GET", `/channels/browse?q=${encodeURIComponent(k)}&limit=200`));
+    hit = find(more.channels.map((c) => ({ ...c, member: false })));
+  }
   if (!hit) throw new ToolError(`No channel "${key}" that you can see. list_channels shows them.`, undefined, "not_found");
   return hit;
 }
@@ -933,11 +939,26 @@ export const TOOLS: Tool[] = [
   tool({
     name: "list_channels",
     title: "Chat channels",
-    description: "My channels and direct messages with unread counts, and public channels I could join.",
+    description:
+      "My channels and direct messages with unread counts, and public channels I could join (canJoin, by name). When canJoinNextCursor is set there are more to join: pass it as canJoinCursor for the next page.",
     readOnly: true,
-    input: z.object({}),
-    async run(_i, ctx) {
-      const [r, n] = await Promise.all([ok<{ channels: ChannelDto[]; browsable: ChannelDto[] }>(ctx.call("chat", "GET", "/channels")), names(ctx)]);
+    input: z.object({ canJoinCursor: z.string().max(400).optional() }),
+    async run(i, ctx) {
+      if (i.canJoinCursor) {
+        const more = await ok<{ channels: ChannelDto[]; nextCursor: string | null; total: number }>(
+          ctx.call("chat", "GET", `/channels/browse?limit=200&cursor=${encodeURIComponent(i.canJoinCursor)}`),
+        );
+        return {
+          channels: [],
+          canJoin: more.channels.map((c) => ({ id: c.id, name: c.displayName ?? c.name, members: c.memberCount ?? 0 })),
+          canJoinTotal: more.total,
+          canJoinNextCursor: more.nextCursor,
+        };
+      }
+      const [r, n] = await Promise.all([
+        ok<{ channels: ChannelDto[]; browsable: ChannelDto[]; browsableNextCursor?: string | null; browsableTotal?: number }>(ctx.call("chat", "GET", "/channels")),
+        names(ctx),
+      ]);
       return {
         channels: r.channels.map((c) => ({
           id: c.id,
@@ -949,6 +970,8 @@ export const TOOLS: Tool[] = [
           lastMessageAt: c.lastMessageAt ?? null,
         })),
         canJoin: r.browsable.map((c) => ({ id: c.id, name: c.displayName ?? c.name, members: c.memberCount ?? 0 })),
+        canJoinTotal: r.browsableTotal ?? r.browsable.length,
+        canJoinNextCursor: r.browsableNextCursor ?? null,
       };
     },
   }),
@@ -1105,7 +1128,8 @@ export const TOOLS: Tool[] = [
   tool({
     name: "attendance_summary",
     title: "Attendance summary",
-    description: "Days worked, hours, late arrivals, missed clock-outs, leave and absences per person I may see, for a period of up to 92 days (default: this month).",
+    description:
+      "Days worked, hours, late arrivals, missed clock-outs, leave and absences per person I may see, for a period of up to 92 days (default: this month). Paged by name (`limit`, at most 500): `total` is everyone in scope; when `nextCursor` is not null, call again with it as `cursor` for the next people.",
     readOnly: true,
     input: z.object({
       from: z
@@ -1117,9 +1141,11 @@ export const TOOLS: Tool[] = [
         .regex(/^\d{4}-\d{2}-\d{2}$/)
         .optional(),
       department: z.string().max(120).optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      cursor: z.string().max(600).optional(),
     }),
     async run(i, ctx) {
-      const q = new URLSearchParams(Object.entries(i).filter((e): e is [string, string] => typeof e[1] === "string" && !!e[1]));
+      const q = new URLSearchParams(Object.entries(i).flatMap(([k, v]): [string, string][] => (v === undefined || v === "" ? [] : [[k, String(v)]])));
       return ok(ctx.call("employee", "GET", `/attendance/summary${q.size ? `?${q}` : ""}`));
     },
   }),

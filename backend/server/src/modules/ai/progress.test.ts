@@ -11,14 +11,12 @@ describe("steps", () => {
     const done = stepText("overdue_tasks", { department: "Kỹ thuật" }, "vi", "x", ok("- T-1 a\n- T-2 b\n- T-3 c"));
     expect(done).toEqual({ text: "Đọc việc trễ hạn: Kỹ thuật · 3 mục", n: 3 });
     expect(stepText("search_workspace", { query: "ngân sách" }, "en", "x").text).toBe("Searching the workspace: “ngân sách”…");
-    expect(stepText("search_workspace", { query: "x y" }, "zh", "x", ok("Nothing in the workspace matches.")).text).toBe("搜索工作区: “x y” · 未找到");
+    expect(stepText("search_workspace", { query: "x y" }, "vi", "x", ok("Nothing in the workspace matches.")).text).toBe("Tìm trong workspace: “x y” · không thấy gì");
   });
 
   it("never shows an id, and says when a call was refused or failed", () => {
     expect(stepText("read_item", { id: "01M7MXYM7H23B928VE3K24PMAJ", type: "task" }, "en", "x").text).toBe("Opening…");
-    expect(stepText("get_task", { task: "T-9" }, "es", "x", { ok: false, content: "DENIED: not found or not permitted", sources: [] }).text).toBe(
-      "Leyendo la tarea: T-9 · sin acceso",
-    );
+    expect(stepText("get_task", { task: "T-9" }, "vi", "x", { ok: false, content: "DENIED: not found or not permitted", sources: [] }).text).toBe("Đọc việc: T-9 · không có quyền");
     expect(stepText("get_task", {}, "en", "x", { ok: false, content: "Tool failed; try again later.", sources: [] }).text).toBe("Reading the task · could not read");
   });
 

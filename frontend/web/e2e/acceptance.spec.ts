@@ -14,7 +14,7 @@ async function login(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email công việc").fill(email);
   await page.getByLabel("Mật khẩu").fill(PASSWORD);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(/\/app\/(home|welcome)/);
 }
 

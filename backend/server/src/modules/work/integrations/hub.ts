@@ -514,12 +514,15 @@ export async function linkThumbnail(deps: HubDeps, p: Principal, taskId: string,
   });
 }
 
+const PROJECT_REVIEWS = 300;
+
 /**
  * A project's pull and merge requests: every review linked to one of its tasks, open ones first, with the task each
  * belongs to. Only tasks the reader may open; cards as last read (a task's own page reads them again).
  */
 export async function projectReviews(deps: HubDeps, p: Principal, projectId: string) {
-  const rows = (
+  // The latest PROJECT_REVIEWS by their last change; `truncated` says when the project has more.
+  const loaded = (
     await deps.pool.query<
       LinkRow & { code: string; title: string; status: string; owner_id: string; assignee_id: string | null; team_id: string | null; project_id: string | null }
     >(
@@ -527,14 +530,16 @@ export async function projectReviews(deps: HubDeps, p: Principal, projectId: str
               l.added_by, l.created_at, t.code, t.title, t.status, t.owner_id, t.assignee_id, t.team_id, t.project_id
          FROM task_work_links l JOIN tasks t ON t.id = l.task_id
         WHERE t.project_id = $1 AND l.kind = 'review' AND NOT l.dismissed
-        ORDER BY l.card_at DESC NULLS LAST LIMIT 300`,
+        ORDER BY l.card_at DESC NULLS LAST, l.id LIMIT ${PROJECT_REVIEWS + 1}`,
       [projectId],
     )
-  ).rows.filter((r) => canReadTask(p, r));
+  ).rows;
+  const rows = loaded.slice(0, PROJECT_REVIEWS).filter((r) => canReadTask(p, r));
   if (!rows.length && !(await deps.pool.query("SELECT 1 FROM projects WHERE id = $1", [projectId])).rowCount) throw new NotFound("project not found");
   const connections = (await deps.pool.query<ConnectionRow>("SELECT * FROM integration_connections")).rows;
   const order: Record<string, number> = { open: 0, draft: 1, merged: 2, closed: 3 };
   return {
+    truncated: loaded.length > PROJECT_REVIEWS,
     reviews: rows
       .map((r) => ({ ...linkDto(r, !!connectionFor(r, connections)), task: { id: r.task_id, code: r.code, title: r.title, status: r.status } }))
       // One never read (its tool is not connected) may be anything: after the open ones, before what is over.
