@@ -39,7 +39,11 @@ export function AiSafetyAdmin({ policy, keywords }: { policy: AiSafetyPolicy; ke
       await fn();
       setMsg({ text: ok, tone: "ok" });
     } catch (e) {
-      setMsg({ text: (e as { status?: number }).status === 409 ? t("aiSafety.exists") : t("aiAdmin.saveFailed"), tone: "err" });
+      const { status, body } = e as { status?: number; body?: { error?: string; max?: number } };
+      setMsg({
+        text: body?.error === "keyword_limit" ? t("aiSafety.limit", { max: body.max ?? 0 }) : status === 409 ? t("aiSafety.exists") : t("aiAdmin.saveFailed"),
+        tone: "err",
+      });
     } finally {
       setBusy(false);
     }

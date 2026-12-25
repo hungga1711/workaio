@@ -97,6 +97,8 @@ const ICON: Record<string, (p: { className?: string }) => React.ReactNode> = {
   "task.agent_approval": ApprovalIcon,
   // A workflow's AI step the company's data safety rule stopped (opens the run).
   "task.agent_blocked": BotIcon,
+  // A workflow run that failed for any other reason (opens the run).
+  "task.agent_failed": BotIcon,
   reminder: ClockIcon,
   "doc.updated": FileIcon,
   "doc.commented": ChatIcon,

@@ -2,7 +2,7 @@ import { logger } from "@workaio/service-kit";
 import { currentRequestId, newId, runWithContext, withTransaction, workspaceTimeZone } from "@workaio/shared";
 import type { Pool, PoolClient } from "pg";
 import { localDay } from "./days.js";
-import { employeeSettings } from "./settings.js";
+import { employeeSettings, type EmployeeSettings } from "./settings.js";
 import { emit } from "./http/common.js";
 
 export interface GrantOptions {
@@ -17,11 +17,43 @@ export interface GrantOptions {
   prorate: boolean;
 }
 
+/** What the policy gives one person for a year. `prevLeft`: days unused the year before, for the carry-over. */
+function entitlement(b: Pick<GrantOptions, "year" | "entitledDays" | "seniority" | "carryOverMax" | "prorate">, hireDate: string | null, prevLeft: number): number {
+  const years = hireDate ? Math.floor((Date.UTC(b.year, 0, 1) - Date.parse(hireDate)) / (365.25 * 86400_000)) : 0;
+  const bonus = b.seniority && years >= 5 ? Math.floor(years / 5) : 0;
+  let base = b.entitledDays;
+  if (b.prorate && hireDate && hireDate.slice(0, 4) === String(b.year)) {
+    const month = Number(hireDate.slice(5, 7));
+    const monthsLeft = 12 - month + (Number(hireDate.slice(8, 10)) <= 15 ? 1 : 0);
+    base = Math.round((b.entitledDays * monthsLeft) / 12 / 0.5) * 0.5;
+  }
+  return base + bonus + Math.min(b.carryOverMax, prevLeft);
+}
+
+/**
+ * Leave asked for before its year has been granted (in December, for January). When the company grants the default type
+ * by itself on 1 January, the person's allowance for next year is known already: it is written now, marked `advance`,
+ * without the carry-over (the old year is not over). The start-of-year grant then sets the real figure and clears the
+ * mark. Nothing happens for another type, a year further off, a company that grants by hand, or a balance already set.
+ */
+export async function advanceNextYear(c: PoolClient, userId: string, type: string, year: number, policy: EmployeeSettings["leavePolicy"], thisYear: number): Promise<void> {
+  if (!policy.autoGrant || type !== policy.typeCode || year !== thisYear + 1 || (policy.lastGrantedYear ?? 0) >= year) return;
+  const e = (await c.query<{ hire_date: string | null }>("SELECT hire_date::text FROM employees WHERE user_id = $1 AND active", [userId])).rows[0];
+  if (!e) return;
+  const days = entitlement({ year, entitledDays: policy.defaultDays, seniority: policy.seniority, carryOverMax: 0, prorate: policy.prorate }, e.hire_date, 0);
+  // An advance written earlier follows the policy as it is now, never below what is already used.
+  await c.query(
+    `INSERT INTO leave_balances (user_id, leave_type, year, entitled_days, advance) VALUES ($1,$2,$3,$4,true)
+     ON CONFLICT (user_id, leave_type, year) DO UPDATE SET entitled_days = greatest(EXCLUDED.entitled_days, leave_balances.used_days) WHERE leave_balances.advance`,
+    [userId, type, year, days],
+  );
+}
+
 /** Grants a year's leave to every active employee at once; used by the admin button and the start-of-year job. */
 export async function grantBalances(c: PoolClient, b: GrantOptions, by: string): Promise<{ updated: number; skipped: number }> {
   const rows = (
     await c.query<{ user_id: string; hire_date: string | null; has: boolean; prev_left: string | null; used: string | null }>(
-      `SELECT e.user_id, e.hire_date::text, (b.user_id IS NOT NULL) AS has, b.used_days::text AS used,
+      `SELECT e.user_id, e.hire_date::text, (b.user_id IS NOT NULL AND NOT b.advance) AS has, b.used_days::text AS used,
               (SELECT greatest(pb.entitled_days - pb.used_days, 0)::text FROM leave_balances pb WHERE pb.user_id = e.user_id AND pb.leave_type = $1 AND pb.year = $2 - 1) AS prev_left
          FROM employees e LEFT JOIN leave_balances b ON b.user_id = e.user_id AND b.leave_type = $1 AND b.year = $2
         WHERE e.active`,
@@ -35,20 +67,11 @@ export async function grantBalances(c: PoolClient, b: GrantOptions, by: string):
       skipped++;
       continue;
     }
-    const years = r.hire_date ? Math.floor((Date.UTC(b.year, 0, 1) - Date.parse(r.hire_date)) / (365.25 * 86400_000)) : 0;
-    const bonus = b.seniority && years >= 5 ? Math.floor(years / 5) : 0;
-    const carry = Math.min(b.carryOverMax, Number(r.prev_left ?? 0));
-    let base = b.entitledDays;
-    if (b.prorate && r.hire_date && r.hire_date.slice(0, 4) === String(b.year)) {
-      const month = Number(r.hire_date.slice(5, 7));
-      const monthsLeft = 12 - month + (Number(r.hire_date.slice(8, 10)) <= 15 ? 1 : 0);
-      base = Math.round((b.entitledDays * monthsLeft) / 12 / 0.5) * 0.5;
-    }
     // Never below what is already used this year.
-    const entitled = Math.max(base + bonus + carry, Number(r.used ?? 0));
+    const entitled = Math.max(entitlement(b, r.hire_date, Number(r.prev_left ?? 0)), Number(r.used ?? 0));
     await c.query(
       `INSERT INTO leave_balances (user_id, leave_type, year, entitled_days) VALUES ($1,$2,$3,$4)
-       ON CONFLICT (user_id, leave_type, year) DO UPDATE SET entitled_days = EXCLUDED.entitled_days`,
+       ON CONFLICT (user_id, leave_type, year) DO UPDATE SET entitled_days = EXCLUDED.entitled_days, advance = false`,
       [r.user_id, b.type, b.year, entitled],
     );
     updated++;

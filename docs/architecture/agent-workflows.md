@@ -101,7 +101,8 @@ status is shown. Today one rule does this: the company's data safety net refusin
 send ([AI Insights](../ai-insights.md#the-companys-own-ai)). The step keeps `blocked: { by: "safety", kinds }` until
 it runs again, `work.run.finished.v1` carries it with `recipientIds` (the person who started the run and the
 assignee), and home turns that into a "needs action" notification (`task.agent_blocked`) that links to the run.
-A run that fails for any other reason notifies nobody.
+A run that fails for any other reason sends the same two people a plain update (`task.agent_failed`) with the step it
+stopped at and the link; the reason itself is on the run only.
 
 What keeps a run honest:
 

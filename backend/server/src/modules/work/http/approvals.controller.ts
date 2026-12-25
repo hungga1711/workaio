@@ -68,9 +68,8 @@ export class ApprovalsController extends WorkControllerBase {
   async requestTemplates(@Req() req: Request) {
     const p = requirePrincipal(req);
     return withTransaction(this.pool, async (c) => ({
-      templates: (
-        await c.query(`SELECT id, name, icon, description, fields, money, approver_id AS "approverId" FROM request_templates WHERE NOT archived ORDER BY created_at LIMIT 100`)
-      ).rows,
+      templates: (await c.query(`SELECT id, name, icon, description, fields, money, approver_id AS "approverId" FROM request_templates WHERE NOT archived ORDER BY created_at`))
+        .rows,
       canManage: authorize(p, "workspace.configure").allowed,
     }));
   }

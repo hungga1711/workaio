@@ -21,7 +21,7 @@ import { z } from "zod";
 import { leaveApprover } from "../delegations.js";
 
 import { holidaysBetween, localDay, workingDays } from "../days.js";
-import { grantBalances } from "../leave-grant.js";
+import { advanceNextYear, grantBalances } from "../leave-grant.js";
 import { employeeSettings, leaveTypes } from "../settings.js";
 import { EmployeeControllerBase } from "./base.controller.js";
 import { allowed, date, emit, pageSize } from "./common.js";
@@ -118,7 +118,7 @@ export class LeaveController extends EmployeeControllerBase {
       ).rows[0];
       await c.query(
         `INSERT INTO leave_balances (user_id, leave_type, year, entitled_days) VALUES ($1,$2,$3,$4)
-       ON CONFLICT (user_id, leave_type, year) DO UPDATE SET entitled_days = EXCLUDED.entitled_days`,
+       ON CONFLICT (user_id, leave_type, year) DO UPDATE SET entitled_days = EXCLUDED.entitled_days, advance = false`,
         [userId, b.type, b.year, b.entitledDays],
       );
       await recordAudit(c, {
@@ -249,6 +249,7 @@ export class LeaveController extends EmployeeControllerBase {
       // Christmas-to-January holiday is one decision for the manager and one line for the person).
       const year = Number(b.startDate.slice(0, 4));
       if (type.requiresBalance) {
+        await advanceNextYear(c, p.id, b.type, year, settings.leavePolicy, Number(localDay(await this.timeZone()).slice(0, 4)));
         const bal = await c.query<{ entitled_days: string; used_days: string }>(
           "SELECT entitled_days, used_days FROM leave_balances WHERE user_id = $1 AND leave_type = $2 AND year = $3 FOR UPDATE",
           [p.id, b.type, year],

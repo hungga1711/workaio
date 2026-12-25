@@ -50,6 +50,18 @@ previous release. Add anything an operator must do by hand before upgrading unde
   every meeting. Lists that are a window by design say so in the answer (`truncated`) and on screen ("Showing the
   latest 100"): notifications, recent files, a calendar range, a project's reviews, the workflow page, the AI lists.
   The full list of endpoints is in [docs/api/README.md](docs/api/README.md#calling-it).
+- A question to the AI with thousands of spaces in it could keep the server busy for over a minute, for everyone; the
+  sensitive-data check was as slow on very long texts. Both now take milliseconds.
+- Sharing, moving or renaming a Drive folder with more than 500 files left the rest with their old readers in search
+  and AI answers; the same for more than 200 files attached to one thing. Every file is updated now.
+- Company keywords past the 500th were ignored by the safety net. All are used; a list holds at most 2,000.
+- A workflow run that fails tells the person who started it and the assignee, whatever the reason (it did so only when
+  a safety rule stopped it).
+- With the yearly leave grant on, people can ask in December for days in January; the profile no longer takes next
+  year's pending days off this year's balance.
+- `restore.sh` replaced the generated secrets before it noticed that the database already held data: run by mistake on a
+  live installation it refused, but left that installation unable to open its own database. It looks first now.
+- Checking out right after checking in failed when the database's clock was a moment behind the app's.
 - A task list read a page at a time started over when a page ended on a task without a due date.
 
 ### Removed

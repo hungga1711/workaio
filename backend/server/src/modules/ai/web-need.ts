@@ -37,7 +37,9 @@ const URL_RE = /\bhttps?:\/\/[^\s<>"'`)\]]+/gi;
 export function outsideUrls(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(URL_RE)) {
-    const raw = m[0].replace(/[.,;:!?]+$/, "");
+    let end = m[0].length;
+    while (end > 0 && ".,;:!?".includes(m[0][end - 1]!)) end--;
+    const raw = m[0].slice(0, end);
     let u: URL;
     try {
       u = new URL(raw);

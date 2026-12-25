@@ -331,7 +331,7 @@ export class DocsController extends WorkControllerBase {
   @Get("docs/:id/versions")
   async docVersions(@Req() req: Request, @Param("id") id: string) {
     const p = requirePrincipal(req);
-    return guard(() => withTransaction(this.pool, async (c) => ({ versions: await listVersions(c, p, id) })));
+    return guard(() => withTransaction(this.pool, (c) => listVersions(c, p, id)));
   }
 
   @Post("docs/:id/restore")

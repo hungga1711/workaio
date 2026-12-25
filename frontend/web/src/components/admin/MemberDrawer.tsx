@@ -10,6 +10,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { INTL_TAG } from "@/lib/i18n/config";
 import { Avatar, useDirectory } from "@/lib/people";
 import { btn, btnSm, cardLink, chip, chipOk, chipWarn, cx } from "@/lib/ui";
+import { CutNote } from "@/components/ui/CutNote";
 import { Drawer } from "@/components/ui/Drawer";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { actionLabel } from "./audit";
@@ -244,6 +245,11 @@ export function MemberDrawer({ m, canAudit, onClose, onEdit }: { m: DrawerMember
                   <span className="text-ink-2 shrink-0 text-xs">{f.ago(a.at)}</span>
                 </li>
               ))}
+              {ov.activity.length > 8 ? (
+                <li>
+                  <CutNote cut count={8} />
+                </li>
+              ) : null}
             </ul>
           ) : (
             <p className="text-ink-2 m-0">{tx("admin.memberDrawer.noActivity")}</p>

@@ -272,7 +272,7 @@ export async function forwardApproval(c: PoolClient, p: Principal, id: string, t
 export async function approvalContext(c: PoolClient, p: Principal, id: string, requesterId: string, decider: boolean) {
   const events = (
     await c.query(
-      `SELECT id, actor_id AS "actorId", kind, body, target_id AS "targetId", created_at AS "createdAt" FROM approval_events WHERE approval_id = $1 ORDER BY created_at LIMIT 200`,
+      `SELECT id, actor_id AS "actorId", kind, body, target_id AS "targetId", created_at AS "createdAt" FROM approval_events WHERE approval_id = $1 ORDER BY created_at, id`,
       [id],
     )
   ).rows;

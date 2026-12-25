@@ -1,6 +1,7 @@
 "use client";
 
 import { usePaged } from "@/components/ui/usePaged";
+import { CutNote } from "@/components/ui/CutNote";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -44,6 +45,7 @@ export interface McpActivity {
   byClient: { client: string; via: McpCall["via"]; calls: number }[];
   calls: McpCall[];
   nextBefore: string | null;
+  nextCursor?: string | null;
 }
 
 /** Admin › AI agent: the MCP address, totals, top tools, people and apps, the call log, and every live connection. */
@@ -98,19 +100,28 @@ export function McpAdmin({
   );
 }
 
+/** A total shown for the busiest eight says so when there are more. */
+function TopNote({ rows }: { rows: unknown[] }) {
+  return rows.length > 8 ? (
+    <li className="py-1">
+      <CutNote cut kind="top" count={8} />
+    </li>
+  ) : null;
+}
+
 function Activity({ a, days, tool, href }: { a: McpActivity; days: string; tool: string | null; href: (d: string, tl: string | null) => string }) {
   const t = useT();
   const { ago } = useFormat();
   const intlTag = INTL_TAG[useLocale()];
   const [calls, setCalls] = useState(a.calls);
-  const [next, setNext] = useState(a.nextBefore);
+  const [next, setNext] = useState(a.nextCursor ?? null);
   const [moreFailed, setMoreFailed] = useState(false);
   const more = async () => {
     if (!next) return;
     try {
-      const r = await api<McpActivity>(`identity/mcp/activity?days=${days}${tool ? `&tool=${tool}` : ""}&before=${encodeURIComponent(next)}`);
+      const r = await api<McpActivity>(`identity/mcp/activity?days=${days}${tool ? `&tool=${tool}` : ""}&cursor=${encodeURIComponent(next)}`);
       setCalls((x) => [...x, ...r.calls]);
-      setNext(r.nextBefore);
+      setNext(r.nextCursor ?? null);
       setMoreFailed(false);
     } catch {
       setMoreFailed(true);
@@ -157,6 +168,7 @@ function Activity({ a, days, tool, href }: { a: McpActivity; days: string; tool:
             ) : (
               <li className="text-ink-2 text-sm">{t("mcpServer.admin.empty")}</li>
             )}
+            <TopNote rows={a.byTool} />
           </ul>
         </section>
         <section className={cx(card, "min-w-0")}>
@@ -170,6 +182,7 @@ function Activity({ a, days, tool, href }: { a: McpActivity; days: string; tool:
                 <span className="text-ink-2 text-xs tabular-nums">{x.calls}</span>
               </li>
             ))}
+            <TopNote rows={a.byPerson} />
             {a.byPerson.length ? null : <li className="text-ink-2 py-3 text-sm">{t("mcpServer.admin.empty")}</li>}
           </ul>
         </section>
@@ -184,6 +197,7 @@ function Activity({ a, days, tool, href }: { a: McpActivity; days: string; tool:
                 <span className="text-ink-2 text-xs tabular-nums">{x.calls}</span>
               </li>
             ))}
+            <TopNote rows={a.byClient} />
             {a.byClient.length ? null : <li className="text-ink-2 py-3 text-sm">{t("mcpServer.admin.empty")}</li>}
           </ul>
         </section>

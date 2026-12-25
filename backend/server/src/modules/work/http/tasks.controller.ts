@@ -316,7 +316,10 @@ export class TasksController extends WorkControllerBase {
             [id],
           )
         ).rows;
-        const act = (await c.query(`SELECT actor, action, changes, at FROM activity WHERE entity_type = 'task' AND entity_id = $1 ORDER BY at DESC LIMIT 100`, [id])).rows;
+        const { items: act, truncated: activityTruncated } = cutAt(
+          (await c.query(`SELECT actor, action, changes, at FROM activity WHERE entity_type = 'task' AND entity_id = $1 ORDER BY at DESC LIMIT 101`, [id])).rows,
+          100,
+        );
         const subtasks = (await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE parent_id = $1 ORDER BY rank, created_at`, [id])).rows.map(taskDto);
         // Who follows the task (task_watchers): the page shows Watch / Unwatch and how many follow it.
         const watchers = await watchersOf(c, id);
@@ -345,6 +348,7 @@ export class TasksController extends WorkControllerBase {
           task: taskDto(t),
           comments,
           activity: act,
+          activityTruncated,
           subtasks,
           files,
           dependencies,
@@ -512,9 +516,10 @@ async function insightsSql(c: PoolClient, p: Principal) {
     )
   ).rows;
   const weeks = weekRows.map((r) => ({ weekStart: new Date(now + 1 - (8 - r.bucket) * 7 * 86400_000).toISOString(), done: r.done, created: r.created }));
-  const workload = (
-    await c.query<{ userId: string; open: number; overdue: number; atRisk: number; dueSoon: number; blocked: number; done7: number }>(
-      `SELECT assignee_id AS "userId",
+  const { items: workload, truncated: workloadTruncated } = cutAt(
+    (
+      await c.query<{ userId: string; open: number; overdue: number; atRisk: number; dueSoon: number; blocked: number; done7: number }>(
+        `SELECT assignee_id AS "userId",
               count(*) FILTER (WHERE ${open})::int AS open,
               count(*) FILTER (WHERE ${open} AND due_at < now())::int AS overdue,
               count(*) FILTER (WHERE ${open} AND ${AT_RISK_SQL} AND NOT (due_at < now()))::int AS "atRisk",
@@ -524,9 +529,11 @@ async function insightsSql(c: PoolClient, p: Principal) {
          FROM tasks WHERE ${scope} AND assignee_id IS NOT NULL
         GROUP BY assignee_id
        HAVING count(*) FILTER (WHERE ${open}) > 0 OR count(*) FILTER (WHERE status = 'done' AND completed_at > now() - interval '7 days') > 0
-        ORDER BY overdue DESC, open DESC LIMIT 50`,
-    )
-  ).rows;
+        ORDER BY overdue DESC, open DESC, assignee_id LIMIT 201`,
+      )
+    ).rows,
+    200,
+  );
   const overdue = (await c.query<TaskRow>(`SELECT ${TASK_COLS} FROM tasks WHERE ${scope} AND ${open} AND due_at < now() ORDER BY due_at LIMIT 10`)).rows.map(taskDto);
   return {
     totals: {
@@ -541,6 +548,7 @@ async function insightsSql(c: PoolClient, p: Principal) {
     },
     previous: { open: n("openThen"), overdue: n("overdueThen"), done7: n("done7Then"), any: totals["anyThen"] === true },
     workload,
+    workloadTruncated,
     weeks,
     overdue,
     byStatus: [

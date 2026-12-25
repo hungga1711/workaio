@@ -5,6 +5,7 @@ import { api } from "@/lib/client";
 import { useT } from "@/lib/i18n/client";
 import { safetyOriginLabel } from "@/lib/ai-labels";
 import { cx } from "@/lib/ui";
+import { CutNote } from "@/components/ui/CutNote";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Segmented } from "@/components/ui/Segmented";
 import { ShieldIcon } from "@/components/app/icons";
@@ -113,6 +114,11 @@ export function AiSafetyCard({ days }: { days: number }) {
               {cells(p)}
             </li>
           ))}
+          {s.people.length > 8 ? (
+            <li className="py-1.5">
+              <CutNote cut kind="top" count={8} />
+            </li>
+          ) : null}
         </ul>
       )}
     </section>

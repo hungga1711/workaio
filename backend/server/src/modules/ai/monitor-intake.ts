@@ -66,11 +66,11 @@ const Event = z.union([Safety, Feedback, Link, Turn]);
 
 /** A hint older than this is about another piece of work. */
 const HINT_FRESH_MS = 2 * 3600_000;
-/** The extension downloads the keyword list on every batch; companies with more terms keep the first ones. */
-const MAX_KEYWORDS = 500;
+/** The extension downloads the keyword list on every batch, so adding one more than this is refused (safety.controller.ts); none already there is left out. */
+export const MAX_KEYWORDS = 2000;
 
 export async function keywordsOf(c: PoolClient): Promise<string[]> {
-  return (await c.query<{ term: string }>(`SELECT term FROM ai_keywords ORDER BY created_at, id LIMIT ${MAX_KEYWORDS}`)).rows.map((r) => r.term);
+  return (await c.query<{ term: string }>("SELECT term FROM ai_keywords ORDER BY created_at, id")).rows.map((r) => r.term);
 }
 
 @Controller()

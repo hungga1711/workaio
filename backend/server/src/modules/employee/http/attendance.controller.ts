@@ -62,7 +62,7 @@ export class AttendanceController extends EmployeeControllerBase {
         await this.closeMissed(c, open.id);
         return (await c.query(`SELECT ${ROW} FROM attendance WHERE id = $1`, [open.id])).rows[0];
       }
-      const r = await c.query(`UPDATE attendance SET check_out = now() WHERE id = $1 RETURNING ${ROW}`, [open.id]);
+      const r = await c.query(`UPDATE attendance SET check_out = greatest(now(), check_in) WHERE id = $1 RETURNING ${ROW}`, [open.id]);
       return r.rows[0];
     });
   }

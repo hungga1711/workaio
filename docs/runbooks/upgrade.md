@@ -46,7 +46,7 @@ backup taken in step 1:
 
 ```bash
 docker compose down -v                          # deletes the volumes of this installation
-./restore.sh backups/workspace-<date> --yes     # the backup upgrade.sh just made
+./restore.sh backups/workaio-<date> --yes     # the backup upgrade.sh just made
 ```
 
 ## Built from source

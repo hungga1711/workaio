@@ -683,6 +683,7 @@ export const vi: Catalog = {
     add: "Thêm",
     remove: "Xoá {term}",
     none: "Chưa có từ khoá nào.",
+    limit: "Danh sách này chứa tối đa {max} từ. Hãy bỏ bớt từ không còn cần trước.",
     exists: "Từ khoá này đã có.",
     card: {
       title: "Dữ liệu nhạy cảm",
@@ -4080,6 +4081,7 @@ export const vi: Catalog = {
     moreFailed: "Không tải thêm được. Hãy thử lại.",
     cutLatest: "Đang hiện {count} mục mới nhất.",
     cutFirst: "Đang hiện {count} mục đầu. Hãy tìm hoặc lọc để xem phần còn lại.",
+    cutTop: "Đang hiện {count} mục đứng đầu.",
     cutDates: "Đang hiện {count} mục đầu. Hãy thu hẹp khoảng ngày để xem phần còn lại.",
     cutFigures: "Các con số này chỉ tính trên những mục gần đây nhất.",
     seeAll: "Xem tất cả",

@@ -17,7 +17,7 @@ Your own S3/R2 bucket is not copied by `backup.sh`; use the provider's versionin
 ## Back up
 
 ```bash
-./backup.sh /var/backups/workspace      # → /var/backups/workspace/workspace-YYYYMMDD-HHMMSS/
+./backup.sh /var/backups/workspace      # → /var/backups/workspace/workaio-YYYYMMDD-HHMMSS/
 ```
 
 It runs against the live stack (pg_dump is a consistent snapshot; uploads written during the archive may or may not
@@ -37,11 +37,11 @@ secret of the installation: keep it as private as the server itself, e.g. `resti
 ## Restore
 
 Onto a new server, or the same one after `docker compose down -v`. `restore.sh` refuses a database that already has
-tables.
+tables, before it changes anything.
 
 ```bash
 # new server: install the compose files without starting (install.sh --no-start), or copy infra/production/
-./restore.sh /var/backups/workspace/workspace-20261025-031500 --yes
+./restore.sh /var/backups/workspace/workaio-20261025-031500 --yes
 docker compose ps        # app healthy
 ```
 

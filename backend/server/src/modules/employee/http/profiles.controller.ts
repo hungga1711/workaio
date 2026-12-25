@@ -204,15 +204,14 @@ export class ProfilesController extends EmployeeControllerBase {
             [p.id],
           )
         ).rows[0] ?? null;
-      const today =
-        (await c.query(`SELECT check_in AS "checkIn", check_out AS "checkOut" FROM attendance WHERE user_id = $1 AND day = $2`, [p.id, localDay(await workspaceTimeZone(c))]))
-          .rows[0] ?? null;
+      const day = localDay(await workspaceTimeZone(c));
+      const today = (await c.query(`SELECT check_in AS "checkIn", check_out AS "checkOut" FROM attendance WHERE user_id = $1 AND day = $2`, [p.id, day])).rows[0] ?? null;
       const balances = (
         await c.query(
           `SELECT leave_type AS "type", entitled_days::float AS entitled, used_days::float AS used,
-            coalesce((SELECT sum(days)::float FROM leave_requests r WHERE r.user_id = b.user_id AND r.leave_type = b.leave_type AND r.status = 'pending'), 0) AS pending
-          FROM leave_balances b WHERE user_id = $1 AND year = extract(year FROM now())::int ORDER BY leave_type`,
-          [p.id],
+            coalesce((SELECT sum(days)::float FROM leave_requests r WHERE r.user_id = b.user_id AND r.leave_type = b.leave_type AND r.status = 'pending' AND extract(year FROM r.start_date) = b.year), 0) AS pending
+          FROM leave_balances b WHERE user_id = $1 AND year = $2 ORDER BY leave_type`,
+          [p.id, Number(day.slice(0, 4))],
         )
       ).rows;
       return { profile: prof, attendanceToday: today, leaveBalances: balances };

@@ -20,7 +20,7 @@ import type { Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { authorize, newId, recordAudit, withTransaction, type Principal } from "@workaio/shared";
-import { assertAllowed, cutAt, decodeKeyCursor, pageOf, pageSize, requirePrincipal } from "@workaio/service-kit";
+import { assertAllowed, cutAt, decodeKeyCursor, decodeTimeCursor, pageByKey, pageOf, pageSize, requirePrincipal } from "@workaio/service-kit";
 import { dropCached } from "./oauth-store.js";
 import { POOL } from "./identity.controller.js";
 import { audit, resolvePrincipal } from "./repo.js";
@@ -249,21 +249,31 @@ export class OAuthController {
 
   /**
    * Admin › AI agents › activity: MCP tool calls over 1, 7, 30 or 90 days (who, which app, which tool, when, ok or
-   * not), with totals per tool, person and app. Never arguments or answers. `before` pages back through the list.
+   * not), with totals per tool, person and app (the 30 busiest of each). Never arguments or answers. The list is paged:
+   * `cursor` takes the `nextCursor` of the page before; `before`/`nextBefore` (a time) is the older way and still works.
    */
   @Get("mcp/activity")
   async activity(@Req() req: Request, @Query() query: unknown) {
     const p = requirePrincipal(req);
     assertAllowed(p, "audit.read");
     const q = z
-      .object({ days: daysParam, userId: z.string().max(40).optional(), tool: z.string().max(60).optional(), before: z.string().datetime({ offset: true }).optional() })
+      .object({
+        days: daysParam,
+        userId: z.string().max(40).optional(),
+        tool: z.string().max(60).optional(),
+        before: z.string().datetime({ offset: true }).optional(),
+        cursor: z.string().max(200).optional(),
+      })
       .safeParse(query);
     if (!q.success) throw new BadRequestException("invalid query");
-    const { days, userId, tool, before } = q.data;
+    const { days, userId, tool, before, cursor } = q.data;
     const where = `c.at > now() - $1 * interval '1 day' AND ($2::text IS NULL OR c.user_id = $2) AND ($3::text IS NULL OR c.tool = $3)`;
     const args = [days, userId ?? null, tool ?? null];
     const [calls, totals, byTool, byPerson, byClient] = await Promise.all([
-      this.pool.query(`${CALLS_SELECT} WHERE ${where} AND ($4::timestamptz IS NULL OR c.at < $4) ORDER BY c.at DESC LIMIT 100`, [...args, before ?? null]),
+      this.pool.query<{ k: string; id: string; at: Date }>(
+        `${CALLS_SELECT.replace("SELECT ", "SELECT c.at::text AS k, ")} WHERE ${where} AND ($4::timestamptz IS NULL OR c.at < $4) AND ($5::timestamptz IS NULL OR (c.at, c.id) < ($5, $6)) ORDER BY c.at DESC, c.id DESC LIMIT 101`,
+        [...args, before ?? null, ...decodeTimeCursor(cursor)],
+      ),
       this.pool.query<{ calls: number; failed: number; people: number; apps: number }>(
         `SELECT count(*)::int AS calls, count(*) FILTER (WHERE NOT ok)::int AS failed, count(DISTINCT user_id)::int AS people, count(DISTINCT coalesce(credential_id, via))::int AS apps FROM mcp_calls c WHERE ${where}`,
         args,
@@ -282,7 +292,7 @@ export class OAuthController {
         args,
       ),
     ]);
-    const rows = calls.rows as { at: Date }[];
+    const { items: rows, nextCursor } = pageByKey(calls.rows, 100, (r) => r.id);
     return {
       days,
       totals: totals.rows[0],
@@ -290,7 +300,8 @@ export class OAuthController {
       byPerson: byPerson.rows,
       byClient: byClient.rows,
       calls: rows,
-      nextBefore: rows.length === 100 ? rows.at(-1)!.at : null,
+      nextCursor,
+      nextBefore: nextCursor ? rows.at(-1)!.at : null,
     };
   }
 

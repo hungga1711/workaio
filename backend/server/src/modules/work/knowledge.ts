@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import { authorize, newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
+import { appendManyToOutbox, authorize, getRequestContext, newId, runWithContext, withTransaction, type Principal } from "@workaio/shared";
 import { feedEvent, logger, page, type FeedSource, type KnowledgeAccess, type KnowledgeDoc, type ObjectStorage, type PassageType } from "@workaio/service-kit";
 import { emit } from "./common.js";
 import { canReadDoc, DOC_SELECT, docText, documentPayload, type DocRow } from "./documents.js";
@@ -32,6 +32,25 @@ const latest = (...dates: (Date | string | null | undefined)[]) => iso(new Date(
 /** Tells search that a thing's text (or who may read it) changed; the indexer reads it back with `knowledgeDocs`. */
 export async function knowledgeChanged(c: PoolClient, type: PassageType, id: string) {
   await emit(c, "work.knowledge.changed.v1", "work.knowledge", `${type}:${id}`, { type, id });
+}
+
+/** `knowledgeChanged` for many things of one type, written in batches. */
+export async function knowledgeChangedMany(c: PoolClient, type: PassageType, ids: readonly string[]) {
+  const { actorId } = getRequestContext();
+  const occurredAt = new Date().toISOString();
+  await appendManyToOutbox(
+    c,
+    ids.map((id) => ({
+      eventId: newId(),
+      eventType: "work.knowledge.changed.v1" as const,
+      version: 1,
+      aggregateType: "work.knowledge",
+      aggregateId: `${type}:${id}`,
+      actorId,
+      occurredAt,
+      payload: { type, id },
+    })),
+  );
 }
 
 async function taskDoc(c: PoolClient, id: string): Promise<KnowledgeDoc | null> {
@@ -276,7 +295,7 @@ export async function knowledgeDocs(c: PoolClient, items: KnowledgeRef[]): Promi
     if (doc && (ref.type === "task" || ref.type === "document")) {
       const files = await c.query<{ id: string }>(
         `SELECT f.id FROM files f JOIN file_texts x ON x.file_id = f.id AND x.status = 'done'
-          WHERE f.attached_type = $1 AND f.attached_id = $2 AND f.status = 'active' LIMIT 200`,
+          WHERE f.attached_type = $1 AND f.attached_id = $2 AND f.status = 'active'`,
         [ref.type, ref.id],
       );
       for (const f of files.rows) access.push({ entity_type: "file", entity_id: f.id, container_id: doc.container_id, acl_users: doc.acl_users });

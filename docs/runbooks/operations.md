@@ -154,8 +154,8 @@ Edit `.env`, then `dc up -d` (compose recreates the containers whose environment
 
 ## 8. Capacity notes
 
-Three containers run by default (postgres, app, caddy). A fresh installation idles at about **300 MB** for the whole
-stack (`app` 200 MB, Postgres 80 MB, Caddy 15 MB).
+Three containers run by default (postgres, app, caddy). A fresh installation idles at about **430 MB** for the whole
+stack (`app` ~290 MB, Postgres ~90 MB, Caddy ~50 MB).
 Postgres uses more as data grows (page cache). Disk grows with files (`data` or `s3data`) and the database (the
 `search` schema holds a copy of searchable text); outboxes keep `EVENT_RETENTION_DAYS` (3) of events.
 

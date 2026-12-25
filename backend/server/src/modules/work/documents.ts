@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { marked } from "marked";
 import sanitizeHtml from "sanitize-html";
+import { cutAt } from "@workaio/service-kit";
 import { newId, type Principal } from "@workaio/shared";
 import { nextCode } from "./codes.js";
 import { activity, allowedAny, emit, requireAny } from "./common.js";
@@ -305,15 +306,19 @@ export async function shareDoc(c: PoolClient, p: Principal, id: string, userIds:
   return nd;
 }
 
-/** Version history: who saved each version and when, newest first. Anyone who can read the document. */
+/** Version history: who saved each version and when, the latest 200 first (`truncated`: older ones exist). Anyone who can read the document. */
 export async function listVersions(c: PoolClient, p: Principal, id: string) {
   await getDoc(c, p, id);
-  return (
-    await c.query<{ version: number; authorId: string; createdAt: Date; length: number; format: Format }>(
-      `SELECT version, author_id AS "authorId", created_at AS "createdAt", length(content) AS length, format FROM document_versions WHERE document_id = $1 ORDER BY version DESC LIMIT 200`,
-      [id],
-    )
-  ).rows;
+  const { items, truncated } = cutAt(
+    (
+      await c.query<{ version: number; authorId: string; createdAt: Date; length: number; format: Format }>(
+        `SELECT version, author_id AS "authorId", created_at AS "createdAt", length(content) AS length, format FROM document_versions WHERE document_id = $1 ORDER BY version DESC LIMIT 201`,
+        [id],
+      )
+    ).rows,
+    200,
+  );
+  return { versions: items, truncated };
 }
 
 /** Restoring writes the old content as a new version, so nothing in between is lost. */

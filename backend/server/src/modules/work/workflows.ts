@@ -1354,14 +1354,16 @@ async function fail(c: PoolClient, r: RunRow, message: string) {
   await saveRun(c, r);
   const blocked = blockedOf(r);
   await activity(c, "task", r.task_id, "agent_run_failed", { runId: r.id, error: r.error, ...(blocked ? { blocked: blocked.by } : {}) });
-  // Stopped by a rule with nobody watching: whoever started the run and the task's assignee are told (home), since
-  // only a person can take the data out and run the step again.
-  const told = blocked ? (await c.query<{ assignee_id: string | null }>("SELECT assignee_id FROM tasks WHERE id = $1", [r.task_id])).rows[0]?.assignee_id : null;
+  // Nobody has to be watching a run: whoever started it and the task's assignee are told (home) that it stopped, since
+  // only a person can put right what failed and run the step again.
+  const told = (await c.query<{ assignee_id: string | null }>("SELECT assignee_id FROM tasks WHERE id = $1", [r.task_id])).rows[0]?.assignee_id;
   await emit(c, "work.run.finished.v1", "work.run", r.id, {
     ...(await runEvent(c, r)),
     status: "failed",
     error: r.error,
-    ...(blocked ? { blocked, recipientIds: [...new Set([r.started_by, told].filter((x): x is string => !!x))] } : {}),
+    ...(blocked ? { blocked } : {}),
+    step: cur?.title ?? "",
+    recipientIds: [...new Set([r.started_by, told].filter((x): x is string => !!x))],
   });
   await auditRun(c, r, "finished", true);
 }

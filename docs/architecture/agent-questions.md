@@ -26,7 +26,7 @@ functions), `workflows.ts` beside it (runs; the whole workflow model is in [agen
   "waiting" figure counts approvals and questions together.
 - **Inbox**: the starter and the assignee get a "needs action" notice (`task.agent_ask`, also pushed); it is settled
   when anyone answers, lets the AI decide, or the run is cancelled. The same two people get `task.agent_blocked` when
-  the data safety net stops a step (a run nobody is watching must not end without telling anyone); it opens this
+  the data safety net stops a step (a run nobody is watching must not end without telling anyone), and `task.agent_failed` when it fails otherwise; it opens this
   conversation, which then says which rule stopped the run and what to do.
 
 ## No chat rows

@@ -327,7 +327,20 @@ export async function project(e: EventEnvelope, c: PoolClient): Promise<void> {
       await settleActionNotes(c, ref);
       // The data safety net refused what an AI step would send (work/workflows.ts): nobody was watching, so whoever
       // started the run and the assignee are told what was stopped and why, with the run to open.
-      if (p.status !== "failed" || !p.blocked) return;
+      if (p.status !== "failed") return;
+      if (!p.blocked) {
+        // Any other failure: the same two people hear that it stopped. The reason is on the run, not in the notice.
+        for (const userId of new Set<string>((p.recipientIds as string[] | undefined) ?? []))
+          await notify(c, e, userId, {
+            grp: "update",
+            kind: "task.agent_failed",
+            title: msg("agentFailed", p.code, String(p.step ?? "")),
+            body: msg("agentFailedBody", String(p.workflowName ?? "")),
+            url: `/app/chat/ask/${p.runId}`,
+            refId: `failed:${p.runId}`,
+          });
+        return;
+      }
       for (const userId of new Set<string>((p.recipientIds as string[] | undefined) ?? [])) {
         await notify(c, e, userId, {
           grp: "action",

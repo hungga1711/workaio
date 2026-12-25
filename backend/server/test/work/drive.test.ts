@@ -89,6 +89,44 @@ describe("drive", () => {
     expect((await call(minh, "GET", `/files/${f.fileId}/download`)).status).toBe(404);
   });
 
+  it("sharing a folder re-indexes every file inside, however many", async () => {
+    const folder = (await call(minh, "POST", "/drive/folders", { name: "Kho lớn" })).body;
+    const f = await upload(minh, "mau.txt", folder.id);
+    const db = new pg.Client(`postgres://workspace_owner:owner_pw@localhost:5432/${process.env.TEST_DATABASE ?? "workaio_test"}?options=-c%20search_path%3Dwork`);
+    await db.connect();
+    try {
+      // 620 more files like the uploaded one, written straight to the tables.
+      const cols = async (table: string) =>
+        (
+          await db.query<{ c: string }>("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'work' AND table_name = $1 AND is_generated = 'NEVER'", [
+            table,
+          ])
+        ).rows.map((r) => r.c);
+      const copy = async (table: string, id: string, set: Record<string, string>) => {
+        const names = await cols(table);
+        await db.query(
+          `INSERT INTO ${table} (${names.map((n) => `"${n}"`).join(",")}) SELECT ${names.map((n) => set[n] ?? `t."${n}"`).join(",")} FROM ${table} t, generate_series(1, 620) g WHERE t.id = $1`,
+          [id],
+        );
+      };
+      await copy("files", f.fileId, { id: "'bulk-f-' || g", object_key: "t.object_key || g" });
+      await copy("drive_items", f.itemId, { id: "'bulk-i-' || g", file_id: "'bulk-f-' || g", name: "'bulk ' || g" });
+      await db.query(
+        "INSERT INTO file_texts (file_id, status) SELECT id, 'done' FROM files WHERE id = $1 OR id LIKE 'bulk-f-%' ON CONFLICT (file_id) DO UPDATE SET status = 'done'",
+        [f.fileId],
+      );
+      await db.query("DELETE FROM outbox");
+      expect((await call(minh, "PUT", `/drive/items/${folder.id}/sharing`, { visibility: "private", viewers: ["lan"] })).status).toBeLessThan(300);
+      const n = (await db.query<{ n: number }>("SELECT count(DISTINCT aggregateid)::int AS n FROM outbox WHERE type = 'work.knowledge.changed.v1' AND aggregateid LIKE 'file:%'"))
+        .rows[0]!.n;
+      expect(n).toBe(621);
+    } finally {
+      await db.query("DELETE FROM drive_items WHERE id LIKE 'bulk-%'");
+      await db.query("DELETE FROM files WHERE id LIKE 'bulk-%'");
+      await db.end();
+    }
+  });
+
   it("has no storage quota (a quota header is ignored); a folder cannot move into itself", async () => {
     const big = await call(
       minh,

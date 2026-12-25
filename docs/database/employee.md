@@ -87,7 +87,11 @@ DESC)`. `GET /attendance/corrections` lists them newest first, a page at a time 
 
 ### `leave_balances`
 `user_id`, `leave_type` (`leave_types.code`, by value), `year` integer,
-`entitled_days` numeric(5,1), `used_days` numeric(5,1) DEFAULT 0, CHECK `used_days <= entitled_days`.
+`entitled_days` numeric(5,1), `used_days` numeric(5,1) DEFAULT 0, CHECK `used_days <= entitled_days`,
+`advance` boolean DEFAULT false. With the yearly grant on, a request for next year's default leave type before that
+year is granted (in December, for January) writes the person's allowance ahead from the policy, without the carry-over,
+and marks it `advance`; the grant on 1 January replaces it with the real figure (never below the days used) and clears
+the mark, as does an admin setting the balance. With the grant off, next year has no balance until an admin gives one.
 PK `(user_id, leave_type, year)`. HR's overview (`GET /leave/balances`) lists active people by name, a page at a time
 (`limit` default 200, at most 500), with `total` and `missing` (people with no balance for that year and type) for the
 whole company on every page.

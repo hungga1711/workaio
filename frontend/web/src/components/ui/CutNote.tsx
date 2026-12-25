@@ -10,7 +10,7 @@ import { cx } from "@/lib/ui";
  * caller passes the server's `truncated` straight in (an answer without the field reads as whole).
  *
  * `latest`: newest first, older ones exist. `first`: a search or filter narrows it. `dates`: a narrower date range
- * does. `figures`: numbers beside it were counted over the latest items only.
+ * does. `top`: a ranking that shows its first few. `figures`: numbers beside it were counted over the latest items only.
  */
 export function CutNote({
   cut,
@@ -19,14 +19,15 @@ export function CutNote({
   className,
 }: {
   cut: boolean | undefined | null;
-  kind?: "latest" | "first" | "dates" | "figures";
+  kind?: "latest" | "first" | "top" | "dates" | "figures";
   count?: number;
   className?: string;
 }) {
   const t = useT();
   const tag = INTL_TAG[useLocale()];
   if (!cut) return null;
-  const key = kind === "figures" ? "common.cutFigures" : kind === "first" ? "common.cutFirst" : kind === "dates" ? "common.cutDates" : "common.cutLatest";
+  const key =
+    kind === "figures" ? "common.cutFigures" : kind === "first" ? "common.cutFirst" : kind === "top" ? "common.cutTop" : kind === "dates" ? "common.cutDates" : "common.cutLatest";
   return (
     <p data-cut-note className={cx("text-ink-2 m-0 text-xs", className)}>
       {t(key, { count: (count ?? 0).toLocaleString(tag) })}

@@ -18,6 +18,8 @@ export interface TaskDetail {
   /** `agent`: a workflow's result, shown under its name (the author is who started the run). */
   comments: { id: string; authorId: string; agent?: string | null; body: string; createdAt: string; editedAt?: string | null }[];
   activity: { actor: string; action: string; changes: Record<string, { from: unknown; to: unknown }>; at: string }[];
+  /** `activity` is the latest 100 changes and older ones exist. */
+  activityTruncated?: boolean;
   subtasks: Task[];
   files: { id: string; name: string; contentType: string; size: number }[];
   dependencies?: { waitingOn: DepRow[]; blocking: DepRow[] };

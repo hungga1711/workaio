@@ -3,7 +3,7 @@ import { decodeKeyCursor, encodeKeyCursor, objectKey, type ObjectStorage } from 
 import { newId, recordAudit, uploadRefusal, type Principal } from "@workaio/shared";
 import { activity, allowedAny } from "./common.js";
 import { Forbidden, Invalid, NotFound } from "./errors.js";
-import { knowledgeChanged } from "./knowledge.js";
+import { knowledgeChanged, knowledgeChangedMany } from "./knowledge.js";
 
 /**
  * Drive: folders and files that are not part of a page or a task. Uploads use the
@@ -306,11 +306,16 @@ async function reindexUnder(c: PoolClient, itemId: string) {
     await c.query<{ file_id: string }>(
       `WITH RECURSIVE down AS (SELECT id, file_id, 0 AS depth FROM drive_items WHERE id = $1
          UNION ALL SELECT d.id, d.file_id, down.depth + 1 FROM drive_items d JOIN down ON d.parent_id = down.id WHERE down.depth < 30)
-       SELECT down.file_id FROM down JOIN file_texts x ON x.file_id = down.file_id AND x.status = 'done' LIMIT 500`,
+       SELECT down.file_id FROM down JOIN file_texts x ON x.file_id = down.file_id AND x.status = 'done'`,
       [itemId],
     )
   ).rows;
-  for (const f of files) await knowledgeChanged(c, "file", f.file_id);
+  // Every file, however many: one left out would keep its old readers in search and AI answers.
+  await knowledgeChangedMany(
+    c,
+    "file",
+    files.map((f) => f.file_id),
+  );
 }
 
 /** Step 2: once the file is confirmed in storage, the item appears in its folder. */

@@ -183,7 +183,7 @@ export class SafetyNet {
       const [row, flags] = await Promise.all([
         withTransaction(d.pool, async (c) => ({
           mode: (await c.query<{ sensitive_mode: SafetyAction }>("SELECT sensitive_mode FROM ai_policy LIMIT 1")).rows[0]?.sensitive_mode ?? "warn",
-          keywords: (await c.query<{ term: string }>("SELECT term FROM ai_keywords ORDER BY created_at, id LIMIT 500")).rows.map((r) => r.term),
+          keywords: (await c.query<{ term: string }>("SELECT term FROM ai_keywords ORDER BY created_at, id")).rows.map((r) => r.term),
         })),
         aiFlags(d),
       ]);

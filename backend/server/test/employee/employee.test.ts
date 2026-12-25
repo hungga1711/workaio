@@ -556,6 +556,11 @@ describe("attendance: shifts, overnight and self-service corrections", () => {
           c.query(`INSERT INTO attendance (id, user_id, day, check_in) VALUES ($1,$2,(now() - interval '${hours} hours')::date, now() - interval '${hours} hours')`, [newId(), id]),
         ),
       );
+    // The app's clock a moment ahead of the database's: the check-out is never before the check-in.
+    await openSince(-0.001);
+    const skewed = await call(who, "POST", "/attendance/check-out");
+    expect(skewed.status, JSON.stringify(skewed.body)).toBe(201);
+    expect(skewed.body.checkOut).toBe(skewed.body.checkIn);
     // An entry opened last night closes this morning (night shift) with its real hours.
     await openSince(9);
     const night = await call(who, "POST", "/attendance/check-out");

@@ -42,8 +42,17 @@ export function deptMatches(department: string, asked: string): boolean {
 const NOT_A_PERSON =
   /^(ai|những ai|người nào|nhân viên nào|bạn nào|ai nào|ai đó|mọi người|cả đội|đội|team|nhóm|tôi|mình|em|anh|chị|bạn|who|anyone|everyone|someone|my team|the team|we|i)$/i;
 
+/**
+ * Runs of white space made one space. The question patterns have several optional parts with spaces between them, and
+ * a few thousand spaces typed in a row would keep the server busy for minutes trying every way to share them out.
+ */
+export function oneSpace(q: string): string {
+  return q.replace(/\s+/g, " ").trim();
+}
+
 /** A trailing "ở/trong/của phòng X", "in X", "X team" after a late question: the department to narrow to. */
-function departmentIn(q: string): string | undefined {
+function departmentIn(question: string): string | undefined {
+  const q = oneSpace(question);
   const m =
     /(?:^|\s)(?:ở|trong|của|tại|thuộc)\s+(?:phòng(?:\s+ban)?|bộ phận|nhóm|team|đội)?\s*([\p{L}\p{N}&][\p{L}\p{N}& .-]{1,40}?)\s*(?:tuần này|hôm nay|tháng này)?\s*\??\s*$/u.exec(
       q,
@@ -55,7 +64,7 @@ function departmentIn(q: string): string | undefined {
 
 /** "Tessa Byrne đang trễ những việc nào?", "ai đang trễ việc ở Engineering?", "who is late in Sales?", "what is Liam late on?" */
 export function lateIntent(question: string): LateIntent | null {
-  const q = question.trim().replace(/^@ai\s+/i, "");
+  const q = oneSpace(question).replace(/^@ai\s+/i, "");
   const lower = q.toLowerCase();
   const late = /(trễ|chậm|quá hạn|trễ hạn|\blate\b|overdue|behind)/.test(lower);
   if (!late) return null;

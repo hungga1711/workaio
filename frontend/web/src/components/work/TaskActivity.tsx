@@ -13,6 +13,7 @@ import { Markdown } from "@/lib/markdown";
 import type { MentionAnswer, PendingCard, Source, ToolChip } from "@/components/ai/mention-types";
 import type { Attachment } from "@/components/chat/attachments";
 import { PersonTrigger } from "@/components/chat/PersonTrigger";
+import { CutNote } from "@/components/ui/CutNote";
 import { ActivityRow, activityList } from "@/components/comments/ActivityRow";
 import { CommentComposer } from "@/components/comments/CommentComposer";
 import { CommentThread } from "@/components/comments/CommentThread";
@@ -60,6 +61,7 @@ export function TaskActivity({
   code,
   comments,
   activity,
+  activityCut,
   describe,
   onAdd,
   onEdit,
@@ -76,6 +78,8 @@ export function TaskActivity({
   code: string;
   comments: Comment[];
   activity: Change[];
+  /** Older changes exist than the ones given. */
+  activityCut: boolean;
   /** What a change says ("moved from … to …"), from the task screen that knows the fields. */
   describe: (a: Change) => string;
   onAdd: (text: string, attachments?: Attachment[]) => Promise<void>;
@@ -195,6 +199,7 @@ export function TaskActivity({
           </ol>
         </section>
       ))}
+      <CutNote cut={activityCut} count={activity.length} />
     </div>
   ) : (
     <p className="text-ink-2 m-0 py-2 text-[13px]">{t("taskChat.noHistory")}</p>
