@@ -52,11 +52,14 @@ export function oneSpace(q: string): string {
 
 /** A trailing "ở/trong/của phòng X", "in X", "X team" after a late question: the department to narrow to. */
 function departmentIn(question: string): string | undefined {
-  const q = oneSpace(question);
+  // The closing question mark and "this week" come off first, then the longest name to the end is taken: the patterns
+  // have one way to match, however long the question.
+  const q = oneSpace(question)
+    .replace(/ ?\?$/, "")
+    .replace(/ (?:tuần này|hôm nay|tháng này|this week|today)$/i, "");
   const m =
-    /(?:^|\s)(?:ở|trong|của|tại|thuộc)\s+(?:phòng(?:\s+ban)?|bộ phận|nhóm|team|đội)?\s*([\p{L}\p{N}&][\p{L}\p{N}& .-]{1,40}?)\s*(?:tuần này|hôm nay|tháng này)?\s*\??\s*$/u.exec(
-      q,
-    ) ?? /\b(?:in|from|on)\s+(?:the\s+)?([A-Z][\p{L}\p{N}& .-]{1,40}?)(?:\s+(?:team|department|dept))?\s*(?:this week|today)?\s*\??\s*$/u.exec(q);
+    /(?:^| )(?:ở|trong|của|tại|thuộc) (?:(?:phòng ban|phòng|bộ phận|nhóm|team|đội) )?([\p{L}\p{N}&][\p{L}\p{N}& .-]{1,40})$/u.exec(q) ??
+    /\b(?:in|from|on) (?:the )?([A-Z][\p{L}\p{N}& .-]{1,40})$/u.exec(q.replace(/ (?:team|department|dept)$/, ""));
   const d = m?.[1]?.trim();
   if (!d || /^(việc|task|hạn|tuần|ngày|time|hôm|this)\b/i.test(d)) return undefined;
   return d;
