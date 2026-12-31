@@ -2,7 +2,7 @@
   "name": "@workaio/shared",
   "description": "Domain primitives: request context, transactions, authorization, ids, outbox",
   "license": "MIT",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",

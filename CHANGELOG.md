@@ -8,6 +8,8 @@ previous release. Add anything an operator must do by hand before upgrading unde
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-31
+
 ### Before you upgrade
 
 - **Names.** A new installation's compose project and database are `workaio` (they were `workspace-prod` and
@@ -101,6 +103,39 @@ previous release. Add anything an operator must do by hand before upgrading unde
 
 - Inviting a member (or asking for a password reset) on a server without email no longer writes an error with a stack
   to the log: it is one info line, and the admin still gets the activation link to hand over.
+
+### Commits
+
+**Agent map**
+
+- every agent's work as a tree under AI › Map (#45)
+
+**AI questions**
+
+- department patterns match in one way only; the trigger loop test names a refusal (#53)
+
+**CI**
+
+- no apt-get when the cached browser opens (#48)
+
+**CI in minutes**
+
+- no suite run twice, smaller parts, image built next to the tests (#49)
+
+**Processes**
+
+- redesign recurring work with AI, assign it, measure before and after (#46)
+
+**Production Postgres init**
+
+- the second block connects to PG_DATABASE (#47)
+
+**Other**
+
+- Tour video and releases say Workaio (#44)
+- Presence dot that fits the avatar; hero shows the agent map and its log (#50)
+- Keep English and Vietnamese only, trim files, finish the open work list (#51)
+- Fix slow AI question parsing, restore safety and silent list cuts; leave for next year (#52)
 
 ## [1.1.1] - 2026-12-17
 

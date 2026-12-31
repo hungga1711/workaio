@@ -49,7 +49,7 @@ async function probe(url: string): Promise<{ status: number; resourceMetadata: s
       jsonrpc: "2.0",
       id: 1,
       method: "initialize",
-      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "workspace", version: "1.1.1" } },
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "workspace", version: "2.0.0" } },
     }),
     timeoutMs: 10_000,
   });
